@@ -11,8 +11,9 @@
 #   forge-web-server/scripts/game-service.sh restart         restart the server
 #   forge-web-server/scripts/game-service.sh restart-tunnel  restart the tunnel (drops both servers' games)
 #   forge-web-server/scripts/game-service.sh uninstall       stop and remove the server (and the tunnel, if it's the last)
-#   forge-web-server/scripts/game-service.sh auto-on         deploy a newer branch: staging every 2 min, warning games
-#                                                             5 min ahead; production every 15 min, when no game is running
+#   forge-web-server/scripts/game-service.sh auto-on         deploy a newer branch once GitHub CI passes it: staging every
+#                                                             minute, warning games 5 min ahead; production every 15 min,
+#                                                             when no game is running
 #   forge-web-server/scripts/game-service.sh auto-off        stop doing that
 #
 # e.g. `SITE=production forge-web-server/scripts/game-service.sh status`.
@@ -61,9 +62,17 @@ GAME_LOG="$LOGS/commandquest-game$SUFFIX.log"
 # The secret the server takes restart warnings with (POST /admin/restart-notice).
 RESTART_TOKEN="$HOME_DIR/restart-token"
 # Staging updates don't wait for games to end: players get this long a warning. Production waits for none running.
-if [ "$SITE" = staging ]; then WARN_DEFAULT=300 INTERVAL=120; else WARN_DEFAULT= INTERVAL=900; fi
+if [ "$SITE" = staging ]; then WARN_DEFAULT=300 INTERVAL=60; else WARN_DEFAULT= INTERVAL=900; fi
 
 loaded() { launchctl print "$DOMAIN/$1" > /dev/null 2>&1; }
+
+# GitHub CI's verdict on a commit (the Web workflow's run for its push): success, failure, pending, or
+# none (no run yet, or gh can't be asked). A run cancelled by a newer push counts as a failure.
+ci() {
+  v=$(cd "$REPO" && gh run list --workflow web.yml --commit "$1" --event push --limit 1 --json status,conclusion \
+    --jq '.[0] | if . == null then "none" elif .status != "completed" then "pending" else .conclusion end' 2>/dev/null) || v=none
+  case "$v" in success | pending | none) echo "$v" ;; "") echo none ;; *) echo failure ;; esac
+}
 
 # Games in progress, from /health (empty if the server isn't answering).
 games() {
@@ -152,12 +161,25 @@ deploy)
   # A Forge merge can bump the version, which would leave the old version's jars beside the new ones.
   rm -f "$SRC"/forge-web-server/target/forge-web-server-*.jar
   echo "Building $REF ($(git -C "$SRC" log -1 --format='%h %s'))…"
+  # AWAIT_CI=1 (auto-deploy): GitHub CI runs the tests on this commit, so build without them here
+  # (seconds instead of minutes), then wait for CI to pass it before installing anything.
+  skip=${AWAIT_CI:+-DskipTests}
   # Once more on a failure: a timing-sensitive test can fail while this Mac is busy (CI had passed it).
-  if ! (cd "$SRC" && JAVA_HOME="$JAVA_HOME" mvn -q -f forge-web-server/reactor.xml package > "$HOME_DIR/build.log" 2>&1); then
+  if ! (cd "$SRC" && JAVA_HOME="$JAVA_HOME" mvn -q -f forge-web-server/reactor.xml package $skip > "$HOME_DIR/build.log" 2>&1); then
     echo "Build or tests failed; trying once more…" >&2
     cp "$HOME_DIR/build.log" "$HOME_DIR/build-first-try.log"
-    (cd "$SRC" && JAVA_HOME="$JAVA_HOME" mvn -q -f forge-web-server/reactor.xml package > "$HOME_DIR/build.log" 2>&1) \
+    (cd "$SRC" && JAVA_HOME="$JAVA_HOME" mvn -q -f forge-web-server/reactor.xml package $skip > "$HOME_DIR/build.log" 2>&1) \
       || { echo "Build or tests failed; the running server is unchanged. See $HOME_DIR/build.log" >&2; exit 1; }
+  fi
+  if [ -n "${AWAIT_CI:-}" ]; then
+    echo "Built; waiting for GitHub CI to pass $(git -C "$SRC" log -1 --format=%h)…"
+    waited=0
+    while v=$(ci "$sha") && [ "$v" != success ]; do
+      [ "$v" = failure ] && { echo "GitHub CI failed this commit; the running server is unchanged." >&2; exit 5; }
+      [ $waited -ge 1800 ] && { echo "GitHub CI hasn't passed this commit in 30 minutes; will try again." >&2; exit 5; }
+      sleep 15
+      waited=$((waited + 15))
+    done
   fi
   # Auto-deploy: a game may have started during the build. Don't cut it off; try again later.
   if [ -n "${IF_IDLE:-}" ]; then
@@ -232,21 +254,40 @@ auto-deploy)
     echo "$want failed to build before; waiting for a newer commit"
     exit 0
   fi
+  # The tests run on GitHub CI, not here: skip a commit CI failed (a rerun that passes, or a newer
+  # commit, gets deployed). With no CI run to go by (gh not logged in, or the run never started)
+  # for 10 minutes after the commit, build and test it here as before.
+  gate=1
+  case $(ci "$want") in
+  failure)
+    echo "GitHub CI failed $want; waiting for a rerun to pass or a newer commit"
+    exit 0
+    ;;
+  none)
+    if [ $(($(date +%s) - $(git -C "$REPO" log -1 --format=%ct "$want"))) -lt 600 ]; then
+      echo "no GitHub CI run for $want yet"
+      exit 0
+    fi
+    echo "no GitHub CI run for $want; building and testing it here"
+    gate=
+    ;;
+  esac
   status=0
   if [ -n "$WARN_DEFAULT" ]; then
-    REF=$want WARN=$WARN_DEFAULT "$0" deploy || status=$?
+    REF=$want AWAIT_CI=$gate WARN=$WARN_DEFAULT "$0" deploy || status=$?
   else
     n=$(games)
     if [ -n "$n" ] && [ "$n" != 0 ]; then
       echo "$n game(s) in progress; deploying later"
       exit 0
     fi
-    REF=$want IF_IDLE=1 "$0" deploy || status=$?
+    REF=$want AWAIT_CI=$gate IF_IDLE=1 "$0" deploy || status=$?
   fi
   case $status in
     0) rm -f "$HOME_DIR/failed" ;;
     3) ;; # a game started during the build
     4) ;; # another deploy held the lock
+    5) ;; # GitHub CI failed or hasn't finished: checked again next time
     *) echo "$want" > "$HOME_DIR/failed"; echo "deploy failed ($status); see $HOME_DIR/build.log" ;;
   esac
   exit 0

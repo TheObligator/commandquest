@@ -40,7 +40,7 @@ staging server unless it's prefixed with `SITE=production`, e.g. `SITE=productio
 
 | Command | What it does |
 |---|---|
-| `deploy` | Fetches and checks out the site's branch (or `REF=<branch or sha>`) in the server's own worktree (`<folder>/src`), builds it with tests, installs the jar and (re)starts the server. Starts the tunnel if it isn't running, but never restarts it. A failed build leaves the running server alone. |
+| `deploy` | Fetches and checks out the site's branch (or `REF=<branch or sha>`) in the server's own worktree (`<folder>/src`), builds it with tests (auto-deploy leaves the tests to GitHub CI), installs the jar and (re)starts the server. Starts the tunnel if it isn't running, but never restarts it. A failed build leaves the running server alone. |
 | `status` | The server's jobs and the tunnel, the commit running, and `/health` on localhost and through the tunnel |
 | `logs` | Follows the server's log and `commandquest-tunnel.log` |
 | `restart` | Restarts the server |
@@ -86,10 +86,15 @@ Games in progress end when the server restarts.
 
 With `auto-on`, a launchd job per server (`com.commandquest.autodeploy` and `…autodeploy-production`,
 logs in `~/Library/Logs/`) checks for a new commit on the server's branch (`origin/staging` or
-`origin/production`) and builds it (with the tests, once more if they fail, since a timing-sensitive
-test can fail while the Mac is busy):
+`origin/production`). It doesn't run the tests itself: GitHub CI runs them on every push. It builds
+the commit without them (seconds, since Maven reuses Forge's modules when they haven't changed),
+waits for that commit's `Web` workflow run to pass (`gh run list`, so `gh` must be logged in), then
+installs it. A commit CI failed isn't deployed: rerunning the failed job, once it passes, deploys it,
+and so does a newer commit. With no CI run to go by 10 minutes after the commit (`gh` not logged in,
+say), it builds and tests the commit on the Mac as before (once more if the tests fail, since a
+timing-sensitive test can fail while the Mac is busy).
 
-- **Staging** checks every 2 minutes and doesn't wait for games to end. If games are in progress after
+- **Staging** checks every minute and doesn't wait for games to end. If games are in progress after
   the build, it warns them (`POST /admin/restart-notice?seconds=300`, with the secret in
   `<folder>/restart-token`; the server sends every signed-in browser a `restart` countdown banner),
   waits 5 minutes, then restarts.
@@ -97,7 +102,7 @@ test can fail while the Mac is busy):
   again after the build in case a game started meanwhile. So promoting to `production` updates the
   production server as soon as nobody's playing on it.
 
-A commit whose build or tests fail twice isn't retried (it's recorded in `<folder>/failed`) until a
+A commit whose build (or, when it tests here, tests) fails twice isn't retried (it's recorded in `<folder>/failed`) until a
 newer one lands, and the running server stays as it was. The job runs a copy of this script,
 `<folder>/game-service.sh`, refreshed by each deploy (run `auto-on` again to pick up a new interval).
 
