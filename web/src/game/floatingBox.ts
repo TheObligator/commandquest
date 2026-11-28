@@ -1,6 +1,6 @@
 // A window that floats over the table: drag it by a handle, resize it from its bottom-right
 // corner (CSS `resize: both`). Its place and size are remembered in this browser under `key`.
-// Used by the stack window and the revealed-cards window.
+// Used by the stack window and the revealed-cards windows.
 import { useLayoutEffect, useRef, useState } from "react";
 
 export interface Box {
@@ -40,8 +40,10 @@ function saveBox(key: string, b: Box) {
  * window's onPointerUp, and `box` sets its left/top/width/height. The window is placed in its
  * offset parent, or in the viewport when it's `position: fixed`.
  */
-export function useFloatingBox(key: string, fallback: (area: Area) => Box) {
-  const [box, setBox] = useState<Box>(() => loadBox(key) ?? fallback({ w: window.innerWidth, h: window.innerHeight }));
+export function useFloatingBox(key: string, fallback: (area: Area) => Box, shift = 0) {
+  /** `shift`: opens this many pixels down and right of the remembered place (several windows cascade). */
+  const moved = (b: Box): Box => (shift ? { ...b, x: b.x + shift, y: b.y + shift } : b);
+  const [box, setBox] = useState<Box>(() => moved(loadBox(key) ?? fallback({ w: window.innerWidth, h: window.innerHeight })));
   const ref = useRef<HTMLDivElement>(null);
   /** False until it's shown with a remembered box, or placed in its real area. */
   const placed = useRef(loadBox(key) !== null);
@@ -55,7 +57,7 @@ export function useFloatingBox(key: string, fallback: (area: Area) => Box) {
     const ph = parent ? parent.clientHeight : window.innerHeight;
     if (!placed.current) {
       placed.current = true;
-      const first = fallback({ w: pw, h: ph });
+      const first = moved(fallback({ w: pw, h: ph }));
       if (first.x !== box.x || first.y !== box.y || first.w !== box.w || first.h !== box.h) setBox(first);
       return;
     }

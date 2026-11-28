@@ -496,8 +496,8 @@ export function useLiveGame() {
     rewindSent,
     /** The server is still dealing with the prompt button you pressed: another press does nothing. */
     busy: () => sending.prompt.busy,
-    /** Closes the oldest revealed-cards window. */
-    dismissShown: () => setShown((q) => q.slice(1)),
+    /** Closes revealed-cards window `n`. */
+    dismissShown: (n: number) => setShown((q) => q.filter((s) => s.n !== n)),
     autoPass,
     libraryList,
     searchList,

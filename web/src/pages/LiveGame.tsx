@@ -582,6 +582,8 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
   const windowAsk = !!game.ask && !askCards && !board && askInWindow(game.ask);
   const pickKey = (askCards || windowAsk) && game.ask ? `ask:${game.ask.id}` : piles.length ? `${game.prompt?.message}|${piles.map((p) => p.key).join(",")}` : "";
   const [pickHidden, setPickHidden] = useState("");
+  /** The reveal window clicked last, and the newest reveal open then. */
+  const [shownFront, setShownFront] = useState<{ n: number; newest: number } | null>(null);
   const alsoTable = useMemo(() => {
     if (!sel || !piles.length) return false;
     const inPiles = new Set(piles.flatMap((p) => p.choosable.map((c) => c.id)));
@@ -1172,6 +1174,8 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
   const seatOf = (id: string) => view.players.find((p) => p.id === id);
   const nameOf = (id: string) => (id === view.viewer ? "you" : seatOf(id)?.name ?? id);
   const colorOf = (id: string) => seatOf(id)?.color ?? "#888";
+  // Reveal windows: the one clicked last sits on top, until a newer reveal opens (newest on top then).
+  const newestShown = game.shown.reduce((m, w) => Math.max(m, w.n), 0);
 
   return (
     <AbilityProvider value={abilityControls}>
@@ -1188,17 +1192,19 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
         onCancel={manaChoice.cancellable ? () => game.answer(manaChoice.askId!, []) : undefined}
       />
     )}
-    {game.shown[0] && (
+    {game.shown.map((w, i) => (
       <ShownWindow
-        key={game.shown[0].n}
-        title={game.shown[0].title}
-        sections={game.shown[0].sections}
-        more={game.shown.length - 1}
-        onClose={game.dismissShown}
+        key={w.n}
+        title={w.title}
+        sections={w.sections}
+        cascade={i}
+        front={shownFront !== null && shownFront.n === w.n && shownFront.newest >= newestShown}
+        onFocus={() => setShownFront({ n: w.n, newest: newestShown })}
+        onClose={() => game.dismissShown(w.n)}
         nameOf={nameOf}
         colorOf={colorOf}
       />
-    )}
+    ))}
     {game.prompt?.pay && !game.ask && <PayPrompt prompt={game.prompt} pool={view.players[0].mana} game={{ ok, cancel, payFree: game.payFree, payPool: game.payPool, sent: game.sent }} />}
     </TopLayer>
     {pickKey && pickHidden !== pickKey && askCards && game.ask && (

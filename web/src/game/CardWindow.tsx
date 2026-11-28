@@ -2,8 +2,9 @@
 //
 // - ShownWindow: cards revealed to you (an opponent's hand, a card someone revealed, a library
 //   you searched and found nothing in), in a small window you can move and resize. The game
-//   doesn't wait; close it when you've looked. Reveals from one effect share a window, a section
-//   per player (shownQueue).
+//   doesn't wait; close it when you've looked. Each reveal is its own window, so several can be
+//   open, moved and closed in any order; reveals from one effect share a window, a section per
+//   player (shownQueue).
 //
 // Choosing cards from a library you're searching, a graveyard or exile is the pick window
 // (PickDialog).
@@ -39,24 +40,28 @@ const revealDefault = (area: Area) => {
 
 /**
  * Revealed cards in a small window floating over the table: drag it by its title bar, resize it
- * from the corner (both remembered). The table stays usable while it's open. One section per player
- * whose cards are shown. `more`: how many other reveals are waiting after this one.
+ * from the corner (both remembered for the next one). The table stays usable while it's open. One
+ * section per player whose cards are shown. `cascade`: how many reveal windows were open when this
+ * one appeared, so it opens a little down and right of them. `onFocus`: brings it to the front.
  */
-export function ShownWindow({ title, sections, more, onClose, nameOf, colorOf }: {
+export function ShownWindow({ title, sections, cascade, front, onFocus, onClose, nameOf, colorOf }: {
   title: string;
   sections: ShownSection[];
-  more: number;
+  cascade: number;
+  front: boolean;
+  onFocus: () => void;
   onClose: () => void;
   nameOf: (playerId: string) => string;
   colorOf: (playerId: string) => string;
 }) {
-  const { box, ref, startDrag, onResizeEnd } = useFloatingBox(REVEAL_KEY, revealDefault);
+  const { box, ref, startDrag, onResizeEnd } = useFloatingBox(REVEAL_KEY, revealDefault, (cascade % 8) * 28);
   const count = sections.reduce((n, s) => n + s.cards.length, 0);
   return (
     <div
       ref={ref}
-      className="reveal-window"
+      className={front ? "reveal-window rw-front" : "reveal-window"}
       style={{ left: box.x, top: box.y, width: box.w, height: box.h }}
+      onPointerDown={onFocus}
       onPointerUp={onResizeEnd}
       role="dialog"
       aria-label={title || "Revealed"}
@@ -65,11 +70,6 @@ export function ShownWindow({ title, sections, more, onClose, nameOf, colorOf }:
         <span className="stk-grip" aria-hidden>⠿</span>
         <h3 title={title}>{title || "Revealed"}</h3>
         {count > 1 && <span className="stk-count">{count}</span>}
-        {more > 0 && (
-          <button className="rw-next" onClick={onClose} title="Close this and show the next reveal">
-            Next ({more})
-          </button>
-        )}
         <button className="rw-close" aria-label="Close" onClick={onClose}>×</button>
       </header>
       <div className="rw-body">
