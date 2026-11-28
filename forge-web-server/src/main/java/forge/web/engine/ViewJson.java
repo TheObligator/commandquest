@@ -278,8 +278,11 @@ public final class ViewJson {
             // Blocking (also while blockers are being declared): the attacker it blocks, by name, and
             // every attacker it blocks by id (for the block arrows; a few creatures block several).
             ArrayNode blockingIds = null;
+            // Planned blockers: Forge fills in getBlockers only once blocks are declared (the band is
+            // marked blocked), so while you're still declaring them only the planned ones list them.
             for (CardView attacker : combat.getAttackers()) {
-                if (combat.getBlockers(attacker) != null && combat.getBlockers(attacker).contains(c)) {
+                var blockers = combat.getPlannedBlockers(attacker);
+                if (blockers != null && blockers.contains(c)) {
                     if (blockingIds == null) {
                         boolean attackerSeen = seeAll || attacker.canBeShownTo(viewer) && !attacker.isFaceDown();
                         o.put("blocking", attackerSeen ? attacker.getCurrentState().getOracleName() : "a creature");
