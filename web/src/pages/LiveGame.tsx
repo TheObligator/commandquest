@@ -1192,19 +1192,6 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
         onCancel={manaChoice.cancellable ? () => game.answer(manaChoice.askId!, []) : undefined}
       />
     )}
-    {game.shown.map((w, i) => (
-      <ShownWindow
-        key={w.n}
-        title={w.title}
-        sections={w.sections}
-        cascade={i}
-        front={shownFront !== null && shownFront.n === w.n && shownFront.newest >= newestShown}
-        onFocus={() => setShownFront({ n: w.n, newest: newestShown })}
-        onClose={() => game.dismissShown(w.n)}
-        nameOf={nameOf}
-        colorOf={colorOf}
-      />
-    ))}
     {game.prompt?.pay && !game.ask && <PayPrompt prompt={game.prompt} pool={view.players[0].mana} game={{ ok, cancel, payFree: game.payFree, payPool: game.payPool, sent: game.sent }} />}
     </TopLayer>
     {pickKey && pickHidden !== pickKey && askCards && game.ask && (
@@ -1279,6 +1266,26 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
       />
     )}
     <TableBoard
+      // Reveal windows sit inside the table (its hover preview and selection), on the top layer like other popups.
+      windows={(table) => game.shown.length > 0 && (
+        <TopLayer>
+          {game.shown.map((w, i) => (
+            <ShownWindow
+              key={w.n}
+              title={w.title}
+              sections={w.sections}
+              cascade={i}
+              front={shownFront !== null && shownFront.n === w.n && shownFront.newest >= newestShown}
+              onFocus={() => setShownFront({ n: w.n, newest: newestShown })}
+              onClose={() => game.dismissShown(w.n)}
+              nameOf={nameOf}
+              colorOf={colorOf}
+              table={table}
+              viewer={view.viewer}
+            />
+          ))}
+        </TopLayer>
+      )}
       view={view}
       layout={layout}
       stops={st}

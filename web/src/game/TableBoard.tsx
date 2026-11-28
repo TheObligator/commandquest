@@ -128,9 +128,25 @@ export interface MenuPart {
 
 export type OpenMenu = (e: React.MouseEvent, target: MenuTarget) => void;
 
+/**
+ * What a window over the table (revealed cards) needs to treat a card like the table does: the card
+ * as it is now and where (null when it isn't on the table or the stack), its right-click menu, and
+ * the table's click, playable, selectable and chosen.
+ */
+export interface TableCards {
+  now: (id: number) => { card: CardView; where: Extract<MenuTarget, { kind: "card" }>["where"] } | null;
+  onMenu: OpenMenu;
+  onCardClick?: (id: number) => void;
+  playable?: Set<number>;
+  selectable?: Set<number>;
+  chosen?: Set<number>;
+}
+
 export function TableBoard(props: {
   view: GameView;
   layout: LayoutId;
+  /** Windows over the table (revealed cards), inside its hover preview and selection. */
+  windows?: (table: TableCards) => ReactNode;
   /** Picking a step on the phase strip (Use later). */
   pickStep?: StepPick;
   /** The left rail; it shows the hovered card. */
@@ -364,6 +380,17 @@ export function TableBoard(props: {
   };
   const g = grid[layout];
 
+  /** A card as it is now and where it is, if it's on the table or the stack. */
+  const cardNow: TableCards["now"] = (id) => {
+    for (const p of v.players) {
+      for (const [where, z] of [["hand", p.hand], ["battlefield", p.battlefield], ["command", p.command], ["zone", p.graveyard], ["zone", p.exile]] as const) {
+        const c = z.find((x) => x.id === id);
+        if (c) return { card: c, where };
+      }
+    }
+    const s = v.stack.find((x) => x.card?.id === id)?.card;
+    return s ? { card: s, where: "zone" } : null;
+  };
   const zonePlayer = zone && seatOf(zone.owner);
   const ZONE_TITLES: Record<ZoneName, string> = { graveyard: "graveyard", exile: "exile", command: "command zone", library: "library" };
 
@@ -455,6 +482,14 @@ export function TableBoard(props: {
         </div>
       </div>
 
+      {props.windows?.({
+        now: cardNow,
+        onMenu: openMenu,
+        onCardClick: props.onCardClick,
+        playable: props.playable,
+        selectable: props.selectable,
+        chosen: props.chosen,
+      })}
       {zone && zonePlayer && (
         <ZoneViewer
           title={`${zone.owner === me ? "Your" : zonePlayer.name + "'s"} ${ZONE_TITLES[zone.zone]}`}

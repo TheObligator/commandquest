@@ -8,25 +8,44 @@
 //
 // Choosing cards from a library you're searching, a graveyard or exile is the pick window
 // (PickDialog).
-import { CardBadges, CardFace, usePreview } from "./cards";
+import { CardBadges, CardFace, faceDownNote, usePreview } from "./cards";
+import { isMarkClick, useMarks } from "./marks";
+import type { TableCards } from "./TableBoard";
 import { type Area, useFloatingBox } from "./floatingBox";
 import type { ShownSection } from "./shownQueue";
 import type { CardView } from "./view";
 
-function Tile({ card, className, onClick, caption }: { card: CardView; className?: string; onClick?: () => void; caption?: React.ReactNode }) {
+/** A revealed card. With `table`, it acts like the card on the table: hover, select, click, right-click. */
+function Tile({ card: shownCard, table, viewer, nameOf }: { card: CardView; table?: TableCards; viewer: string; nameOf: (id: string) => string }) {
   const setPreview = usePreview();
+  const marks = useMarks();
+  // The card as it is now, wherever it went since (into a hand, onto the battlefield). Once it's
+  // hidden from you again (an opponent drew it), the card as you saw it.
+  const at = table?.now(shownCard.id);
+  const live = at && !at.card.hidden ? at : null;
+  const card = live?.card ?? shownCard;
+  const id = card.id;
+  const note = faceDownNote(card, viewer, nameOf);
+  const className = live
+    ? [table?.playable?.has(id) && "playable", table?.selectable?.has(id) && "selectable", table?.chosen?.has(id) && "chosen", marks.marked.has(id) && "marked"].filter(Boolean).join(" ") || undefined
+    : undefined;
   return (
     <figure
       className={className}
-      onClick={onClick}
-      onMouseEnter={() => setPreview({ card })}
+      data-card-ids={live ? id : undefined}
+      onMouseEnter={() => setPreview({ card, note })}
       onMouseLeave={() => setPreview(null)}
+      onContextMenu={live && table ? (e) => table.onMenu(e, { kind: "card", card, where: live.where }) : undefined}
+      onClick={live && table ? (e) => {
+        if (isMarkClick(e)) return marks.toggle([id]);
+        if (table.onCardClick && (table.playable?.has(id) || table.selectable?.has(id) || table.chosen?.has(id))) table.onCardClick(id);
+      } : undefined}
     >
       <div className="zv-card">
         <CardFace card={card} knownFaceDown={card.faceDown && !card.hidden} />
         <CardBadges card={card} />
       </div>
-      <figcaption>{card.hidden ? <em>Hidden card</em> : card.name}{caption}</figcaption>
+      <figcaption>{card.hidden ? <em>Hidden card</em> : card.name}{note && <small>{note}</small>}</figcaption>
     </figure>
   );
 }
@@ -44,8 +63,11 @@ const revealDefault = (area: Area) => {
  * section per player whose cards are shown. `cascade`: how many reveal windows were open when this
  * one appeared, so it opens a little down and right of them. `onFocus`: brings it to the front.
  */
-export function ShownWindow({ title, sections, cascade, front, onFocus, onClose, nameOf, colorOf }: {
+export function ShownWindow({ title, sections, cascade, front, onFocus, onClose, nameOf, colorOf, table, viewer }: {
   title: string;
+  /** The table's cards: revealed cards that are on the table now act like it (hover, select, click, menu). */
+  table?: TableCards;
+  viewer: string;
   sections: ShownSection[];
   cascade: number;
   front: boolean;
@@ -85,7 +107,7 @@ export function ShownWindow({ title, sections, cascade, front, onFocus, onClose,
             {s.note && <p className="muted small">{s.note}</p>}
             {s.cards.length > 0 && (
               <div className="zv-grid">
-                {s.cards.map((c) => <Tile key={c.id} card={c} />)}
+                {s.cards.map((c) => <Tile key={c.id} card={c} table={table} viewer={viewer} nameOf={nameOf} />)}
               </div>
             )}
           </section>
