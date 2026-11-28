@@ -712,7 +712,7 @@ public final class BrowserSeat implements IRemote {
                     String forge = card == null ? "no such card in the game"
                             : "'" + card.getName() + "' in " + card.getZone() + ", owner " + card.getOwner()
                             + ", state " + card.getCurrentStateName() + ", same view " + (card.getView() == findView(p, zone, c))
-                            + ", view state '" + card.getView().getCurrentState().getName() + "'";
+                            + ", view state '" + card.getView().getCurrentState().getOracleName() + "'";
                     Logger.warn("Blank card sent to {}: {} (turn {}). Forge has: {}", me == null ? "?" : me.getName(), c,
                             live == null ? "?" : live.getPhaseHandler().getTurn(), forge);
                 }
@@ -935,7 +935,7 @@ public final class BrowserSeat implements IRemote {
                 o.put("amount", (Integer) a[2]);
                 o.put("atLeastOne", Boolean.TRUE.equals(a[3]));
                 String what = a[4] == null ? "" : str(a[4]);
-                o.put("message", "Divide " + a[2] + (what.isEmpty() ? "" : " " + what) + (a[0] instanceof CardView src ? " from " + src.getCurrentState().getName() : ""));
+                o.put("message", "Divide " + a[2] + (what.isEmpty() ? "" : " " + what) + (a[0] instanceof CardView src ? " from " + src.getCurrentState().getOracleName() : ""));
                 if (a[0] instanceof CardView src && gv != null) {
                     o.set("card", views.card(gv, src, me));
                 }
@@ -1147,7 +1147,7 @@ public final class BrowserSeat implements IRemote {
             ObjectNode o = json.createObjectNode();
             if (item instanceof CardView c) {
                 boolean seen = c.canBeShownTo(me) && (!c.isFaceDown() || c.canFaceDownBeShownTo(me));
-                o.put("label", seen ? c.getCurrentState().getName() : "Hidden card");
+                o.put("label", seen ? c.getCurrentState().getOracleName() : "Hidden card");
                 o.put("cardId", c.getId());
                 if (gv != null) {
                     o.set("card", views.card(gv, c, me));

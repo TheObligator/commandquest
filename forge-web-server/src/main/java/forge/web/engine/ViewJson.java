@@ -207,7 +207,7 @@ public final class ViewJson {
         boolean seen = revealed || sees(c, viewer);
         if (seen) {
             CardStateView face = c.isFaceDown() && c.getAlternateState() != null ? c.getAlternateState() : state;
-            o.put("name", face.getName());
+            o.put("name", face.getOracleName()); // not a flavor name: Scryfall finds the card (and its art) by its real name
             ArrayNode types = o.putArray("types");
             for (CoreType t : face.getType().getCoreTypes()) {
                 types.add(t.name());
@@ -217,7 +217,7 @@ public final class ViewJson {
             // Name that card, so the client shows its art even when the copy has another name
             // (Mishra's Warform) or is a token (Myriad's copies of Caller of the Pack).
             String copied = copiedCard(key);
-            if (copied != null && (c.isToken() || c.isCloned() && !copied.equals(face.getName()))) {
+            if (copied != null && (c.isToken() || c.isCloned() && !copied.equals(face.getOracleName()))) {
                 o.put("copyOf", copied);
             }
             if (c.isToken()) {
@@ -282,7 +282,7 @@ public final class ViewJson {
                 if (combat.getBlockers(attacker) != null && combat.getBlockers(attacker).contains(c)) {
                     if (blockingIds == null) {
                         boolean attackerSeen = seeAll || attacker.canBeShownTo(viewer) && !attacker.isFaceDown();
-                        o.put("blocking", attackerSeen ? attacker.getCurrentState().getName() : "a creature");
+                        o.put("blocking", attackerSeen ? attacker.getCurrentState().getOracleName() : "a creature");
                         blockingIds = o.putArray("blockingIds");
                     }
                     blockingIds.add(attacker.getId());
@@ -297,14 +297,14 @@ public final class ViewJson {
         o.put("id", s.getId());
         o.put("controller", id(s.getActivatingPlayer()));
         CardView source = s.getSourceCard();
-        o.put("name", source != null && (seeAll || source.canBeShownTo(viewer)) ? source.getCurrentState().getName() : "Hidden");
+        o.put("name", source != null && (seeAll || source.canBeShownTo(viewer)) ? source.getCurrentState().getOracleName() : "Hidden");
         o.put("kind", s.isTrigger() ? "Triggered ability" : s.isAbility() ? "Activated ability" : "Spell");
         o.put("text", s.getText());
         ArrayNode targets = o.putArray("targets");
         if (s.getTargetCards() != null) {
             for (CardView t : s.getTargetCards()) {
                 boolean seen = sees(t, viewer);
-                targets.addObject().put("cardId", t.getId()).put("label", seen ? t.getCurrentState().getName() : "Face-down card");
+                targets.addObject().put("cardId", t.getId()).put("label", seen ? t.getCurrentState().getOracleName() : "Face-down card");
             }
         }
         if (s.getTargetPlayers() != null) {

@@ -25,7 +25,7 @@ public final class Explain {
     public static String whyNot(Game g, Player p, Card card, boolean priorityInput) {
         CardView cv = card.getView();
         boolean seen = cv.canBeShownTo(p.getView()) && (!cv.isFaceDown() || cv.canFaceDownBeShownTo(p.getView()));
-        String name = seen ? cv.getCurrentState().getName() : "that card";
+        String name = seen ? cv.getCurrentState().getOracleName() : "that card";
         PhaseHandler ph = g.getPhaseHandler();
         if (!priorityInput) {
             return "You can't choose " + name + " for this. Follow the prompt on the left, or Cancel.";
