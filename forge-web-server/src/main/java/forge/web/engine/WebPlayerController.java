@@ -477,17 +477,30 @@ public class WebPlayerController extends PlayerControllerHuman {
 
     /** How many cards keeping this hand costs, given Forge's count. */
     static int cardsToBottom(Game g, int forgeCount) {
-        boolean forgeFree = g.getPlayers().size() > 2 || g.getRules().hasAppliedVariant(GameType.Brawl);
+        boolean forgeFree = g.getPlayers().size() > 2 || g.getRules().hasAppliedVariant(GameType.Brawl)
+                || g.getRules().getGameType() == GameType.RogueCommander; // as MulliganService decides it
         boolean commander = g.getRules().hasAppliedVariant(GameType.Commander);
         return Math.max(0, commander && !forgeFree ? forgeCount - 1 : forgeCount);
     }
+
+    /**
+     * The London mulligan's cards to put back, as Forge last counted them after a mulligan's draw: they go to the
+     * bottom only once the hand is kept. Kept here because Forge's keep question doesn't pass this count (for the
+     * London rule it passes 0, as Forge puts them back straight after the draw).
+     */
+    private int deferredTuck;
 
     /** Called by Forge after each mulligan's draw. Defers the choice to {@link #mulliganKeepHand}. */
     @Override
     public CardCollectionView tuckCardsViaMulligan(CardCollectionView hand, int cardsToReturn) {
         int n = cardsToBottom(getGame(), cardsToReturn);
         // So many mulligans that nothing is left: Forge won't ask whether to keep, so put the hand back now.
-        return n >= hand.size() ? new CardCollection(hand) : new CardCollection();
+        if (n >= hand.size()) {
+            deferredTuck = 0;
+            return new CardCollection(hand);
+        }
+        deferredTuck = cardsToReturn;
+        return new CardCollection();
     }
 
     @Override
@@ -498,7 +511,8 @@ public class WebPlayerController extends PlayerControllerHuman {
         }
         if (keep) {
             CardCollectionView hand = player.getCardsIn(ZoneType.Hand);
-            int n = Math.min(cardsToBottom(getGame(), cardsToReturn), hand.size());
+            int n = Math.min(cardsToBottom(getGame(), deferredTuck), hand.size());
+            deferredTuck = 0;
             if (n > 0) {
                 for (Card c : super.tuckCardsViaMulligan(hand, n)) {
                     getGame().getAction().moveToLibrary(c, -1, null);
