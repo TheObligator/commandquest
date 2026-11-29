@@ -105,6 +105,38 @@ public final class Decks {
         return null;
     }
 
+    /** Prefix of a card's entry in a seat's art map (beside its token art, see {@link #cardArt}). */
+    static final String CARD_ART = "card:";
+
+    private static final java.util.regex.Pattern SCRYFALL_ID =
+            java.util.regex.Pattern.compile("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$");
+
+    /**
+     * The printings a deck's cards are shown in (the Scryfall id the browser sent with each card: a
+     * precon's own printings, or the ones you picked): {@code "card:<Forge name>|<Forge set>"} and
+     * {@code "card:<Forge name>"} -> Scryfall id. It goes in the seat's art map with the token art, and
+     * {@link ViewJson} sends it as each card's {@code art}, so the table shows those printings.
+     */
+    public static java.util.Map<String, String> cardArt(JsonNode deck) {
+        java.util.Map<String, String> art = new java.util.HashMap<>();
+        for (JsonNode c : deck.path("cards")) {
+            String id = c.path("scryfallId").asText("");
+            if (art.size() >= 600 || !SCRYFALL_ID.matcher(id).matches()) {
+                continue;
+            }
+            String name = resolve(c.path("name").asText("").trim());
+            if (name == null) {
+                continue;
+            }
+            CardEdition ed = editionForScryfall(c.path("set").asText(""));
+            if (ed != null) {
+                art.putIfAbsent(CARD_ART + name + "|" + ed.getCode(), id);
+            }
+            art.putIfAbsent(CARD_ART + name, id);
+        }
+        return art;
+    }
+
     /** Forge's edition for a Scryfall set code, or null. */
     public static CardEdition editionForScryfall(String scryfallSet) {
         if (scryfallSet == null || scryfallSet.isEmpty()) {

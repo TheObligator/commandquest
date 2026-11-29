@@ -61,7 +61,7 @@ export function ChoiceWindow(props: {
   }, []);
   const src = props.source && !props.source.hidden && props.source.name ? props.source : undefined;
   useCardData(src?.name ? [src.name] : []);
-  const art = src ? cardImage(src.name, "small") : undefined;
+  const art = src ? cardImage(src.name, "small", src.art) : undefined;
   const from = props.from;
   const spell = src?.types?.some((t) => t === "Instant" || t === "Sorcery");
   const chip = from && `${from.player === from.viewer ? "Your" : `${from.nameOf(from.player)}'s`} ${spell ? "spell" : src ? "card" : "choice"}`;

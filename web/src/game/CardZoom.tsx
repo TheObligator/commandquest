@@ -25,7 +25,7 @@ function bigImage(card: CardView): string | undefined {
   if (card.hidden) return undefined;
   card = artOf(card);
   if (card.token) return tokenImage(card);
-  const sc = card.name ? cached({ name: card.name, quantity: 1, board: "main" }) : undefined;
+  const sc = card.name ? cached({ name: card.name, quantity: 1, board: "main", scryfallId: card.art }) : undefined;
   return sc && imageUrl(sc, "large");
 }
 
@@ -68,7 +68,7 @@ export function usePreloadZoom(cards: CardView[]) {
 /** The small image the table already has, shown enlarged until the large one is here. */
 function smallImage(card: CardView): string | undefined {
   card = artOf(card);
-  return card.hidden ? undefined : card.token ? tokenImage(card) : cardImage(card.name, "normal");
+  return card.hidden ? undefined : card.token ? tokenImage(card) : cardImage(card.name, "normal", card.art);
 }
 
 /** The large image, over the small one (enlarged, with a spinner) until it arrives. */

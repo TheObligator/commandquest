@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useState, useSyncExternalStore } 
 import { exileLines } from "./exileStatus";
 import { CardImg, CardNone, CardWait } from "../components/CardImg";
 import { ManaCost } from "../components/ManaCost";
-import { cached, cachedTokenArt, cardLookup, imageUrl, lookupVersion, onLookup, resolve, tokenArt, wantCard, type CardLookup } from "../scryfall";
+import { cached, cachedTokenArt, cardLookup, imageUrl, lookupVersion, onLookup, printingPending, resolve, tokenArt, wantCard, wantPrinting, type CardLookup } from "../scryfall";
 import { CounterBadges } from "./Counters";
 import { ChangedMarks } from "./ChangedMarks";
 import { GainedMarks, keywordRows } from "./GainedMarks";
@@ -26,19 +26,26 @@ export function useCardData(names: string[]) {
   }, [key]);
 }
 
-/** How looking up this card on Scryfall is going; starts it if nobody has. */
-export function useCardLookup(name: string | undefined): CardLookup {
+/**
+ * How looking up this card on Scryfall is going; starts it if nobody has. With `art` (the owner's
+ * printing), also fetches that printing, and it's "loading" until that's in.
+ */
+export function useCardLookup(name: string | undefined, art?: string): CardLookup {
   useSyncExternalStore(onLookup, lookupVersion);
   const state = name ? cardLookup(name) : "missing";
   useEffect(() => {
     if (name && state === "loading") wantCard(name);
   }, [name, state]);
-  return state;
+  useEffect(() => {
+    if (art) wantPrinting(art);
+  }, [art]);
+  return art && printingPending(art) ? "loading" : state;
 }
 
-export function cardImage(name: string | undefined, size: "small" | "normal" | "large" = "normal") {
+/** The card's image: in `art`, its owner's printing, when that's in; else by its name. */
+export function cardImage(name: string | undefined, size: "small" | "normal" | "large" = "normal", art?: string) {
   if (!name) return undefined;
-  const sc = cached({ name, quantity: 1, board: "main" });
+  const sc = cached({ name, quantity: 1, board: "main", scryfallId: art });
   return sc && imageUrl(sc, size);
 }
 
@@ -78,8 +85,9 @@ export function CardFace({ card, size = "normal", knownFaceDown }: { card: CardV
 
 function NamedFace({ card, size, knownFaceDown }: { card: CardView; size: "small" | "normal"; knownFaceDown?: boolean }) {
   const name = card.name ?? "";
-  const lookup = useCardLookup(card.name);
-  const src = cardImage(card.name, size);
+  const lookup = useCardLookup(card.name, card.art);
+  // Not another printing's art while the owner's is on its way.
+  const src = lookup === "loading" ? undefined : cardImage(card.name, size, card.art);
   return (
     <div className={`card-face${knownFaceDown ? " known-facedown" : ""}`}>
       {src ? (

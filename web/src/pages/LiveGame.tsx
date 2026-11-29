@@ -151,7 +151,7 @@ export function LiveGame() {
       cards: deck.cards.map((c) => {
         const missing = support?.notInForge(c.name);
         const card = missing ? (scry.cachedExact(c) ?? scry.cached(c)) : undefined;
-        return { name: support?.forgeName(c.name) ?? c.name, quantity: c.quantity, board: c.board, set: c.set, collectorNumber: c.collectorNumber, standIn: card && standIn(card) };
+        return { name: support?.forgeName(c.name) ?? c.name, quantity: c.quantity, board: c.board, set: c.set, collectorNumber: c.collectorNumber, scryfallId: c.scryfallId, standIn: card && standIn(card) };
       }),
       tokens: tokenArtMap(tokens),
     };

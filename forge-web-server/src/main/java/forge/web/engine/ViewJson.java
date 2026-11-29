@@ -252,6 +252,13 @@ public final class ViewJson {
                     }
                 }
             }
+            if (!c.isToken() && !c.isCloned() && (key == null || !key.startsWith(ImageKeys.TOKEN_PREFIX))) {
+                // The printing its owner's deck shows it in (a precon's own art), not Scryfall's default.
+                String art = cardArt(tokenArt.apply(c.getOwner()), face.getOracleName(), face.getSetCode());
+                if (art != null) {
+                    o.put("art", art);
+                }
+            }
             if (c.isCommander()) {
                 o.put("commander", true);
             }
@@ -393,6 +400,15 @@ public final class ViewJson {
         String pt = m.find() ? m.group(1) + "/" + m.group(2) : "-";
         String name = face.getName().replaceAll("(?i) token$", "").trim().toLowerCase();
         return name + "|" + colors + "|" + pt;
+    }
+
+    /** The owner's printing of this card ({@link Decks#cardArt}): the one in its set, else any. */
+    static String cardArt(Map<String, String> art, String name, String set) {
+        if (art == null || name == null) {
+            return null;
+        }
+        String exact = set == null ? null : art.get(Decks.CARD_ART + name + "|" + set);
+        return exact != null ? exact : art.get(Decks.CARD_ART + name);
     }
 
     /** The owner's art for this token: an exact match, else the only one with the same name and colors. */

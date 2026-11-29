@@ -667,6 +667,38 @@ export function wantCard(name: string, again = false) {
   });
 }
 
+// ---- Cards shown in a printing ----------------------------------------------------
+// A card on the table can name its owner's printing (a precon's own art). `wantPrinting` fetches
+// those (a tick's worth together); until one is in, `printingPending` says so, so the table waits
+// for it rather than flashing another printing's art first. If it can't be had, `cached` falls back
+// to the card's name.
+
+const printingsAsked = new Set<string>();
+const printingsInFlight = new Set<string>();
+let wantedPrintings = new Set<string>();
+
+/** Fetches this printing (a Scryfall id) unless that's been tried. */
+export function wantPrinting(id: string) {
+  if (byId.has(id) || printingsAsked.has(id)) return;
+  printingsAsked.add(id);
+  printingsInFlight.add(id);
+  wantedPrintings.add(id);
+  if (wantedPrintings.size > 1) return;
+  setTimeout(() => {
+    const ids = [...wantedPrintings];
+    wantedPrintings = new Set();
+    cardsById(ids)
+      .catch(() => undefined)
+      .finally(() => {
+        for (const id of ids) printingsInFlight.delete(id);
+        changed();
+      });
+  });
+}
+
+/** This printing hasn't been fetched yet, or is on its way. */
+export const printingPending = (id: string) => !byId.has(id) && (!printingsAsked.has(id) || printingsInFlight.has(id));
+
 function changed() {
   lookups++;
   for (const fn of [...watchers]) fn();

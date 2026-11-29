@@ -130,6 +130,8 @@ test("a copy shows the card it copies, and a nontoken copy of a token shows the 
   assert.equal(artOf({ ...base, name: "Goblin", tokenKey: "t:r_1_1_goblin|10E|4" }).token, true);
   const plain = { ...base, name: "Grizzly Bears" };
   assert.equal(artOf(plain), plain);
+  // A Clone of a precon card: the copied card by its name, not the Clone's own printing.
+  assert.equal(artOf({ ...base, name: "Sol Ring", copyOf: "Sol Ring", art: "abe6d2a2-3bc7-4998-bd46-50af74344b5d" }).art, undefined);
 });
 
 test("tuckedUnder: auras and equipment go under their permanent, whoever controls them; held exiles under their holder", () => {

@@ -222,7 +222,8 @@ export interface DeckPayload {
   /** `set` / `collectorNumber`: the printing you picked (Scryfall codes), so Forge uses it too. */
   /** Abilities saved with the deck to be used later. */
   later?: SavedLater[];
-  cards: { name: string; quantity: number; board: string; set?: string; collectorNumber?: string; standIn?: StandIn }[];
+  /** `scryfallId`: the exact printing, so the table shows its art (a precon's own art). */
+  cards: { name: string; quantity: number; board: string; set?: string; collectorNumber?: string; scryfallId?: string; standIn?: StandIn }[];
   /** The deck's token art: token identity (src/tokens.ts) -> Scryfall id. */
   tokens?: Record<string, string>;
 }

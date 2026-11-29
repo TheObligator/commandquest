@@ -463,7 +463,7 @@ public final class GameHub {
                 seat.setFreePlay(freePlay);
                 seat.setDeck(m.path("deck").path("id").asText(null), m.path("deck").path("abilities"), m.path("deck").path("later"));
                 h.seat = seat;
-                seats.add(new GameSession.Seat(name, mine, seat, tokenArt(m.path("deck").path("tokens"))));
+                seats.add(new GameSession.Seat(name, mine, seat, deckArt(m.path("deck"))));
                 List<Deck> ai = Decks.randomPrecons(opponents);
                 for (int i = 0; i < ai.size(); i++) {
                     seats.add(new GameSession.Seat("AI " + (i + 1), ai.get(i), null));
@@ -519,7 +519,7 @@ public final class GameHub {
                 }
                 ForgeEngine.start();
                 Deck deck = Decks.fromJson(m.path("deck"), g.roster.freePlay());
-                Map<String, String> tokens = tokenArt(m.path("deck").path("tokens"));
+                Map<String, String> tokens = deckArt(m.path("deck"));
                 boolean everyone;
                 synchronized (g) {
                     if (g.started) {
@@ -695,6 +695,13 @@ public final class GameHub {
 
     private static final java.util.regex.Pattern SCRYFALL_ID =
             java.util.regex.Pattern.compile("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$");
+
+    /** The deck's art: its token art and the printings its cards are shown in ({@link Decks#cardArt}). */
+    private static Map<String, String> deckArt(JsonNode deck) {
+        Map<String, String> art = tokenArt(deck.path("tokens"));
+        art.putAll(Decks.cardArt(deck));
+        return art;
+    }
 
     /** The deck's token art from the browser: identity -> Scryfall id (checked, at most 200). */
     private static Map<String, String> tokenArt(JsonNode tokens) {

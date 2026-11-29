@@ -284,7 +284,7 @@ function RevealedCards({ cards }: { cards: CardView[] }) {
       {cards.map((c) => (
         <li key={c.id}>
           <div className="ask-option info" onMouseEnter={() => setPreview({ card: c })} onMouseLeave={() => setPreview(null)}>
-            {!c.hidden && cardImage(c.name, "small") && <CardImg tiny src={cardImage(c.name, "small")!} name={c.name ?? ""} alt="" />}
+            {!c.hidden && cardImage(c.name, "small", c.art) && <CardImg tiny src={cardImage(c.name, "small", c.art)!} name={c.name ?? ""} alt="" />}
             <span>{c.hidden ? "Hidden card" : c.name}</span>
           </div>
         </li>
@@ -411,7 +411,7 @@ function AskPanel({ ask, game, nameOf }: { ask: LiveAsk; game: LiveGame; nameOf:
           )}
           <ul className="ask-options">
             {ask.options?.map((o, i) => {
-              const img = o.card && !o.card.hidden ? cardImage(o.card.name, "small") : undefined;
+              const img = o.card && !o.card.hidden ? cardImage(o.card.name, "small", o.card.art) : undefined;
               return (
                 <li key={i}>
                   <button

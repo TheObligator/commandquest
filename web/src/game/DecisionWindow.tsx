@@ -108,7 +108,7 @@ function Frame(props: {
 
 /** An option's picture: its card's art, a player's colored initials, or a mana symbol's color. */
 function OptionArt({ o, colorOf }: { o: AskOption; colorOf: (id: string) => string }) {
-  const img = o.card && !o.card.hidden ? cardImage(o.card.name, "small") : undefined;
+  const img = o.card && !o.card.hidden ? cardImage(o.card.name, "small", o.card.art) : undefined;
   if (img) return <CardImg tiny className="dw-art" name={o.label} src={img} alt="" />;
   if (o.playerId) return <span className="dw-ava" style={{ background: colorOf(o.playerId) }}>{initials(o.label)}</span>;
   if (o.mana) return <span className={`dw-pip mana-${o.mana}`} aria-hidden />;

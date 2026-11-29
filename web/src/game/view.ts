@@ -117,6 +117,8 @@ export interface CardView {
   copyOf?: string;
   /** For a token: the printing its owner picked for their deck (Scryfall id). */
   tokenArt?: string;
+  /** For a card: the printing its owner's deck has (Scryfall id): a precon's own art, or the one picked. */
+  art?: string;
   power?: number;
   toughness?: number;
   counters?: Record<string, number>;
@@ -598,7 +600,7 @@ export const commanderTax = (p: PlayerState) => 2 * p.commanderCasts;
  * A nontoken copy of a token (a Clone copying a Goblin) shows the token's art.
  */
 export function artOf(card: CardView): CardView {
-  if (card.copyOf) return { ...card, name: card.copyOf, token: false };
+  if (card.copyOf) return { ...card, name: card.copyOf, token: false, art: undefined };
   if (card.tokenKey && !card.token) return { ...card, token: true };
   return card;
 }
