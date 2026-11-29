@@ -64,6 +64,8 @@ public class StackTargetTest {
             PaymentTest.onUiThread(() -> ctl.selectCard(cards[1].getView(), null, null));
             java.util.function.Supplier<Object> input = () -> ((WebPlayerController) ctl).getInputProxy().getInput();
             PaymentTest.waitFor(() -> input.get() instanceof InputSelectStackItems, "Negate's stack target prompt");
+            // Its selection doesn't say how many; the browser is told one, so it can't pick two.
+            Assert.assertEquals(BrowserSeat.stackRange((InputSelectStackItems) input.get()), new int[] {1, 1});
             PaymentTest.onUiThread(() -> {
                 ctl.selectStackItem(divination.getView());
                 return null;

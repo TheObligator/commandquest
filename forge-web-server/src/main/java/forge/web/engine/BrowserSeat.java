@@ -575,6 +575,23 @@ public final class BrowserSeat implements IRemote {
         return manual;
     }
 
+    /**
+     * How many spells a stack-only prompt (Negate's) takes: its selection doesn't say (0, 0), so the
+     * browser couldn't stop you picking two for a counterspell with one target. Read from the prompt;
+     * one if that fails.
+     */
+    static int[] stackRange(forge.gamemodes.match.input.InputSelectStackItems in) {
+        try {
+            java.lang.reflect.Field min = forge.gamemodes.match.input.InputSelectStackItems.class.getDeclaredField("min");
+            java.lang.reflect.Field max = forge.gamemodes.match.input.InputSelectStackItems.class.getDeclaredField("max");
+            min.setAccessible(true);
+            max.setAccessible(true);
+            return new int[] {min.getInt(in), max.getInt(in)};
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return new int[] {1, 1};
+        }
+    }
+
     private static boolean sameCard(CardView a, CardView b) {
         return a == null ? b == null : b != null && a.getId() == b.getId();
     }
@@ -663,10 +680,11 @@ public final class BrowserSeat implements IRemote {
         }
         // How many to pick (0: Forge didn't say), and whether the browser may collect the picks and
         // send them together (GameHub "picks"): only for prompts that just choose things.
-        o.put("min", s.min());
-        o.put("max", s.max());
         WebPlayerController w = webController();
         forge.gamemodes.match.input.Input input = w == null ? null : w.getInputQueue().getInput();
+        int[] range = input instanceof forge.gamemodes.match.input.InputSelectStackItems stackPick ? stackRange(stackPick) : new int[] {s.min(), s.max()};
+        o.put("min", range[0]);
+        o.put("max", range[1]);
         if (input instanceof forge.gamemodes.match.input.InputSelectTargets
                 || input instanceof forge.gamemodes.match.input.InputSelectEntitiesFromList<?>
                 || input instanceof forge.gamemodes.match.input.InputSelectStackItems) {
