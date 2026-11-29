@@ -48,7 +48,7 @@ public class GainedTest {
         Deck d = new Deck("Bears");
         d.getOrCreate(DeckSection.Commander).add("Kenrith, the Returned King", 1);
         d.getMain().add("Forest", 95);
-        for (String extra : List.of("Grizzly Bears", "Serra Angel", "Cryptolith Rite", "Concordant Crossroads")) {
+        for (String extra : List.of("Grizzly Bears", "Serra Angel", "Cryptolith Rite", "Concordant Crossroads", "Think Twice")) {
             d.getMain().add(extra, 1);
         }
         GameSessionTest.ScriptedBrowser browser = new GameSessionTest.ScriptedBrowser();
@@ -92,6 +92,23 @@ public class GainedTest {
             Assert.assertNull(find(angel, "Vigilance"), "nor its vigilance");
             Assert.assertNotNull(find(angel, "Haste"), "but haste is");
             Assert.assertTrue(rite.isEmpty(), "an enchantment gains nothing: " + rite);
+
+            // Its own keywords, on the battlefield: all of them, but not the gained ones.
+            JsonNode angelOwn = onGameThread(g, () -> Gained.own(g.getCardState(named(me, "Serra Angel")), "battlefield", json));
+            Assert.assertNotNull(find(angelOwn, "Flying"), "the Angel's flying: " + angelOwn);
+            Assert.assertNotNull(find(angelOwn, "Vigilance"), "and vigilance");
+            Assert.assertNull(find(angelOwn, "Haste"), "haste is gained, not its own");
+            Assert.assertFalse(find(angelOwn, "Flying").path("reminder").asText().isEmpty(), "says what flying does");
+            // In a graveyard, only what works from there.
+            CountDownLatch binned = new CountDownLatch(1);
+            Assert.assertTrue(manual.run(g, me, named(me, "Think Twice"), "toGraveyard", null, binned::countDown));
+            Assert.assertTrue(binned.await(10, TimeUnit.SECONDS));
+            JsonNode twice = onGameThread(g, () -> Gained.own(g.getCardState(named(me, "Think Twice")), "graveyard", json));
+            Assert.assertEquals(twice.size(), 1, "flashback: " + twice);
+            Assert.assertEquals(twice.get(0).path("keyword").asText(), "Flashback");
+            Assert.assertTrue(twice.get(0).path("text").asText().startsWith("Flashback"), twice.toString());
+            JsonNode angelInHand = onGameThread(g, () -> Gained.own(g.getCardState(named(me, "Serra Angel")), "hand", json));
+            Assert.assertTrue(angelInHand.isEmpty(), "flying doesn't matter from a hand");
 
             // A flying counter's flying is shown by the counter, not listed as gained.
             JsonNode countered = onGameThread(g, () -> {
@@ -146,6 +163,8 @@ public class GainedTest {
             Assert.assertEquals(cycling.path("keyword").asText(), "Cycling");
             Assert.assertEquals(cycling.path("source").asText(), "Tectonic Reformation");
             Assert.assertTrue(cycling.path("text").asText().startsWith("Cycling"), cycling.toString());
+            Assert.assertTrue(view.path("players").get(0).path("hand").get(0).path("keywords").isMissingNode(),
+                    "gained cycling isn't listed as its own too");
         } finally {
             session.abort();
         }

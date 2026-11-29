@@ -40,7 +40,7 @@ final class Gained {
     private static final String[] ZONES = {"battlefield", "hand", "graveyard", "exile", "command"};
 
     /**
-     * Adds {@code gained} to each card of a view ({@link ViewJson#game}) whose face its viewer can see:
+     * Adds {@code keywords} ({@link #own}) and {@code gained} to each card of a view ({@link ViewJson#game}) whose face its viewer can see:
      * permanents, and cards elsewhere that gained something there (cycling in your hand, flashback in a graveyard).
      */
     static void annotate(Game g, ObjectNode view, ObjectMapper json) {
@@ -55,7 +55,14 @@ final class Gained {
                         continue;   // a card you can't see keeps what it gained hidden too
                     }
                     Card card = g.findById(c.path("id").asInt());
-                    if (card == null || card.getChangedCardKeywords().isEmpty() && card.getChangedCardTraits().isEmpty()) {
+                    if (card == null) {
+                        continue;
+                    }
+                    ArrayNode own = own(card, zone, json);
+                    if (!own.isEmpty()) {
+                        ((ObjectNode) c).set("keywords", own);
+                    }
+                    if (card.getChangedCardKeywords().isEmpty() && card.getChangedCardTraits().isEmpty()) {
                         continue;
                     }
                     if (statics == null) {
@@ -68,6 +75,67 @@ final class Gained {
                 }
             }
         }
+    }
+
+    /** Keywords that do something from a hand: cycling, ninjutsu, alternative and extra costs to cast it. */
+    private static final Set<Keyword> FROM_HAND = java.util.EnumSet.of(
+            Keyword.CYCLING, Keyword.TYPECYCLING, Keyword.NINJUTSU, Keyword.SNEAK, Keyword.FORETELL, Keyword.PLOT,
+            Keyword.SUSPEND, Keyword.MADNESS, Keyword.MIRACLE, Keyword.EVOKE, Keyword.DASH, Keyword.BLITZ,
+            Keyword.TRANSMUTE, Keyword.REINFORCE, Keyword.SPLICE, Keyword.EMERGE, Keyword.SURGE, Keyword.SPECTACLE,
+            Keyword.PROWL, Keyword.MORPH, Keyword.MEGAMORPH, Keyword.DISGUISE, Keyword.BESTOW, Keyword.OVERLOAD,
+            Keyword.WARP, Keyword.WEB_SLINGING, Keyword.IMPENDING, Keyword.MUTATE, Keyword.PROTOTYPE, Keyword.AWAKEN,
+            Keyword.KICKER, Keyword.BUYBACK, Keyword.OFFSPRING, Keyword.SQUAD, Keyword.CASUALTY, Keyword.ENTWINE);
+    /** Keywords that do something from a graveyard. */
+    private static final Set<Keyword> FROM_GRAVEYARD = java.util.EnumSet.of(
+            Keyword.FLASHBACK, Keyword.UNEARTH, Keyword.ESCAPE, Keyword.EMBALM, Keyword.ETERNALIZE, Keyword.DISTURB,
+            Keyword.JUMP_START, Keyword.RETRACE, Keyword.AFTERMATH, Keyword.ENCORE, Keyword.SCAVENGE, Keyword.DREDGE,
+            Keyword.HARMONIZE, Keyword.MAYHEM, Keyword.RECOVER);
+    /** Keywords that do something from exile. */
+    private static final Set<Keyword> FROM_EXILE = java.util.EnumSet.of(
+            Keyword.FORETELL, Keyword.PLOT, Keyword.SUSPEND, Keyword.WARP);
+
+    /**
+     * The card's own keywords worth marking where it is ({@code keywords}): on the battlefield all of
+     * them; elsewhere the ones that work from there (cycling in a hand, flashback in a graveyard).
+     * Ones another effect gave it (and keyword counters) aren't here: they're in {@code gained} or
+     * shown by the counter.
+     */
+    static ArrayNode own(Card card, String zone, ObjectMapper json) {
+        ArrayNode out = json.createArrayNode();
+        Set<Keyword> wanted = switch (zone) {
+            case "battlefield" -> null;
+            case "hand" -> FROM_HAND;
+            case "graveyard" -> FROM_GRAVEYARD;
+            case "exile" -> FROM_EXILE;
+            default -> Set.of();
+        };
+        if (wanted != null && wanted.isEmpty()) {
+            return out;
+        }
+        Set<KeywordInterface> changed = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (KeywordsChange kc : card.getChangedCardKeywords().values()) {
+            if (kc.getKeywords() != null) {
+                changed.addAll(kc.getKeywords());
+            }
+        }
+        Set<String> seen = new LinkedHashSet<>();
+        for (KeywordInterface ki : card.getUnhiddenKeywords(card.getCurrentState()).getValues()) {
+            Keyword k = ki.getKeyword();
+            if (changed.contains(ki) || k == Keyword.UNDEFINED || wanted != null && !wanted.contains(k)) {
+                continue;
+            }
+            String title;
+            String reminder;
+            try {
+                title = ki.getTitle();
+                reminder = ki.getReminderText();
+            } catch (RuntimeException e) {
+                title = ki.getOriginal();
+                reminder = null;
+            }
+            add(out, seen, card, title, k.toString(), reminder, null);
+        }
+        return out;
     }
 
     /** The card behind each static ability in the game, by the ability's id. */

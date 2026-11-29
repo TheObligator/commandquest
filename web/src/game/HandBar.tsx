@@ -67,7 +67,7 @@ export function HandBar(props: {
               <CardFace card={c} />
               <CostOverlay card={c} />
               <PTOverlay card={c} />
-              <GainedMarks gained={c.gained} />
+              <GainedMarks gained={c.gained} own={c.keywords} battlefield={false} />
             </button>
           );
         })}

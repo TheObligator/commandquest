@@ -7,7 +7,7 @@ import { ManaCost } from "../components/ManaCost";
 import { cached, cachedTokenArt, cardLookup, imageUrl, lookupVersion, onLookup, resolve, tokenArt, wantCard, type CardLookup } from "../scryfall";
 import { CounterBadges } from "./Counters";
 import { ChangedMarks } from "./ChangedMarks";
-import { GainedMarks, gainedIconRows } from "./GainedMarks";
+import { GainedMarks, keywordRows } from "./GainedMarks";
 import { artOf, type CardView } from "./view";
 
 /** Loads Scryfall data for these card names once; re-renders when it arrives. */
@@ -179,8 +179,8 @@ export function CardBadges({ card }: { card: CardView }) {
   return (
     <>
       <PTOverlay card={card} />
-      <CounterBadges counters={card.counters} rightRows={gainedIconRows(card.gained)} />
-      <GainedMarks gained={card.gained} textCovered={card.abilityText !== undefined} />
+      <CounterBadges counters={card.counters} rightRows={keywordRows(card)} />
+      <GainedMarks gained={card.gained} own={card.keywords} battlefield={card.zone === "battlefield"} textCovered={card.abilityText !== undefined} />
       <ChangedMarks card={card} />
       {card.undoMana && <span className="undo-mana" title="Click to untap it: its mana hasn't been spent">↺</span>}
       {card.commander && <span className="crown" title="Commander">♛</span>}

@@ -8,7 +8,7 @@ import { type Gained, keywordIcon } from "./gained";
 import { topLayerHost } from "./TopLayer";
 
 /** Keyword icons shown on a card before the rest become "+N". */
-const MAX_ICONS = 5;
+const MAX_ICONS = 6;
 
 /** Text with {T}, {G} and so on as Scryfall's symbols. */
 export function SymText({ text }: { text: string }) {
@@ -21,12 +21,12 @@ export function SymText({ text }: { text: string }) {
 }
 
 /** A small tooltip over (or under, near the top of the screen) the element at {@code at}. */
-export function HoverTip({ at, children }: { at: DOMRect; children: React.ReactNode }) {
+export function HoverTip({ at, children, className }: { at: DOMRect; children: React.ReactNode; className?: string }) {
   const below = at.top < 140;
   const left = Math.min(Math.max(at.left + at.width / 2, 140), innerWidth - 140);
   return createPortal(
     <div
-      className="gk-tip"
+      className={`gk-tip${className ? " " + className : ""}`}
       role="tooltip"
       style={{ left, top: below ? at.bottom + 8 : at.top - 8, transform: `translate(-50%, ${below ? "0" : "-100%"})` }}
     >
@@ -36,49 +36,83 @@ export function HoverTip({ at, children }: { at: DOMRect; children: React.ReactN
   );
 }
 
-function KeywordTip({ g, at }: { g: Gained; at: DOMRect }) {
+function KeywordTip({ g, own, at }: { g: Gained; own: boolean; at: DOMRect }) {
   const icon = keywordIcon(g.keyword, g.text);
   return (
-    <HoverTip at={at}>
+    <HoverTip at={at} className={own ? "own" : undefined}>
       <strong>{icon && <i className={icon} />}<SymText text={g.text} /></strong>
       {g.reminder && <p><SymText text={g.reminder} /></p>}
-      <small>Gained{g.source ? ` from ${g.source}` : ""}. Not printed on the card.</small>
+      <small>{own ? "Its own ability, printed on the card." : `Gained${g.source ? ` from ${g.source}` : ""}. Not printed on the card.`}</small>
     </HoverTip>
   );
 }
 
-/** How many rows the gained keyword icons take down a card's right edge (the icons and a "+N"). */
-export function gainedIconRows(gained?: Gained[]): number {
-  const n = gained?.filter((g) => g.keyword).length ?? 0;
-  return Math.min(n, MAX_ICONS) + (n > MAX_ICONS ? 1 : 0);
+interface Mark {
+  g: Gained;
+  own: boolean;
+  icon?: string;
 }
 
-/** On a permanent: gained keywords down its right edge, a gained ability's text over its text box. */
-export function GainedMarks({ gained, textCovered }: { gained?: Gained[]; textCovered?: boolean }) {
-  const [tip, setTip] = useState<{ g: Gained; at: DOMRect } | null>(null);
-  if (!gained?.length) return null;
-  const keywords = gained.filter((g) => g.keyword);
-  const abilities = gained.filter((g) => !g.keyword);
-  const shown = keywords.slice(0, MAX_ICONS);
-  const hover = (g: Gained) => ({
-    onPointerEnter: (e: React.PointerEvent<HTMLElement>) => setTip({ g, at: e.currentTarget.getBoundingClientRect() }),
+/**
+ * The keyword marks down a card's right edge: everything it gained, then its own keywords in the
+ * room left (all of them fit unless it has more than {@link MAX_ICONS}). On the battlefield its own
+ * only show when the font has an icon for them (the rest are on the card); elsewhere they're the
+ * ones that work from there (cycling, flashback…), as a word when there's no icon.
+ */
+function keywordMarks(gained: Gained[] | undefined, own: Gained[] | undefined, battlefield: boolean) {
+  const g: Mark[] = (gained ?? []).filter((x) => x.keyword).map((x) => ({ g: x, own: false, icon: keywordIcon(x.keyword, x.text) }));
+  const o: Mark[] = (own ?? [])
+    .map((x) => ({ g: x, own: true, icon: keywordIcon(x.keyword, x.text) }))
+    .filter((m) => !battlefield || m.icon);
+  const all = g.length + o.length;
+  if (all <= MAX_ICONS) return { shown: [...o, ...g], more: 0 };
+  const keepGained = Math.min(g.length, MAX_ICONS - 1);
+  const keepOwn = Math.max(0, MAX_ICONS - 1 - keepGained);
+  return { shown: [...o.slice(0, keepOwn), ...g.slice(0, keepGained)], more: all - keepOwn - keepGained };
+}
+
+/** How many rows the keyword marks take down a card's right edge (the marks and a "+N"). */
+export function keywordRows(card: { gained?: Gained[]; keywords?: Gained[]; zone?: string }): number {
+  const { shown, more } = keywordMarks(card.gained, card.keywords, card.zone === "battlefield");
+  return shown.length + (more ? 1 : 0);
+}
+
+/**
+ * On a card: its keywords down its right edge (its own with a white ring, gained ones amber), and
+ * a gained ability's text over its text box.
+ */
+export function GainedMarks({ gained, own, battlefield = true, textCovered }: {
+  gained?: Gained[];
+  own?: Gained[];
+  battlefield?: boolean;
+  textCovered?: boolean;
+}) {
+  const [tip, setTip] = useState<{ g: Gained; own: boolean; at: DOMRect } | null>(null);
+  const { shown, more } = keywordMarks(gained, own, battlefield);
+  const abilities = (gained ?? []).filter((g) => !g.keyword);
+  if (!shown.length && !abilities.length) return null;
+  const hover = (m: Mark) => ({
+    onPointerEnter: (e: React.PointerEvent<HTMLElement>) => setTip({ g: m.g, own: m.own, at: e.currentTarget.getBoundingClientRect() }),
     onPointerLeave: () => setTip(null),
   });
   return (
     <>
-      {keywords.length > 0 && (
+      {shown.length > 0 && (
         <span className="gk-list">
-          {shown.map((g) => {
-            const icon = keywordIcon(g.keyword, g.text);
-            return icon ? (
-              <span key={g.text} className="gk" aria-label={`${g.text} (gained)`} {...hover(g)}><i className={icon} /></span>
+          {shown.map((m) => {
+            const label = `${m.g.text} (${m.own ? "printed" : "gained"})`;
+            const cls = `gk${m.own ? " own" : ""}`;
+            const plus = m.own ? "" : "+";
+            return m.icon ? (
+              <span key={(m.own ? "o:" : "g:") + m.g.text} className={cls} aria-label={label} {...hover(m)}><i className={m.icon} /></span>
             ) : (
-              <span key={g.text} className="gk text" aria-label={`${g.text} (gained)`} {...hover(g)}>
-                <span className="gk-full">+{g.text}</span><span className="gk-short">+{g.text.slice(0, 2)}</span>
+              <span key={(m.own ? "o:" : "g:") + m.g.text} className={`${cls} text`} aria-label={label} {...hover(m)}>
+                <span className="gk-full">{plus}{m.own ? m.g.keyword : m.g.text}</span><span className="gk-short">{plus}{m.g.text.slice(0, 2)}</span>
               </span>
             );
           })}
-          {keywords.length > shown.length && <span className="gk-more">+{keywords.length - shown.length}</span>}
+          {more > 0 && <span className="gk-more">+{more}</span>}
+          {shown.length + more > 2 && <span className="gk-more gk-cmore">+{shown.length + more - 1}</span>}
         </span>
       )}
       {abilities.length > 0 && !textCovered && (
@@ -88,7 +122,7 @@ export function GainedMarks({ gained, textCovered }: { gained?: Gained[]; textCo
           <span className="ga-count">+{abilities.length}</span>
         </span>
       )}
-      {tip && <KeywordTip g={tip.g} at={tip.at} />}
+      {tip && <KeywordTip g={tip.g} own={tip.own} at={tip.at} />}
     </>
   );
 }

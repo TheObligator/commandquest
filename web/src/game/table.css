@@ -335,13 +335,20 @@ dialog.zone-viewer { width: min(980px, calc(100vw - 32px)); max-height: 86vh; ba
 .gk-list { position: absolute; right: 3%; top: 13%; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; max-height: 58%; overflow: hidden; }
 .gk { display: inline-grid; place-items: center; width: max(15px, calc(var(--cw) * .17)); aspect-ratio: 1; border-radius: 50%; background: rgb(20 16 8 / 92%); border: 1.5px solid #e0a84f; color: #ffd48a; font-size: max(9px, calc(var(--cw) * .1)); box-shadow: 0 1px 4px rgb(0 0 0 / 65%); cursor: help; }
 .gk .ms { line-height: 1; }
+/* The card's own keywords: a plain white ring, against the amber of gained ones. */
+.gk.own { background: rgb(14 16 22 / 88%); border-color: rgb(255 255 255 / 45%); color: #e9edf5; }
+.gk.text.own { color: #e9edf5; }
+.gk-tip.own { background: #161a22; border-color: #4a5263; color: #dde3ee; }
+.gk-tip.own strong { color: #fff; }
+.gk-tip.own .ms { color: #cfd6e4; }
+.gk-tip.own small { color: #8f98a8; }
 .gk.text { width: auto; aspect-ratio: auto; border-radius: 99px; padding: 0 5px; font-weight: 700; font-size: max(8px, calc(var(--cw) * .08)); line-height: 1.5; color: #ffe2ae; }
 .gk-more { font-size: max(8px, calc(var(--cw) * .08)); font-weight: 800; color: #ffd48a; text-shadow: 0 1px 2px #000; }
 .ga-text { position: absolute; left: 5%; right: 5%; bottom: 17%; padding: 2px 4px; border-radius: 4px; background: rgb(18 15 10 / 88%); border: 1px dashed #e0a84f; color: #ffe9c4; font-size: max(7.5px, calc(var(--cw) * .075)); line-height: 1.3; box-shadow: 0 2px 6px rgb(0 0 0 / 65%); pointer-events: none; }
 .ga-text .ga-line { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .ga-text b { color: #e0a84f; }
 .ga-more { display: block; color: #e0a84f; font-weight: 700; }
-.gk-short, .ga-count { display: none; }
+.gk-short, .ga-count, .gk-cmore { display: none; }
 /* Small cards (the usual board size): no room for text. Keywords without an icon get two letters,
    gained abilities a "+N" chip; hovering the card shows them in full. */
 .bf-card, .zt-card { container-type: inline-size; }
@@ -349,6 +356,10 @@ dialog.zone-viewer { width: min(980px, calc(100vw - 32px)); max-height: 86vh; ba
   .gk-full, .ga-text .ga-line, .ga-more { display: none; }
   .gk-short, .ga-count { display: inline; }
   .gk.text { padding: 0 3px; }
+  /* Two marks fit on a small card: two icons, or one and a count of the rest. */
+  .gk { width: 12px; font-size: 7px; border-width: 1px; }
+  .gk-list .gk-more, .gk-list:has(.gk-cmore) .gk:nth-child(n+2) { display: none; }
+  .gk-list .gk-cmore { display: inline; }
   .ga-text { left: auto; right: auto; left: 4%; bottom: 30%; padding: 0 4px; border-style: solid; border-radius: 99px; font-weight: 800; color: #ffd48a; }
 }
 /* What another card changed (Opalescence, Blood Moon, Kenrith's Transformation): the type line now
