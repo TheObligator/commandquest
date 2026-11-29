@@ -96,8 +96,9 @@ button.zone-tile:hover .zt-card { outline: 2px solid var(--accent-2); }
 .tucked-card.chosen { box-shadow: 0 0 0 3px #7fd1ff, 0 0 14px rgb(127 209 255 / 55%); }
 .tucked-card.playable { box-shadow: 0 0 0 2px #5fd38a, 0 0 14px rgb(95 211 138 / 55%); }
 .tucked-card.marked { outline: 3px solid #c79bff; outline-offset: 2px; }
-.tucked-tag { position: absolute; right: 3px; top: 2px; z-index: 1; max-width: 70%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: clamp(8px, 9cqi, 11px); line-height: 1.3; padding: 0 5px; border-radius: 6px; background: rgb(0 0 0 / 78%); color: #ddd; pointer-events: none; }
+/* Fits in the name bar that shows (15% of the card's width tall), over the mana cost. */
+.tucked-tag { position: absolute; right: 3%; top: 2cqi; z-index: 1; max-width: 70%; height: 11cqi; display: flex; align-items: center; overflow: hidden; white-space: nowrap;
+  font-size: clamp(6px, 8cqi, 11px); line-height: 1; padding: 0 5px; border-radius: 6px; background: rgb(0 0 0 / 78%); color: #ddd; pointer-events: none; }
 .tucked-card.foreign .tucked-tag { background: color-mix(in srgb, var(--from) 80%, black); color: #fff; }
 .bf-card { position: absolute; left: 0; top: 0; width: var(--cw); height: var(--ch); border-radius: 5% / 3.6%; transition: transform .18s ease, box-shadow .15s; }
 /* Tapped: turned sideways at full size; its cell is a card height wide, so it never covers the next card. */

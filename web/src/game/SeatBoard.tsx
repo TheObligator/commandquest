@@ -31,8 +31,11 @@ const SPARE = 1;
 /** A tapped card lies sideways at full size, so its cell is a card height (1.4 widths) wide. */
 const TAP_EXTRA = 0.4;
 const tappedCount = (row: Pile[]) => row.filter((p) => p.cards[0].tapped).length;
-/** How much of a tucked card (an aura, equipment, a card exiled with it) shows above the one on top of it, in card heights. */
-const PEEK = 0.17;
+/**
+ * How much of a tucked card (an aura, equipment, a card exiled with it) shows above the one on top
+ * of it, in card heights: its name bar, like the deck builder's stacked view (15% of the width).
+ */
+const PEEK = 0.15 * (488 / 680);
 /** The most cards tucked under any one permanent in a row: the row grows that many peeks taller. */
 const tuckDepth = (row: Pile[]) => Math.max(0, ...row.map((p) => p.cards[0].tucked?.length ?? 0));
 /** A row's height in card heights. */
