@@ -536,6 +536,11 @@ function Tucked(props: Parameters<typeof SeatBoard>[0] & { card: CardView; host:
   // Someone else's aura on this permanent (Pacifism on your creature): whose it is, in their colour.
   const other = !exiled && t.controller !== host.controller;
   const tag = exiled ? "Exiled" : other ? (t.controller === viewer ? "You" : nameOf(t.controller)) : null;
+  // What it's actually under: the pile is keyed by the bottom permanent, but a card can be held by
+  // (or attached to) another card in the pile (the land under Strata Scythe, on a creature).
+  const w = t.exileStatus?.find((s) => s.kind === "with");
+  const heldBy = w?.kind === "with" ? w.source : undefined;
+  const attachedTo = t.attachedTo === host.id ? host.name : host.tucked?.find((c) => c.id === t.attachedTo)?.name;
   const id = t.id;
   return (
     <div
@@ -552,7 +557,7 @@ function Tucked(props: Parameters<typeof SeatBoard>[0] & { card: CardView; host:
         else if (!exiled && t.controller === viewer) props.onTap?.(id);
       }}
       onContextMenu={props.onMenu && ((e) => props.onMenu!(e, { kind: "card", card: t, where: exiled ? "zone" : "battlefield" }))}
-      aria-label={`${t.name ?? "Face-down card"}, ${exiled ? "exiled with" : "attached to"} ${host.name ?? "a face-down card"}`}
+      aria-label={`${t.name ?? "Face-down card"}, ${exiled ? `exiled with ${heldBy ?? host.name ?? "a face-down card"}` : `attached to ${attachedTo ?? host.name ?? "a face-down card"}`}`}
     >
       <CardFace card={t} knownFaceDown={t.faceDown && !t.hidden} />
       {tag && <span className="tucked-tag">{tag}</span>}

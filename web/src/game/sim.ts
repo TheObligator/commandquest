@@ -24,7 +24,7 @@ const CATALOG: Record<string, CardDef> = {
   "Watery Grave": { types: L }, "Jungle Shrine": { types: L }, "Savage Lands": { types: L }, "Spinerock Knoll": { types: L },
   // Artifacts and enchantments
   "Sol Ring": { types: A }, "Arcane Signet": { types: A }, "Ruby Medallion": { types: A }, "Lightning Greaves": { types: A },
-  "Dragon's Hoard": { types: A }, "Herald's Horn": { types: A }, "Swiftfoot Boots": { types: A },
+  "Dragon's Hoard": { types: A }, "Herald's Horn": { types: A }, "Swiftfoot Boots": { types: A }, "Strata Scythe": { types: A },
   "Doubling Season": { types: E }, "Hardened Scales": { types: E }, "Pacifism": { types: E }, "Oblivion Ring": { types: E }, "Rancor": { types: E }, "Rhystic Study": { types: E }, "Smothering Tithe": { types: E },
   "Goblin Bombardment": { types: E },
   // Creatures
@@ -260,6 +260,11 @@ export function midGame(names: string[], count: number): GameState {
   const bridge = find(ME, "Mosswort Bridge");
   if (hideaway?.exileStatus?.[0].kind === "with" && bridge) hideaway.exileStatus[0].sourceId = bridge.id;
   attach(find("opp3", "Swiftfoot Boots"), find("opp3", "Yuriko, the Tiger's Shadow"));
+  // Strata Scythe on Gonti, with the land it exiled tucked behind the Scythe.
+  put("opp3", "battlefield", ["Strata Scythe"]);
+  const scythe = find("opp3", "Strata Scythe");
+  attach(scythe, find("opp3", "Gonti, Lord of Luxury"));
+  if (scythe && has("opp3")) put("opp3", "exile", [["Swamp", { types: ["Land"], exileStatus: [{ kind: "with", source: "Strata Scythe", sourceController: "opp3", sourceId: scythe.id }] }]]);
   put("opp1", "battlefield", ["Pacifism"]);
   attach(find("opp1", "Pacifism"), find(ME, "Evolution Sage"));
   put("opp2", "battlefield", ["Oblivion Ring"]);

@@ -146,8 +146,9 @@ test("tuckedUnder: auras and equipment go under their permanent, whoever control
       v(8, { owner: "o1", controller: "o1", zone: "exile", exileStatus: [{ kind: "with", source: "Gone", sourceId: 42 }] })],
   };
   const t = tuckedUnder([me, opp]);
-  // The aura on the equipment goes under the creature the equipment is on.
-  assert.deepEqual(t.get(1)?.map((c) => c.id), [2, 3]);
+  // The aura on the equipment goes under the creature the equipment is on, right behind the
+  // equipment (the list runs back to front).
+  assert.deepEqual(t.get(1)?.map((c) => c.id), [3, 2]);
   // The opponent's Pacifism sits under my creature; their Oblivion Ring holds its card.
   assert.deepEqual(t.get(4)?.map((c) => c.id), [5]);
   assert.deepEqual(t.get(6)?.map((c) => c.id), [7]);
@@ -156,8 +157,16 @@ test("tuckedUnder: auras and equipment go under their permanent, whoever control
 
   const mine = boardCards(me.battlefield, t);
   assert.deepEqual(mine.map((c) => c.id), [1, 4, 9]);
-  assert.deepEqual(mine[0].tucked?.map((c) => c.id), [2, 3]);
+  assert.deepEqual(mine[0].tucked?.map((c) => c.id), [3, 2]);
   assert.deepEqual(boardCards(opp.battlefield, t).map((c) => c.id), [6]);
+
+  // Strata Scythe on a creature, holding a land it exiled, plus an aura: the land sits behind the
+  // Scythe, not in front of it.
+  const scythe = tuckedUnder([{
+    battlefield: [v(10), v(11, { attachedTo: 10 }), v(12, { attachedTo: 10 })],
+    exile: [v(13, { zone: "exile", exileStatus: [{ kind: "with", source: "Strata Scythe", sourceId: 11 }] })],
+  }]);
+  assert.deepEqual(scythe.get(10)?.map((c) => c.id), [13, 11, 12]);
   // A permanent with cards under it never joins a pile of identical cards.
   const piles = arrange([...boardCards([v(10, { name: "Bear" }), v(11, { name: "Bear" }), v(12, { name: "Rancor", attachedTo: 10 })], tuckedUnder([{ battlefield: [v(10, { name: "Bear" }), v(11, { name: "Bear" }), v(12, { name: "Rancor", attachedTo: 10 })], exile: [] }]))], {});
   assert.equal(piles.flat().length, 2);

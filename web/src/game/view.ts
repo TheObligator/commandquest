@@ -611,27 +611,20 @@ export function prune(arr: Arrangement, cards: CardView[], keep: Iterable<number
  * The cards that sit tucked under a permanent instead of in their own cell: auras and equipment
  * under what they're attached to (whoever controls either), and cards exiled with a permanent that's
  * still on the battlefield (Oblivion Ring) under it. Keyed by the permanent at the bottom of the
- * pile (an aura on an equipment goes under the creature that equipment is on), attachments first.
+ * pile (an aura on an equipment goes under the creature that equipment is on). Each list runs from
+ * the back of the pile to the front, and a card's own cards sit right behind it: the land Strata
+ * Scythe exiled peeks out from behind the Scythe, not between the Scythe and the creature it's on.
  */
 export function tuckedUnder(players: { battlefield: CardView[]; exile: CardView[] }[]): Map<number, CardView[]> {
   const onField = new Map<number, CardView>();
   for (const p of players) for (const c of p.battlefield) onField.set(c.id, c);
-  /** The permanent at the bottom: follow attachments down (guarding against a loop). */
-  const root = (id: number) => {
-    for (let i = 0; i < 8; i++) {
-      const next = onField.get(id)?.attachedTo;
-      if (next === undefined || !onField.has(next) || next === id) break;
-      id = next;
-    }
-    return id;
-  };
-  const out = new Map<number, CardView[]>();
+  /** The cards directly under each card: its attachments first, then what it holds in exile. */
+  const under = new Map<number, CardView[]>();
   const add = (host: number, c: CardView) => {
-    const r = root(host);
-    if (r === c.id) return;
-    const list = out.get(r);
+    if (host === c.id) return;
+    const list = under.get(host);
     if (list) list.push(c);
-    else out.set(r, [c]);
+    else under.set(host, [c]);
   };
   for (const p of players) for (const c of p.battlefield) {
     if (c.attachedTo !== undefined && onField.has(c.attachedTo)) add(c.attachedTo, c);
@@ -639,6 +632,24 @@ export function tuckedUnder(players: { battlefield: CardView[]; exile: CardView[
   for (const p of players) for (const c of p.exile) {
     const w = c.exileStatus?.find((s) => s.kind === "with");
     if (w?.kind === "with" && w.sourceId !== undefined && onField.has(w.sourceId)) add(w.sourceId, c);
+  }
+  /** Back to front: each card's own pile, then the card itself (guarding against a loop). */
+  const seen = new Set<number>();
+  const pile = (id: number, out: CardView[]) => {
+    for (const c of under.get(id) ?? []) {
+      if (seen.has(c.id)) continue;
+      seen.add(c.id);
+      pile(c.id, out);
+      out.push(c);
+    }
+    return out;
+  };
+  const out = new Map<number, CardView[]>();
+  // The bottom permanents: on the battlefield and not attached to another one there.
+  for (const [id, c] of onField) {
+    if (!under.has(id) || (c.attachedTo !== undefined && onField.has(c.attachedTo) && c.attachedTo !== id)) continue;
+    seen.add(id);
+    out.set(id, pile(id, []));
   }
   return out;
 }
