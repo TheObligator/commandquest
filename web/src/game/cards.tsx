@@ -1,6 +1,7 @@
 // Card tiles for the game table: Scryfall images, card backs for hidden cards, styled tiles for
 // tokens, and the hover preview shared across the table.
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from "react";
+import { exileLines } from "./exileStatus";
 import { CardImg, CardNone, CardWait } from "../components/CardImg";
 import { ManaCost } from "../components/ManaCost";
 import { cached, cachedTokenArt, cardLookup, imageUrl, lookupVersion, onLookup, resolve, tokenArt, wantCard, type CardLookup } from "../scryfall";
@@ -46,6 +47,8 @@ export interface Preview {
   card: CardView;
   /** Shown under the image, e.g. who can see a face-down card. */
   note?: string;
+  /** Why it's in exile and what can be done with it, explained in full. */
+  status?: string[];
 }
 export const PreviewContext = createContext<(p: Preview | null) => void>(() => {});
 export const usePreview = () => useContext(PreviewContext);
@@ -180,6 +183,7 @@ export function CardBadges({ card }: { card: CardView }) {
       {card.undoMana && <span className="undo-mana" title="Click to untap it: its mana hasn't been spent">↺</span>}
       {card.commander && <span className="crown" title="Commander">♛</span>}
       {card.faceDown && !card.hidden && <span className="fd-eye" title="Face down. You can see it.">👁</span>}
+      <ExileRibbon card={card} />
     </>
   );
 }
@@ -196,5 +200,21 @@ export function faceDownNote(card: CardView, viewer: string, nameOf: (id: string
 }
 
 export function previewFor(card: CardView, viewer: string, nameOf: (id: string) => string): Preview {
-  return { card, note: faceDownNote(card, viewer, nameOf) };
+  const status = card.zone === "exile" ? exileLines(card, viewer, nameOf).map((l) => l.long) : [];
+  return { card, note: faceDownNote(card, viewer, nameOf), status: status.length ? status : undefined };
+}
+
+/** On an exiled card: its most important status (suspended, foretold, can play…), the rest on hover. */
+function ExileRibbon({ card }: { card: CardView }) {
+  const first = card.zone === "exile" ? card.exileStatus?.[0] : undefined;
+  if (!first) return null;
+  // Names aren't needed for the ribbon's words, only for the longer lines.
+  const line = exileLines({ owner: card.owner, exileStatus: [first] }, "", (id) => id)[0];
+  return <span className={`exile-ribbon er-${line.kind}`}>{line.ribbon}</span>;
+}
+
+/** Under an exiled card's name: a short line for each of its statuses. */
+export function ExileCaption({ card, viewer, nameOf }: { card: CardView; viewer: string; nameOf: (id: string) => string }) {
+  if (card.zone !== "exile" || !card.exileStatus?.length) return null;
+  return <>{exileLines(card, viewer, nameOf).map((l, i) => <small key={i} className="exile-line">{l.short}</small>)}</>;
 }

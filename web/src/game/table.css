@@ -870,3 +870,13 @@ dialog.drag-window.dragging-window, dialog.drag-window.dragging-window * { curso
 .mana-loss .ml-pool { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 10px; font-size: 1.3rem; }
 .mana-loss .ml-pool b { font-size: .85rem; margin-left: 2px; color: var(--muted); }
 .mana-loss .ml-text { margin: 0 0 14px; line-height: 1.45; font-size: .9rem; }
+
+/* Exiled cards: why they're there (suspended, foretold, can play…) on a ribbon, the rest under the name and on hover. */
+.exile-ribbon { position: absolute; left: 5%; right: 5%; bottom: 4%; z-index: 2; text-align: center; font-size: max(7px, calc(var(--cw) * .075)); font-weight: 700; letter-spacing: .03em; text-transform: uppercase; line-height: 1.25; padding: 2px 3px; border-radius: 4px; background: rgb(13 15 21 / 90%); border: 1px solid #5a6178; color: #e0e4ee; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.exile-ribbon.er-suspended { color: #9fd3ff; border-color: #4b7fa8; }
+.exile-ribbon.er-foretold { color: #c9a7ff; border-color: #7754b0; }
+.exile-ribbon.er-plotted { color: #ffcf7f; border-color: #a0782f; }
+.exile-ribbon.er-warped { color: #8fe7e0; border-color: #3d8f88; }
+.exile-ribbon.er-adventure, .exile-ribbon.er-play { color: #8fe0a4; border-color: #3f8c57; }
+figcaption small.exile-line { color: var(--accent-2); }
+.hz-note.hz-status { color: var(--text); }

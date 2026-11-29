@@ -121,6 +121,7 @@ function moveCard(s: GameState, card: CardState, zone: ZoneId) {
   if (zone !== "exile") {
     delete card.faceDown;
     delete card.visibleTo;
+    delete card.exileStatus;
   }
   if (zone !== "battlefield") delete card.counters;
   if (card.token && zone !== "battlefield") return; // tokens cease to exist
@@ -209,7 +210,8 @@ export function midGame(names: string[], count: number): GameState {
     "Mosswort Bridge", "Sol Ring", "Arcane Signet", "Birds of Paradise", ["Deepglow Skate", { counters: { "+1/+1": 2 } }], "Evolution Sage",
     "Hardened Scales", "Doubling Season"]);
   put(ME, "graveyard", ["Cultivate", "Counterspell", "Swords to Plowshares"]);
-  put(ME, "exile", [["Craterhoof Behemoth", { faceDown: true, visibleTo: [ME] }]]); // Mosswort Bridge's hideaway
+  put(ME, "exile", [["Craterhoof Behemoth", { faceDown: true, visibleTo: [ME], exileStatus: [{ kind: "with", source: "Mosswort Bridge", sourceController: ME }] }], // its hideaway
+    ["Ancestral Vision", { counters: { Time: 2 }, exileStatus: [{ kind: "suspended", time: 2 }] }]]);
   put(ME, "hand", ["Cyclonic Rift", "Eternal Witness", "Beast Within", "Forest", "Smothering Tithe", "Kodama's Reach"]);
   s.players[0].commanderCasts = 1;
   s.players[0].life = 31;
@@ -238,7 +240,8 @@ export function midGame(names: string[], count: number): GameState {
     "Watery Grave", "Island", "Island", "Island", "Swamp", "Swamp", "Command Tower", "Sol Ring", "Swiftfoot Boots"]);
   put("opp3", "graveyard", ["Brainstorm", "Ponder"]);
   put("opp3", "hand", ["Island", "Counterspell", "Mana Drain", "Thassa's Oracle", "Ponder"]);
-  put(ME, "exile", [["Rhystic Study", { faceDown: true, visibleTo: ["opp3"] }]]);
+  put(ME, "exile", [["Rhystic Study", { faceDown: true, visibleTo: ["opp3"],
+    exileStatus: [{ kind: "play", players: ["opp3"], source: "Gonti, Lord of Luxury", text: "For as long as that card remains exiled, you may look at it, you may cast it, and you may spend mana as though it were mana of any type to cast that spell." }] }]]);
   if (has("opp3")) {
     s.players[3].life = 36;
     s.players[0].commanderDamage = { opp3: 6 };

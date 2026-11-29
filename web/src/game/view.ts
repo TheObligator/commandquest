@@ -11,6 +11,7 @@ import type { LaterEntry } from "./later";
 import type { AbilitySettings, Decision } from "./abilities";
 import type { StepId } from "./phases";
 import type { Gained } from "./gained";
+import type { ExileStatus } from "./exileStatus";
 
 export type ZoneId = "library" | "hand" | "stack" | "battlefield" | "graveyard" | "exile" | "command";
 
@@ -50,6 +51,8 @@ export interface CardState {
   blockingIds?: number[];
   /** Keywords and abilities other effects gave it, not printed on it (on the battlefield, in your hand, in graveyards…). */
   gained?: Gained[];
+  /** In exile: why it's there and what can be done with it (suspended, foretold, castable…), most important first. */
+  exileStatus?: ExileStatus[];
 }
 
 export interface PlayerState {
@@ -117,6 +120,8 @@ export interface CardView {
   sick?: boolean;
   /** Keywords and abilities other effects gave it, not printed on it (any zone where you can see it). */
   gained?: Gained[];
+  /** In exile: why it's there and what can be done with it, most important first. */
+  exileStatus?: ExileStatus[];
   attacking?: string;
   /** The planeswalker or battle it attacks (`attacking` is its controller). */
   attackingCard?: number;
@@ -273,13 +278,15 @@ function redactFace(card: CardState, viewer: string): CardView {
     // Who may look is public (you know Gonti's controller looked), the face isn't.
     if (card.visibleTo) v.visibleTo = [...card.visibleTo];
   }
+  // Why it's in exile (foretold, who may cast it…) is public; counters anywhere are too.
+  if (card.exileStatus) v.exileStatus = card.exileStatus;
+  if (card.counters) v.counters = card.counters;
   if (card.zone === "battlefield") {
     // Face-down permanents are 2/2 creatures with no name (CR 708.2); tapped and counters are public.
     v.types = ["Creature"];
     v.power = card.power ?? 2;
     v.toughness = card.toughness ?? 2;
     if (card.tapped) v.tapped = true;
-    if (card.counters) v.counters = card.counters;
     if (card.attacking) v.attacking = card.attacking;
     if (card.attackingCard !== undefined) v.attackingCard = card.attackingCard;
     if (card.blocking) v.blocking = card.blocking;

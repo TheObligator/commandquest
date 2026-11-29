@@ -8,7 +8,7 @@
 //
 // Choosing cards from a library you're searching, a graveyard or exile is the pick window
 // (PickDialog).
-import { CardBadges, CardFace, faceDownNote, usePreview } from "./cards";
+import { CardBadges, CardFace, faceDownNote, usePreview, ExileCaption, previewFor } from "./cards";
 import { isMarkClick, useMarks } from "./marks";
 import type { TableCards } from "./TableBoard";
 import { type Area, useFloatingBox } from "./floatingBox";
@@ -33,7 +33,7 @@ function Tile({ card: shownCard, table, viewer, nameOf }: { card: CardView; tabl
     <figure
       className={className}
       data-card-ids={live ? id : undefined}
-      onMouseEnter={() => setPreview({ card, note })}
+      onMouseEnter={() => setPreview(previewFor(card, viewer, nameOf))}
       onMouseLeave={() => setPreview(null)}
       onContextMenu={live && table ? (e) => table.onMenu(e, { kind: "card", card, where: live.where }) : undefined}
       onClick={live && table ? (e) => {
@@ -45,7 +45,7 @@ function Tile({ card: shownCard, table, viewer, nameOf }: { card: CardView; tabl
         <CardFace card={card} knownFaceDown={card.faceDown && !card.hidden} />
         <CardBadges card={card} />
       </div>
-      <figcaption>{card.hidden ? <em>Hidden card</em> : card.name}{note && <small>{note}</small>}</figcaption>
+      <figcaption>{card.hidden ? <em>Hidden card</em> : card.name}{note && <small>{note}</small>}<ExileCaption card={card} viewer={viewer} nameOf={nameOf} /></figcaption>
     </figure>
   );
 }

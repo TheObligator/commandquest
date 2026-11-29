@@ -246,6 +246,13 @@ public final class ViewJson {
         } else {
             o.put("hidden", true);
         }
+        // Counters are public wherever the card is (time counters on a suspended card in exile).
+        if (c.getCounters() != null && !c.getCounters().isEmpty()) {
+            ObjectNode counters = o.putObject("counters");
+            for (CounterType t : c.getCounters().elementSet()) {
+                counters.put(t.getName(), c.getCounters().count(t));
+            }
+        }
         if (!onBattlefield) {
             return o;
         }
@@ -259,12 +266,6 @@ public final class ViewJson {
         }
         if (c.isSick() && state.getType().isCreature()) {
             o.put("sick", true);
-        }
-        if (c.getCounters() != null && !c.getCounters().isEmpty()) {
-            ObjectNode counters = o.putObject("counters");
-            for (CounterType t : c.getCounters().elementSet()) {
-                counters.put(t.getName(), c.getCounters().count(t));
-            }
         }
         CombatView combat = gv.getCombat();
         if (combat != null) {

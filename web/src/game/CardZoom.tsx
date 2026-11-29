@@ -163,6 +163,7 @@ export function HoverZoom({ preview }: { preview: Preview | null }) {
         </div>
       )}
       {shown.note && <p className="hz-note">{shown.note}</p>}
+      {shown.status?.map((t, i) => <p key={i} className="hz-note hz-status">{t}</p>)}
       <GainedList gained={card.gained} />
     </div>
   );

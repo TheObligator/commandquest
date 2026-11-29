@@ -6,7 +6,7 @@ import { useDialogDrag } from "./useDialogDrag";
 import { closeOnBackdrop } from "../carddetails";
 import { CardSkeletons, Waiting } from "../components/Spinner";
 import { cached } from "../scryfall";
-import { CardBadges, CardFace, faceDownNote, useCardData, usePreview } from "./cards";
+import { CardBadges, CardFace, faceDownNote, useCardData, usePreview, ExileCaption, previewFor } from "./cards";
 import { isMarkClick, useMarks, useMarquee } from "./marks";
 import { compileQuery } from "./scryquery";
 import type { OpenMenu } from "./TableBoard";
@@ -94,7 +94,7 @@ export function ZoneViewer(props: {
                 key={c.id}
                 data-card-ids={c.id}
                 className={[props.playable?.has(c.id) && "playable", props.selectable?.has(c.id) && "selectable", props.chosen?.has(c.id) && "chosen", marks.marked.has(c.id) && "marked"].filter(Boolean).join(" ") || undefined}
-                onMouseEnter={() => setPreview({ card: c, note })}
+                onMouseEnter={() => setPreview(previewFor(c, props.viewer, props.nameOf))}
                 onMouseLeave={() => setPreview(null)}
                 onContextMenu={props.onMenu ? (e) => props.onMenu!(e, { kind: "card", card: c, where: "zone" }) : undefined}
                 onClick={(e) => {
@@ -106,7 +106,7 @@ export function ZoneViewer(props: {
                   <CardFace card={c} knownFaceDown={c.faceDown && !c.hidden} />
                   <CardBadges card={c} />
                 </div>
-                <figcaption>{c.hidden ? <em>Face-down card</em> : c.name}{note && <small>{note}</small>}</figcaption>
+                <figcaption>{c.hidden ? <em>Face-down card</em> : c.name}{note && <small>{note}</small>}<ExileCaption card={c} viewer={props.viewer} nameOf={props.nameOf} /></figcaption>
               </figure>
             );
           })}
