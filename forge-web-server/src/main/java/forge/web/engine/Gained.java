@@ -8,6 +8,7 @@ import forge.game.CardTraitBase;
 import forge.game.Game;
 import forge.game.card.Card;
 import forge.game.card.CardTraitChanges;
+import forge.game.card.CounterType;
 import forge.game.card.ICardTraitChanges;
 import forge.game.keyword.Keyword;
 import forge.game.keyword.KeywordInterface;
@@ -88,6 +89,14 @@ final class Gained {
         // had, or one another effect removed, isn't there).
         Set<KeywordInterface> has = Collections.newSetFromMap(new IdentityHashMap<>());
         has.addAll(card.getUnhiddenKeywords(card.getCurrentState()).getValues());
+        // A keyword counter (a flying counter) gives its keyword through the card's own static
+        // ability; the counter badge shows that, so it isn't listed as gained too.
+        Set<String> counterKeywords = new java.util.HashSet<>();
+        for (CounterType t : card.getCounters().elementSet()) {
+            if (t.isKeywordCounter()) {
+                counterKeywords.add(t.toString());
+            }
+        }
         for (var cell : card.getChangedCardKeywords().cellSet()) {
             KeywordsChange kc = cell.getValue();
             if (kc.getKeywords() == null) {
@@ -98,6 +107,9 @@ final class Gained {
                     continue;
                 }
                 Card source = source(card, ki.getStatic(), cell.getColumnKey(), statics);
+                if (source == card && counterKeywords.contains(ki.getOriginal())) {
+                    continue;
+                }
                 if (ki.getKeyword() == Keyword.UNDEFINED) {
                     // Not a real keyword ("CARDNAME can't block."): show its words, unless it's an internal marker.
                     String t = ki.getOriginal();

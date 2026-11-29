@@ -47,6 +47,12 @@ function KeywordTip({ g, at }: { g: Gained; at: DOMRect }) {
   );
 }
 
+/** How many rows the gained keyword icons take down a card's right edge (the icons and a "+N"). */
+export function gainedIconRows(gained?: Gained[]): number {
+  const n = gained?.filter((g) => g.keyword).length ?? 0;
+  return Math.min(n, MAX_ICONS) + (n > MAX_ICONS ? 1 : 0);
+}
+
 /** On a permanent: gained keywords down its right edge, a gained ability's text over its text box. */
 export function GainedMarks({ gained }: { gained?: Gained[] }) {
   const [tip, setTip] = useState<{ g: Gained; at: DOMRect } | null>(null);

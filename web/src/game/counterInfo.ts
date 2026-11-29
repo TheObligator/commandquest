@@ -70,3 +70,26 @@ export function counterInfo(kind: string, n: number): { title: string; text: str
     text: RULES[k] ?? `${name} counters do nothing by themselves. Cards that mention ${k} counters use them.`,
   };
 }
+
+/**
+ * How a full-size card's counters (other than P/T ones) fit: how many go down its left edge and how
+ * many up its right edge (above the P/T box, under any gained keyword icons), and how many are left
+ * over for a "+N" badge, which then takes the last slot (on the right, or on the left when the
+ * right has no room). {@code ptRows} is how many P/T counter badges sit at its bottom left,
+ * {@code rightRows} how many gained keyword icons are down its right. Each badge is about .18 of
+ * the card's width tall; the card is 1.4 widths tall.
+ */
+export function counterSlots(
+  count: number,
+  ptRows: number,
+  rightRows: number,
+): { left: number; right: number; more: number; moreSide?: "left" | "right" } {
+  const leftMax = ptRows === 0 ? 5 : Math.max(1, 5 - ptRows);
+  const rightMax = Math.max(0, Math.min(5, Math.floor((0.97 - 0.19 * rightRows) / 0.18)));
+  if (count <= leftMax + rightMax) {
+    const left = Math.min(count, leftMax);
+    return { left, right: count - left, more: 0 };
+  }
+  if (rightMax === 0) return { left: leftMax - 1, right: 0, more: count - leftMax + 1, moreSide: "left" };
+  return { left: leftMax, right: rightMax - 1, more: count - leftMax - rightMax + 1, moreSide: "right" };
+}

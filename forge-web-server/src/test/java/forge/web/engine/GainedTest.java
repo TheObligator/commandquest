@@ -92,6 +92,17 @@ public class GainedTest {
             Assert.assertNull(find(angel, "Vigilance"), "nor its vigilance");
             Assert.assertNotNull(find(angel, "Haste"), "but haste is");
             Assert.assertTrue(rite.isEmpty(), "an enchantment gains nothing: " + rite);
+
+            // A flying counter's flying is shown by the counter, not listed as gained.
+            JsonNode countered = onGameThread(g, () -> {
+                Card bear = g.getCardState(named(me, "Grizzly Bears"));
+                bear.addCounterInternal(forge.game.card.CounterType.getType("Flying"), 1, me, false, null, null);
+                g.getAction().checkStaticAbilities();
+                Assert.assertTrue(bear.hasKeyword(forge.game.keyword.Keyword.FLYING), "the counter gives it flying");
+                return Gained.of(bear, Gained.staticHosts(g), json);
+            });
+            Assert.assertNull(find(countered, "Flying"), "flying from its counter isn't gained: " + countered);
+            Assert.assertNotNull(find(countered, "Haste"), "haste from the Crossroads still is");
         } finally {
             session.abort();
         }

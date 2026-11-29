@@ -102,10 +102,11 @@ button.zone-tile:hover .zt-card { outline: 2px solid var(--accent-2); }
 }
 .token-name { font-weight: 700; font-size: max(9px, calc(var(--cw) * .16)); }
 .token-type { font-size: max(7px, calc(var(--cw) * .1)); color: var(--muted); }
-/* Counters: P/T counters at the bottom left, the rest down the left edge; hover says what they do. */
+/* Counters: P/T counters at the bottom left, the rest down the left edge, then up the right; hover says what they do. */
 .ctr-pt, .ctr-list { position: absolute; left: 3%; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 .ctr-pt { bottom: 3%; }
-.ctr-list { top: 25%; max-height: 50%; overflow: hidden; }
+.ctr-list { top: 25%; }
+.ctr-right { position: absolute; right: 3%; bottom: calc(var(--cw) * .26); display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 .ctr { display: inline-flex; align-items: center; gap: .2em; padding: 0 5px; border-radius: 99px; background: #2f7a45; color: #fff; font-weight: 700; font-size: max(8px, calc(var(--cw) * .12)); line-height: 1.35; box-shadow: 0 1px 3px rgb(0 0 0 / 55%); cursor: help; white-space: nowrap; }
 .ctr .ms { font-size: .9em; line-height: 1; }
 .ctr.down { background: #9a3434; }
@@ -115,7 +116,7 @@ button.zone-tile:hover .zt-card { outline: 2px solid var(--accent-2); }
 .ctr-compact { position: absolute; left: 3%; top: 3%; flex-direction: column; align-items: flex-start; gap: 2px; }
 @container (max-width: 70px) {
   .ctr { padding: 0 3px; }
-  .ctr-pt, .ctr-list, .ctr-name { display: none; }
+  .ctr-pt, .ctr-list, .ctr-right, .ctr-name { display: none; }
   .ctr-compact { display: flex; }
   .ctr-short { display: inline; text-transform: capitalize; }
 }

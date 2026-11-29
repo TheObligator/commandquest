@@ -1,9 +1,9 @@
 // The counters on a permanent: +1/+1 (and other P/T counters) at its bottom left, the rest down
-// its left edge. Each shows the Mana font's symbol when it has one, and says what it does on hover.
+// its left edge and, when that's full, up its right edge; any that still don't fit become "+N". Each shows the Mana font's symbol when it has one, and says what it does on hover.
 // A small card has no room for that: it shows one counter at its top left, and a "+N" that lists
 // them all on hover.
 import { useState } from "react";
-import { counterIcon, counterInfo } from "./counterInfo";
+import { counterIcon, counterInfo, counterSlots } from "./counterInfo";
 import { HoverTip } from "./GainedMarks";
 
 const isPT = (kind: string) => /^[+-]\d+\/[+-]\d+$/.test(kind);
@@ -21,13 +21,18 @@ function Line({ kind, n }: { kind: string; n: number }) {
   );
 }
 
-export function CounterBadges({ counters }: { counters?: Record<string, number> }) {
+/** {@code rightRows}: how many gained keyword icons are down the card's right edge. */
+export function CounterBadges({ counters, rightRows = 0 }: { counters?: Record<string, number>; rightRows?: number }) {
   const [tip, setTip] = useState<{ entries: Entry[]; at: DOMRect } | null>(null);
   const all = Object.entries(counters ?? {}).filter(([, n]) => n > 0);
   if (!all.length) return null;
   const pt = all.filter(([k]) => isPT(k));
   const others = all.filter(([k]) => !isPT(k));
   const ordered = [...pt, ...others];
+  const slots = counterSlots(others.length, pt.length, rightRows);
+  const left = others.slice(0, slots.left);
+  const right = others.slice(slots.left, slots.left + slots.right);
+  const rest = others.slice(slots.left + slots.right);
   const hover = (entries: Entry[]) => ({
     onPointerEnter: (e: React.PointerEvent<HTMLElement>) => setTip({ entries, at: e.currentTarget.getBoundingClientRect() }),
     onPointerLeave: () => setTip(null),
@@ -42,10 +47,18 @@ export function CounterBadges({ counters }: { counters?: Record<string, number> 
       </span>
     );
   };
+  const more = rest.length > 0 && (
+    <span className="ctr other" aria-label={`${rest.length} more kinds of counters`} {...hover(rest)}>+{rest.length}</span>
+  );
   return (
     <>
       {pt.length > 0 && <span className="ctr-pt">{pt.map(badge)}</span>}
-      {others.length > 0 && <span className="ctr-list">{others.map(badge)}</span>}
+      {(left.length > 0 || slots.moreSide === "left") && (
+        <span className="ctr-list">{left.map(badge)}{slots.moreSide === "left" && more}</span>
+      )}
+      {(right.length > 0 || slots.moreSide === "right") && (
+        <span className="ctr-right">{right.map(badge)}{slots.moreSide === "right" && more}</span>
+      )}
       <span className="ctr-compact">
         {badge(ordered[0])}
         {ordered.length > 1 && <span className="ctr other" aria-hidden {...hover(ordered)}>+{ordered.length - 1}</span>}
