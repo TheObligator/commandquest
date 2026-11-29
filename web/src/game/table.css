@@ -331,6 +331,27 @@ dialog.zone-viewer { width: min(980px, calc(100vw - 32px)); max-height: 86vh; ba
   .gk.text { padding: 0 3px; }
   .ga-text { left: auto; right: auto; left: 4%; bottom: 30%; padding: 0 4px; border-style: solid; border-radius: 99px; font-weight: 800; color: #ffd48a; }
 }
+/* What another card changed (Opalescence, Blood Moon, Kenrith's Transformation): the type line now
+   over the printed type bar, and a cover over the text box when it lost abilities, with what it can
+   do now. Placed for the usual card frame. */
+.ct-line { position: absolute; left: 6%; right: 6%; top: 55.6%; min-height: 5.4%; line-height: 1.25; display: flex; align-items: center; padding: 0 4px; border-radius: 3px; background: rgb(18 15 10 / 92%); border: 1px dashed #e0a84f; color: #ffc35e; font-size: max(7.5px, calc(var(--cw) * .058)); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 2px 6px rgb(0 0 0 / 65%); pointer-events: none; }
+.ct-line .ct-full { overflow: hidden; text-overflow: ellipsis; }
+.ct-text { position: absolute; left: 6%; right: 6%; top: 63.5%; bottom: 11.5%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 4px; border-radius: 3px; background: rgb(18 15 10 / 97%); border: 1px dashed #e0a84f; color: #ffe9c4; font-size: max(7.5px, calc(var(--cw) * .065)); line-height: 1.3; text-align: center; box-shadow: 0 2px 6px rgb(0 0 0 / 65%); pointer-events: none; overflow: hidden; }
+.ct-text .ct-full { display: flex; flex-direction: column; align-items: center; gap: 3px; max-height: 100%; }
+.ct-text .ct-rules { white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.ct-text i { font-style: normal; color: #9b917d; font-size: .85em; }
+.ct-short { display: none; }
+.hz-card { position: relative; display: block; container-type: inline-size; --cw: 100cqw; }
+.ct-by b { color: #e0a84f; font-weight: 600; }
+p.ct-by { margin: 0; font-size: .8rem; color: var(--muted); }
+.ci-type.changed { color: #ffc35e; font-weight: 600; }
+.ci-none { margin: 0; color: var(--muted); font-style: italic; }
+@container (max-width: 70px) {
+  .ct-full { display: none; }
+  .ct-short { display: inline; }
+  .ct-line { left: 4%; right: auto; max-width: 92%; height: auto; top: 54%; border-style: solid; border-radius: 99px; font-weight: 800; color: #ffd48a; }
+  .ct-text { top: 68%; bottom: 14%; padding: 0; font-weight: 800; color: #ffd48a; }
+}
 /* Hovering a keyword icon: what it does. */
 .gk-tip { position: fixed; z-index: 90; max-width: 260px; padding: 6px 9px; border-radius: 8px; background: #1a150e; border: 1px solid #6a5434; box-shadow: 0 8px 22px rgb(0 0 0 / 60%); color: #f0e2c4; font-size: .8rem; line-height: 1.35; pointer-events: none; }
 .gk-tip strong { color: #ffd48a; }

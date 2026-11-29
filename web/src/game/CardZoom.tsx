@@ -14,6 +14,7 @@ import type { CardAbility } from "./abilities";
 import { AbilityMark } from "./AbilityMenu";
 import { withoutGained } from "./gained";
 import { GainedList } from "./GainedMarks";
+import { ChangedBy, ChangedMarks } from "./ChangedMarks";
 import type { CardDetails } from "./useLiveGame";
 import { artOf, type CardView } from "./view";
 
@@ -153,17 +154,23 @@ export function HoverZoom({ preview }: { preview: Preview | null }) {
       {card.hidden ? (
         <CardBack />
       ) : src ? (
-        <Turned on={sideways(card)}><BigImage src={src} small={smallImage(card)} alt="" /></Turned>
+        <Turned on={sideways(card)}>
+          <span className="hz-card">
+            <BigImage src={src} small={smallImage(card)} alt="" />
+            {!sideways(card) && <ChangedMarks card={card} source />}
+          </span>
+        </Turned>
       ) : (
         <div className="hz-tile">
           <strong>{card.name}</strong>
           <ImageWait card={card} />
-          <span>{card.token ? "Token " : ""}{card.types?.join(" ")}</span>
+          <span>{card.token ? "Token " : ""}{card.typeLine ?? card.types?.join(" ")}</span>
           {card.power !== undefined && <b>{card.power}/{card.toughness}</b>}
         </div>
       )}
       {shown.note && <p className="hz-note">{shown.note}</p>}
       {shown.status?.map((t, i) => <p key={i} className="hz-note hz-status">{t}</p>)}
+      <ChangedBy card={card} className="hz-note ct-by" />
       <GainedList gained={card.gained} />
     </div>
   );
@@ -289,9 +296,15 @@ export function CardInspect({ card, loadDetails, ownerName, onClose }: {
             <h2>{card.hidden ? "Face-down card" : card.name}</h2>
             <Cost cost={printed?.mana_cost} />
           </div>
-          <p className="ci-type">{(renamed ? undefined : printed?.type_line ?? sc?.type_line) ?? `${card.token ? "Token " : ""}${card.types?.join(" ") ?? ""}`}</p>
+          {card.typeLine !== undefined && !card.hidden ? (
+            <p className="ci-type changed">{card.token ? "Token " : ""}{card.typeLine}</p>
+          ) : (
+            <p className="ci-type">{(renamed ? undefined : printed?.type_line ?? sc?.type_line) ?? `${card.token ? "Token " : ""}${card.types?.join(" ") ?? ""}`}</p>
+          )}
           {forgeText ? (
             <div className="ci-forge"><ForgeText text={forgeText} abilities={details?.triggers ?? []} /></div>
+          ) : card.abilityText !== undefined && !card.hidden ? (
+            card.abilityText ? <Rules text={card.abilityText} /> : <p className="ci-none">No abilities</p>
           ) : faces.length ? (
             faces.map((f, i) => (
               <section key={i} className="ci-face">
@@ -305,6 +318,7 @@ export function CardInspect({ card, loadDetails, ownerName, onClose }: {
           ) : (
             <p className="muted">{shown.token ? "A token: it has what the card that made it gave it." : "No rules text found."}</p>
           )}
+          <ChangedBy card={card} />
           <GainedList gained={card.gained} reminders />
           {(pt || (printed?.power !== undefined && !inPlay)) && (
             <div className="ci-pt-row">

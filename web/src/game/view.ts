@@ -122,6 +122,14 @@ export interface CardView {
   gained?: Gained[];
   /** In exile: why it's there and what can be done with it, most important first. */
   exileStatus?: ExileStatus[];
+  /** Its type line now, when another card changed it (Opalescence: "Creature Enchantment"). */
+  typeLine?: string;
+  /** The words of `typeLine` that aren't printed ("Elk"; "All creature types"). */
+  typeNew?: string[];
+  /** When an effect took abilities it printed (Blood Moon, Humility): what it can do now ("" for nothing). */
+  abilityText?: string;
+  /** The cards that changed its type or abilities, when known. */
+  changedBy?: string[];
   attacking?: string;
   /** The planeswalker or battle it attacks (`attacking` is its controller). */
   attackingCard?: number;

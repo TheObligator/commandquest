@@ -54,7 +54,7 @@ export function gainedIconRows(gained?: Gained[]): number {
 }
 
 /** On a permanent: gained keywords down its right edge, a gained ability's text over its text box. */
-export function GainedMarks({ gained }: { gained?: Gained[] }) {
+export function GainedMarks({ gained, textCovered }: { gained?: Gained[]; textCovered?: boolean }) {
   const [tip, setTip] = useState<{ g: Gained; at: DOMRect } | null>(null);
   if (!gained?.length) return null;
   const keywords = gained.filter((g) => g.keyword);
@@ -81,7 +81,7 @@ export function GainedMarks({ gained }: { gained?: Gained[] }) {
           {keywords.length > shown.length && <span className="gk-more">+{keywords.length - shown.length}</span>}
         </span>
       )}
-      {abilities.length > 0 && (
+      {abilities.length > 0 && !textCovered && (
         <span className="ga-text" aria-label={`Gained: ${abilities.map((a) => a.text).join(" ")}`}>
           <span className="ga-line"><b>+</b> <SymText text={abilities[0].text} /></span>
           {abilities.length > 1 && <span className="ga-more">+{abilities.length - 1} more</span>}
