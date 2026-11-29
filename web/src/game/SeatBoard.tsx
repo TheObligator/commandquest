@@ -11,9 +11,9 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { ManaCost } from "../components/ManaCost";
 import { CardBack, CardBadges, CardFace, CostOverlay, previewFor, usePreview } from "./cards";
 import type { AttackHover, CombatDragMode } from "./AttackArrows";
-import { isMarkClick, useMarks, useMarquee } from "./marks";
+import { idsOf, isMarkClick, useMarks, useMarquee } from "./marks";
 import type { OpenMenu } from "./TableBoard";
-import { arrange, boardCards, dropRow, isPermanentCard, moveCards, shownRows, usedCols, type Arrangement, type CardView, type Pile, type PlayerView, type Row } from "./view";
+import { arrange, boardCards, dropRow, isPermanentCard, moveCards, moveGroup, shownRows, usedCols, type Arrangement, type CardView, type Pile, type PlayerView, type Row } from "./view";
 
 export type ZoneName = "graveyard" | "exile" | "command" | "library";
 /** Zones that open in a window of their own. */
@@ -370,12 +370,40 @@ function Battlefield(props: Parameters<typeof SeatBoard>[0] & { isMe: boolean; h
     return widths.length + Math.max(0, Math.floor(x / (cw + CARD_GAP)));
   };
 
+  /** Where a drag off this battlefield (one pile, or the selected cards together) puts everything. */
+  const groupMove = (d: DragData, row: Row, col: number) => {
+    const grab = d.grab ?? d.ids[0];
+    const fromRows = new Set(rows.flatMap((piles, r) => (piles.some((x) => x.cards.some((c) => d.ids.includes(c.id))) ? [r] : [])));
+    // All in one row, dropped on the empty row: they go to their own row if that's empty too.
+    if (fromRows.size === 1) row = dropRow(row, rows, board.find((c) => c.id === grab));
+    return moveGroup(board, arrangement, d.ids, grab, row, col, width, shown);
+  };
+
+  // While dragging your cards around your board: where each would end up (the cards moved, and any
+  // card in their way), shown as see-through copies, with the cards faded where they are now.
+  const drag = dropAt ? getDrag() : null;
+  const previewing = !!drag && drag.from === "battlefield" && drag.seat === p.id && accepts(drag);
+  const ghosts: { pile: Pile; bumped: boolean }[][] = [[], [], []];
+  const leaving = new Set<number>();
+  if (previewing && dropAt) {
+    const before = new Map<number, string>();
+    rows.forEach((piles, r) => piles.forEach((x) => x.cards.forEach((c) => before.set(c.id, `${r}:${x.col}`))));
+    arrange(board, groupMove(drag, dropAt.row, dropAt.col), width).forEach((piles, r) => {
+      for (const x of piles) {
+        if (before.get(x.cards[0].id) === `${r}:${x.col}`) continue;
+        ghosts[r].push({ pile: x, bumped: !x.cards.some((c) => drag.ids.includes(c.id)) });
+        x.cards.forEach((c) => leaving.add(c.id));
+      }
+    });
+  }
+
   const onDrop = (e: React.DragEvent, row: Row) => {
     const d = getDrag();
     const col = cellAt(e, e.currentTarget as HTMLElement, row);
     setDropAt(null);
     if (!accepts(d) || !d) return;
     e.preventDefault();
+    if (d.from === "battlefield") return props.onArrange(groupMove(d, row, col));
     // Dropped on the empty row: a card whose own row is empty too goes there (a land to the lands row).
     const card = d.from === "hand" || fromZone(d) ? { types: d.types } : board.find((c) => c.id === d.ids[0]);
     row = dropRow(row, rows, card);
@@ -405,7 +433,7 @@ function Battlefield(props: Parameters<typeof SeatBoard>[0] & { isMe: boolean; h
         return (
           <div
             key={r}
-            className={`bf-row${piles.length ? "" : " empty"}${dropAt?.row === r ? " drop" : ""}`}
+            className={`bf-row${piles.length ? "" : " empty"}${(previewing ? ghosts[r].some((g) => !g.bumped) : dropAt?.row === r) ? " drop" : ""}`}
             style={{ gridTemplateColumns: widths.map((w) => `${w}px`).join(" "), flexGrow: props.line ? cols + TAP_EXTRA * tappedCount(piles) : rowHeight(piles), "--depth": tuckDepth(piles) } as React.CSSProperties}
             onDragOver={(e) => {
               if (!accepts(getDrag())) return;
@@ -418,7 +446,13 @@ function Battlefield(props: Parameters<typeof SeatBoard>[0] & { isMe: boolean; h
             }}
             onDrop={(e) => onDrop(e, r as Row)}
           >
-            {dropAt?.row === r && <div className="bf-ghost" style={{ gridColumn: dropAt.col + 1 }} aria-hidden />}
+            {previewing
+              ? ghosts[r].map(({ pile: g, bumped }) => (
+                  <div key={`ghost-${g.key}`} className={["slot", "bf-preview", g.cards[0].tapped && "tapped", bumped && "bumped"].filter(Boolean).join(" ")} style={{ gridColumn: g.col + 1 }} aria-hidden>
+                    <div className="bf-card"><CardFace card={g.cards[0]} knownFaceDown={g.cards[0].faceDown && !g.cards[0].hidden} /></div>
+                  </div>
+                ))
+              : dropAt?.row === r && <div className="bf-ghost" style={{ gridColumn: dropAt.col + 1 }} aria-hidden />}
             {piles.map((pile) => {
               const c = pile.cards[0];
               const n = pile.cards.length;
@@ -441,14 +475,19 @@ function Battlefield(props: Parameters<typeof SeatBoard>[0] & { isMe: boolean; h
               return (
                 <div
                   key={pile.key}
-                  className={["slot", c.tucked?.length && "stacked", c.tapped && "tapped", anySelectable && "selectable", anyChosen && "chosen", props.playable?.has(c.id) && "playable", marked && "marked", canAttack && (blockMode ? "can-block" : "can-attack"), blockable && "block-target", over && (blockMode ? "block-over" : "attack-over")].filter(Boolean).join(" ")}
+                  className={["slot", c.tucked?.length && "stacked", c.tapped && "tapped", anySelectable && "selectable", anyChosen && "chosen", leaving.has(c.id) && "leaving", props.playable?.has(c.id) && "playable", marked && "marked", canAttack && (blockMode ? "can-block" : "can-attack"), blockable && "block-target", over && (blockMode ? "block-over" : "attack-over")].filter(Boolean).join(" ")}
                   style={{ gridColumn: pile.col + 1, "--k": c.tucked?.length ?? 0 } as React.CSSProperties}
                   data-card-ids={pile.cards.map((x) => x.id).join(" ")}
                   draggable={isMe && !canAttack}
                   onPointerDown={canAttack ? (e) => !isMarkClick(e) && atk!.begin(e, ids) : undefined}
                   onDragStart={(e) => {
-                    const d: DragData = { from: "battlefield", seat: p.id, ids: pile.cards.map((x) => x.id) };
+                    // A selected card takes the rest of the selection on this board along with it.
+                    const group = marked ? rows.flat().filter((x) => x.cards.some((y) => marks.marked.has(y.id))) : [];
+                    const d: DragData = group.length > 1
+                      ? { from: "battlefield", seat: p.id, ids: group.flatMap((x) => x.cards.map((y) => y.id)), grab: c.id }
+                      : { from: "battlefield", seat: p.id, ids };
                     setDrag(d);
+                    if (group.length > 1) groupDragImage(e, ref.current!, d.ids);
                     e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(d));
                     e.dataTransfer.effectAllowed = "move";
                   }}
@@ -531,3 +570,37 @@ function attackClass(atk: Parameters<typeof SeatBoard>[0]["attack"], seat: strin
 
 /** Icons for common player counters (anything else gets a dot and its name). */
 const PLAYER_COUNTER_ICON: Record<string, string> = { energy: "⚡", experience: "★", rad: "☢", ticket: "🎟" };
+
+/**
+ * The picture under the pointer while dragging several cards: the grabbed card on top of a couple
+ * of the others, with how many cards are moving.
+ */
+function groupDragImage(e: React.DragEvent<HTMLElement>, board: HTMLElement, ids: number[]) {
+  const grabbed = e.currentTarget.querySelector<HTMLElement>(".bf-card");
+  if (!grabbed) return;
+  const rect = grabbed.getBoundingClientRect();
+  // Its unturned size (a tapped card is turned sideways on the board, but not in the picture).
+  const [w, h] = [grabbed.offsetWidth, grabbed.offsetHeight];
+  const others = [...board.querySelectorAll<HTMLElement>("[data-card-ids]")]
+    .filter((el) => el !== e.currentTarget && idsOf(el).some((id) => ids.includes(id)))
+    .map((el) => el.querySelector<HTMLElement>(".bf-card"))
+    .filter((el): el is HTMLElement => !!el)
+    .slice(0, 2);
+  const box = document.createElement("div");
+  box.className = "drag-stack";
+  box.style.width = `${w}px`;
+  box.style.height = `${h}px`;
+  [...others.reverse(), grabbed].forEach((el, i, all) => {
+    const copy = el.cloneNode(true) as HTMLElement;
+    const off = (all.length - 1 - i) * 4;
+    Object.assign(copy.style, { position: "absolute", left: `${off}px`, top: `${off}px`, width: `${w}px`, height: `${h}px`, transform: "none", opacity: "1" });
+    box.append(copy);
+  });
+  const badge = document.createElement("span");
+  badge.className = "drag-count";
+  badge.textContent = `${ids.length} cards`;
+  box.append(badge);
+  document.body.append(box);
+  e.dataTransfer.setDragImage(box, Math.min(w, e.clientX - rect.left), Math.min(h, e.clientY - rect.top));
+  setTimeout(() => box.remove(), 0);
+}

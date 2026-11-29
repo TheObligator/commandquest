@@ -6,6 +6,8 @@ export interface DragData {
   from: "hand" | "battlefield" | "graveyard" | "exile" | "library";
   seat: string;
   ids: number[];
+  /** Several selected cards dragged together off the battlefield: the one grabbed, which goes where it's dropped. */
+  grab?: number;
   /** The card's types, so a drop can tell whether it may go onto the battlefield (first card's, for several). */
   types?: string[];
 }

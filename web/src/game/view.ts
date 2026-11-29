@@ -541,6 +541,62 @@ export function moveCards(cards: CardView[], arr: Arrangement, ids: number[], ro
   return next;
 }
 
+/**
+ * Moves a group of piles on the battlefield (the selected cards) so the one grabbed (`grab`) lands on
+ * a cell, keeping the group's shape: each pile keeps its row and column offset from the grabbed one.
+ * `rows` are the rows the board shows, top to bottom; row offsets count in them, and the group shifts
+ * back as a whole to stay inside them and off the left edge. A pile already in a cell the group takes
+ * moves to the cell that group pile came from (following the chain, if another group pile took that
+ * one, to a cell the group left empty), or failing that the nearest free cell in its row.
+ * Everything else stays pinned. With one pile this is `moveCards` (a swap).
+ */
+export function moveGroup(cards: CardView[], arr: Arrangement, ids: number[], grab: number, row: Row, col: number, width = 0, rows: readonly Row[] = [0, 1, 2]): Arrangement {
+  const laid = arrange(cards, arr, width);
+  const moving = new Set(ids);
+  const next: Arrangement = { ...arr };
+  const group: { pile: Pile; from: Placement }[] = [];
+  const others: { pile: Pile; at: Placement }[] = [];
+  laid.forEach((piles, r) => {
+    for (const pile of piles) {
+      const at = { row: r as Row, col: pile.col };
+      for (const c of pile.cards) next[c.id] = at;
+      if (pile.cards.some((c) => moving.has(c.id))) group.push({ pile, from: at });
+      else others.push({ pile, at });
+    }
+  });
+  if (!group.length) return next;
+  const anchor = group.find((g) => g.pile.cards.some((c) => c.id === grab)) ?? group[0];
+  const shown = [...new Set([...rows, row, ...group.map((g) => g.from.row)])].sort((a, b) => a - b) as Row[];
+  const idx = (r: Row) => shown.indexOf(r);
+  const gi = group.map((g) => idx(g.from.row));
+  const dr = Math.min(shown.length - 1 - Math.max(...gi), Math.max(-Math.min(...gi), idx(row) - idx(anchor.from.row)));
+  const dc = Math.max(-Math.min(...group.map((g) => g.from.col)), Math.floor(col) - anchor.from.col);
+  const key = (p: Placement) => `${p.row}:${p.col}`;
+  const dest = new Map<string, Placement>(); // a cell the group takes → where the pile taking it came from
+  for (const g of group) {
+    const to: Placement = { row: shown[idx(g.from.row) + dr], col: g.from.col + dc };
+    for (const c of g.pile.cards) next[c.id] = to;
+    dest.set(key(to), g.from);
+  }
+  const taken = new Set([...dest.keys(), ...others.map((o) => key(o.at))]);
+  for (const o of others) {
+    const from = dest.get(key(o.at));
+    if (!from) continue;
+    let to = from;
+    // That cell was taken by another group pile: follow the chain to the cell the group left empty.
+    for (let i = 0; i < group.length && taken.has(key(to)) && dest.has(key(to)); i++) to = dest.get(key(to))!;
+    // Still taken: the nearest free cell in its own row, right first.
+    for (let d = 1; taken.has(key(to)); d++) {
+      to = { row: o.at.row, col: o.at.col + d };
+      if (!taken.has(key(to))) break;
+      if (o.at.col - d >= 0) to = { row: o.at.row, col: o.at.col - d };
+    }
+    taken.add(key(to));
+    for (const c of o.pile.cards) next[c.id] = to;
+  }
+  return next;
+}
+
 /** Drops placements for cards that left the battlefield (keeping `keep`, e.g. cards being played from hand). */
 export function prune(arr: Arrangement, cards: CardView[], keep: Iterable<number> = []): Arrangement {
   const here = new Set([...cards.map((c) => c.id), ...keep]);

@@ -656,6 +656,16 @@ dialog.card-window { overflow: auto; }
 
 /* Several cards selected together (drag a box, or Shift/Ctrl/⌘-click): one right-click menu for all. */
 .slot.marked .bf-card, .hand-card.marked, .zone-viewer figure.marked .zv-card, .reveal-window figure.marked .zv-card { outline: 3px solid #c79bff; outline-offset: 2px; border-radius: 6px; }
+/* Dragging your cards around your board: see-through copies where they'd land (purple: the cards you
+   drag; amber: a card in their way, where it moves to), and the cards faded where they are. */
+.slot.bf-preview { pointer-events: none; z-index: 3; opacity: .62; cursor: grabbing; }
+.slot.bf-preview .bf-card { outline: 2px dashed #c79bff; outline-offset: 2px; border-radius: 6px; box-shadow: none; }
+.slot.bf-preview.bumped .bf-card { outline-color: #ffb547; }
+.slot.leaving .bf-card, .slot.leaving .tucked-card { opacity: .3; }
+/* The picture under the pointer while dragging several cards (built off-screen for setDragImage). */
+.drag-stack { position: fixed; left: -10000px; top: 0; pointer-events: none; container-type: normal; }
+.drag-stack .bf-card { border-radius: 5% / 3.6%; overflow: hidden; container-type: inline-size; box-shadow: 0 2px 8px rgb(0 0 0 / 60%); }
+.drag-count { position: absolute; right: -10px; top: -8px; z-index: 1; padding: 1px 7px; border-radius: 9px; background: #c79bff; color: #1d1030; font: 700 11px/1.5 system-ui, sans-serif; white-space: nowrap; }
 .marquee { position: fixed; z-index: 60; pointer-events: none; border: 1px solid #c79bff; background: rgb(199 155 255 / 14%); border-radius: 3px; }
 .zv-filter { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: -4px 0 12px; }
 .zv-filter input { flex: 1 1 280px; min-width: 0; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg, transparent); color: var(--text); font: inherit; }

@@ -162,3 +162,35 @@ test("tuckedUnder: auras and equipment go under their permanent, whoever control
   const piles = arrange([...boardCards([v(10, { name: "Bear" }), v(11, { name: "Bear" }), v(12, { name: "Rancor", attachedTo: 10 })], tuckedUnder([{ battlefield: [v(10, { name: "Bear" }), v(11, { name: "Bear" }), v(12, { name: "Rancor", attachedTo: 10 })], exile: [] }]))], {});
   assert.equal(piles.flat().length, 2);
 });
+
+test("dragging selected cards together keeps their shape; cards in the way move aside", async () => {
+  const { moveGroup } = await import("../src/game/view.ts");
+  const at = (arr: Record<number, { row: number; col: number }>, id: number) => [arr[id].row, arr[id].col];
+  // Creatures A B C at 0,1,2; Sol Ring under A; a land under B.
+  const cards = [card(1, "A"), card(2, "B"), card(3, "C"), card(4, "Sol Ring", { types: ["Artifact"] }), card(5, "Forest", { types: ["Land"] })].map((c) => redact(c, "me"));
+  let arr = moveCards(cards, {}, [4], 1, 0);
+  arr = moveCards(cards, arr, [5], 2, 1);
+  assert.deepEqual([at(arr, 1), at(arr, 2), at(arr, 3), at(arr, 4), at(arr, 5)], [[0, 0], [0, 1], [0, 2], [1, 0], [2, 1]]);
+  // Grab B (with A and Sol Ring selected too) and drop it on C's cell: A lands on 1, B on 2, Sol Ring
+  // on 1,1. C was in B's way; B's old cell is A's now, so C takes the cell A left.
+  const moved = moveGroup(cards, arr, [1, 2, 4], 2, 0, 2);
+  assert.deepEqual([at(moved, 1), at(moved, 2), at(moved, 3), at(moved, 4), at(moved, 5)], [[0, 1], [0, 2], [0, 0], [1, 1], [2, 1]]);
+  // Dropped where it would hang off the board (left of the edge, below the last row), the group shifts back on.
+  const edge = moveGroup(cards, arr, [1, 2, 4], 1, 2, -3, 0, [0, 1, 2]);
+  assert.deepEqual([at(edge, 1), at(edge, 2), at(edge, 4)], [[1, 0], [1, 1], [2, 0]]);
+  // The land was in Sol Ring's way and Sol Ring's old cell is free: it swaps there.
+  assert.deepEqual(at(edge, 5), [2, 1]);
+  // One pile on its own is the same as moving it: a swap.
+  assert.deepEqual(moveGroup(cards, arr, [3], 3, 0, 0), moveCards(cards, arr, [3], 0, 0));
+});
+
+test("a card in the group's way fills a cell the group left", async () => {
+  const { moveGroup } = await import("../src/game/view.ts");
+  const cards = [card(1, "A"), card(2, "B"), card(3, "C"), card(4, "D")].map((c) => redact(c, "me"));
+  // A B C D in a row; drag A and B one cell right: C, in B's way, slides into the cell A left.
+  let arr = moveGroup(cards, {}, [1, 2], 1, 0, 1);
+  assert.deepEqual([arr[1], arr[2], arr[3], arr[4]].map((p) => p.col), [1, 2, 0, 3]);
+  // Now C A B D: drag C (with A) onto D's cell. C lands on 3, A on 4, and D swaps to C's old cell.
+  arr = moveGroup(cards, arr, [3, 1], 3, 0, 3);
+  assert.deepEqual([arr[3], arr[1], arr[2], arr[4]].map((p) => p.col), [3, 4, 2, 0]);
+});
