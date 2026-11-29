@@ -18,3 +18,12 @@ test("stackText: keeps other cards, without their ids, and copes with commas in 
 test("stackText: text without a bracket is unchanged", () => {
   assert.deepEqual(stackText("Draw a card.", "Opt"), { text: "Draw a card.", info: [] });
 });
+
+test("stackText: drops an ability's lead-in naming its own card, and card ids anywhere", () => {
+  const raw = "Teferi, Temporal Archmage (402) - Untap up to four target permanents.";
+  assert.deepEqual(stackText(raw, "Teferi, Temporal Archmage"), { text: "Untap up to four target permanents.", info: [] });
+  assert.deepEqual(stackText("Kenrith, the Returned King (12) - Target player draws a card. Llanowar Elves (40) gets +1/+1.", "Someone Else"), {
+    text: "Kenrith, the Returned King - Target player draws a card. Llanowar Elves gets +1/+1.",
+    info: [],
+  });
+});

@@ -1,7 +1,8 @@
 // The stack as a floating window over the table: one tile per spell or ability, top first, with
 // its art, kind, rules text and targets. Drag it by its title bar and resize it from the corner;
 // both are remembered in this browser. Whichever way it's longer, its tiles run that way: a window
-// wider than it is tall lays them out left to right (top of the stack first), otherwise top to bottom. Click a tile, its "⋯" or right-click it for the full text
+// wider than it is tall lays them out left to right (top of the stack first), otherwise top to bottom.
+// A tile shows its whole text when there is room for it. Click a tile, its "⋯" or right-click it for the full text
 // and (live games) its auto-yield settings. Lines run from each item to what it targets.
 // While you're choosing targets (a counterspell), spells you can target glow, and clicking one
 // targets it; "⋯" and right-click still open it.
@@ -67,6 +68,7 @@ export function StackWindow(props: {
   const pickStack = (s: StackItemView) => !!onPickStack && !!(stackSelectable?.has(s.id) || stackChosen?.has(s.id));
   const pickCard = (s: StackItemView) => s.cardId !== undefined && !!onPick && !!(selectable?.has(s.cardId) || chosen?.has(s.cardId));
   const { box, ref, startDrag, onResizeEnd } = useFloatingBox(KEY, defaultBox);
+  const listRef = useRef<HTMLOListElement>(null);
   const [open, setOpen] = useState<{ id: number; x: number; y: number } | null>(null);
   const setPreview = usePreview();
   // Tiles run along the window's longer side, following it live while it's resized.
@@ -75,7 +77,10 @@ export function StackWindow(props: {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => setRow(el.offsetWidth > el.offsetHeight));
+    const ro = new ResizeObserver(() => {
+      setRow(el.offsetWidth > el.offsetHeight);
+      fitText(listRef.current);
+    });
     ro.observe(el);
     return () => ro.disconnect();
   }, [ref, shown]);
@@ -94,6 +99,9 @@ export function StackWindow(props: {
     if (open && !openItemView) setOpen(null); // it resolved
   }, [open, openItemView]);
 
+  // Every render: show each item's whole text while the window has room for it.
+  useLayoutEffect(() => fitText(listRef.current));
+
   if (!items.length) return null;
   return (
     <>
@@ -110,7 +118,7 @@ export function StackWindow(props: {
           <h3>The Stack</h3>
           <span className="stk-count">{items.length}</span>
         </header>
-        <ol className="stk-list">
+        <ol ref={listRef} className="stk-list">
           {items.map((s) => {
             const src = art(s);
             const whole = fullCard(s, "normal");
@@ -176,6 +184,18 @@ export function StackWindow(props: {
       )}
     </>
   );
+}
+
+/**
+ * Shows the tiles' whole text when the window has room below for it, else clips it to a few lines
+ * from the bottom of the stack up, so the top items (resolving first) keep theirs longest.
+ */
+function fitText(list: HTMLOListElement | null) {
+  if (!list) return;
+  const texts = [...list.querySelectorAll<HTMLElement>(".stk-text")];
+  for (const t of texts) t.classList.add("full");
+  const over = () => list.scrollHeight > list.clientHeight + 1;
+  for (let i = texts.length - 1; i >= 0 && over(); i--) texts[i].classList.remove("full");
 }
 
 /** An item opened from the stack: the whole ability, targets included, with its settings menu under it. */

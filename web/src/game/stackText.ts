@@ -10,9 +10,18 @@ export interface StackText {
   info: string[];
 }
 
+// Forge also names cards with their game id ("Teferi, Temporal Archmage (402)"), and starts an
+// ability's text with its source: "Teferi, Temporal Archmage (402) - Untap up to four target permanents."
+// The ids go, and so does that lead-in when it's the item's own card (the tile already says it).
+const ids = (s: string) => s.replace(/(?<=\S)\s*\(\d+\)/g, "");
+
 export function stackText(raw: string, source?: string): StackText {
   const m = /\s*\[([^\[\]]*)\]\s*$/.exec(raw);
-  if (!m) return { text: raw, info: [] };
+  let text = m ? raw.slice(0, m.index) : raw;
+  const lead = /^(.+?) \(\d+\) - /.exec(text);
+  if (lead && (!source || lead[1] === source)) text = text.slice(lead[0].length);
+  text = ids(text);
+  if (!m) return { text, info: [] };
   const entries = m[1]
     // Entries are "Label: value", joined with ", "; card names can have commas, so split only before a label.
     .split(/,\s+(?=[A-Z][A-Za-z ]*:\s)/)
@@ -22,5 +31,5 @@ export function stackText(raw: string, source?: string): StackText {
     const value = e.slice(e.indexOf(":") + 1).trim();
     return !source || value !== source;
   });
-  return { text: raw.slice(0, m.index), info };
+  return { text, info };
 }
