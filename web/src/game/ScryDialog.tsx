@@ -4,6 +4,7 @@
 // card's scry or surveil asks (`forced`), it has to be answered: no Cancel, and closing the
 // window only hides it until the rail brings it back.
 import { useEffect, useRef, useState } from "react";
+import { useDialogDrag } from "./useDialogDrag";
 import { CardFace, usePreview } from "./cards";
 import type { CardView } from "./view";
 
@@ -19,6 +20,7 @@ export function ScryDialog({ kind, cards, onClose, onApply, forced }: {
   forced?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  useDialogDrag(ref);
   const [top, setTop] = useState<number[]>(() => cards.map((c) => c.id));
   const [away, setAway] = useState<number[]>([]);
   const setPreview = usePreview();

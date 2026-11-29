@@ -1,6 +1,7 @@
 // "Other counters…" from a permanent's right-click menu: any kind of counter, any number, added
 // or removed by hand. The server checks the name and logs the change for everyone.
 import { useEffect, useRef, useState } from "react";
+import { useDialogDrag } from "./useDialogDrag";
 
 const COMMON = ["+1/+1", "-1/-1", "Loyalty", "Charge", "Shield", "Stun", "Lore", "Oil", "Time", "Fade", "Age", "Quest", "Energy", "Experience", "Finality", "Flying", "Deathtouch", "Lifelink", "Menace", "Trample", "Vigilance", "Indestructible", "Hexproof", "First strike", "Reach"];
 
@@ -9,6 +10,7 @@ export function CounterDialog({ name, onClose, onApply }: {
   name: string;
   onClose: () => void; onApply: (type: string, delta: number) => void }) {
   const ref = useRef<HTMLDialogElement>(null);
+  useDialogDrag(ref);
   const [type, setType] = useState("+1/+1");
   const [count, setCount] = useState(1);
   useEffect(() => {

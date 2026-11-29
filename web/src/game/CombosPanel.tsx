@@ -1,5 +1,6 @@
 // Combos (docs/combos.md): the rail's section to record and run them, and a combo's window.
 import { useEffect, useRef, useState } from "react";
+import { useDialogDrag } from "./useDialogDrag";
 import { ComboText } from "../components/DeckCombos";
 import { gainsText, groupSteps, newCombo, parseTimes, MAX_LOOPS, type Combo, type CombosView } from "./combos";
 import { comboCards, comboUrl, guideProgress, guideSteps, isReady, resultsText, showsResult, type MyZones, type SpellbookCombo } from "./spellbook";
@@ -170,6 +171,7 @@ function Guide({ combo, recorded }: { combo: SpellbookCombo; recorded: string[] 
 /** A known combo that's ready: what it does, and recording it. */
 function KnownWindow({ combo, canRecord, onRecord, onClose }: { combo: SpellbookCombo; canRecord: boolean; onRecord: () => void; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
+  useDialogDrag(ref);
   useEffect(() => {
     ref.current?.showModal();
   }, []);
@@ -206,6 +208,7 @@ function Checks({ combo, known }: { combo: Combo; known: SpellbookCombo }) {
 
 function ComboWindow({ combo, known, actions, onClose }: { combo: Combo; known?: SpellbookCombo; actions: ComboActions; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
+  useDialogDrag(ref);
   const [name, setName] = useState(combo.name);
   const [times, setTimes] = useState("10");
   const [until, setUntil] = useState(false);

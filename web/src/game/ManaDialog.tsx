@@ -2,6 +2,7 @@
 // add by color, with ▲ ▼ to move one mana from one color to another (a dual land switches), and
 // each card's own choice underneath. The mana goes to your pool (shown by your name).
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useDialogDrag } from "./useDialogDrag";
 import { ManaCost } from "../components/ManaCost";
 import { colorsOf, hurt, initialPlan, pain, painText, shift, symbols, totals, type Plan } from "./manaPlan";
 import type { ManaPick } from "./useLiveGame";
@@ -22,6 +23,7 @@ export function ManaDialog({ cards, via, onClose, onApply }: {
   onApply: (picks: { card: number; source: number; ability: number; choice: string }[]) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  useDialogDrag(ref);
   const [plan, setPlan] = useState<Plan>(() => initialPlan(cards, via));
   useEffect(() => {
     ref.current?.showModal();

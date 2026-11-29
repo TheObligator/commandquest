@@ -1,6 +1,7 @@
 // "Several cards…" from your library's right-click menu (free play): draw, mill, exile or look at
 // the top N cards. The server does it by hand and the game log tells the table.
 import { useEffect, useRef, useState } from "react";
+import { useDialogDrag } from "./useDialogDrag";
 
 export type LibraryCountAction = "draw" | "mill" | "exile" | "look" | "scry" | "surveil";
 
@@ -22,6 +23,7 @@ export function LibraryDialog({ size, initial, onClose, onApply }: {
   onApply: (action: LibraryCountAction, n: number) => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  useDialogDrag(ref);
   const [count, setCount] = useState(Math.min(size, initial === "look" ? 3 : 2));
   useEffect(() => {
     ref.current?.showModal();

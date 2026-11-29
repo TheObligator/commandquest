@@ -10,6 +10,7 @@
 // - ArrangeWindow: each card to the top or the bottom of your library.
 // - DistributeWindow: divide an amount (damage, counters) among cards and players.
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useDialogDrag } from "./useDialogDrag";
 import { CardImg } from "../components/CardImg";
 import { cardImage, CardFace, previewFor, usePreview } from "./cards";
 import { useHotkeys } from "./useHotkeys";
@@ -61,6 +62,7 @@ function Frame(props: {
   wide?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  useDialogDrag(ref);
   const setPreview = usePreview();
   useEffect(() => {
     if (!ref.current?.open) ref.current?.showModal();

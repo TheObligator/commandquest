@@ -2,6 +2,7 @@
 // Face-down cards still appear, so everyone knows they're there, but only players allowed to
 // look at one see its face.
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useDialogDrag } from "./useDialogDrag";
 import { closeOnBackdrop } from "../carddetails";
 import { CardSkeletons, Waiting } from "../components/Spinner";
 import { cached } from "../scryfall";
@@ -32,6 +33,7 @@ export function ZoneViewer(props: {
   expect?: number;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  useDialogDrag(ref);
   const setPreview = usePreview();
   useEffect(() => {
     ref.current?.showModal();

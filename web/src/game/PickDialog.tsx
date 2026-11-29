@@ -4,6 +4,7 @@
 // Forge keeps the choice: each move is the same click you'd make on the table, and the tray shows
 // what Forge says is chosen.
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useDialogDrag } from "./useDialogDrag";
 import { cached } from "../scryfall";
 import { CardBadges, CardFace, useCardData, usePreview } from "./cards";
 import type { PickPile } from "./pickZones";
@@ -34,6 +35,7 @@ export function PickDialog(props: {
   sent?: Sent | null;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  useDialogDrag(ref);
   const setPreview = usePreview();
   useEffect(() => {
     ref.current?.showModal();

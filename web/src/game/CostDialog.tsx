@@ -1,6 +1,7 @@
 // "Let me cast it ▸ for another cost…" (free play): type a mana cost, e.g. {1}{U} for a foretell
 // cost a card doesn't have in Forge. Braces are optional; hybrid is W/U.
 import { useEffect, useRef, useState } from "react";
+import { useDialogDrag } from "./useDialogDrag";
 
 /** "{2}{U}{W/U}" or "2 u w/u" → Forge's "2 U W/U"; null if it isn't a mana cost. */
 export function forgeCost(text: string): string | null {
@@ -10,6 +11,7 @@ export function forgeCost(text: string): string | null {
 
 export function CostDialog({ name, onClose, onApply }: { name: string; onClose: () => void; onApply: (cost: string) => void }) {
   const ref = useRef<HTMLDialogElement>(null);
+  useDialogDrag(ref);
   const [text, setText] = useState("");
   useEffect(() => {
     ref.current?.showModal();
