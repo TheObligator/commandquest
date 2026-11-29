@@ -2,7 +2,7 @@
 // turn order in the chosen layout, your hand, the phase strip with your stops, and the zone viewer.
 // The left rail differs (simulated decisions vs. Forge's prompts), so the caller passes it in.
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { TopLayer } from "./TopLayer";
 import { api } from "../../convex/_generated/api";
 import { errorMessage } from "../app/errors";
@@ -186,6 +186,8 @@ export function TableBoard(props: {
   banner?: React.ReactNode;
   /** Players the current prompt lets you choose. */
   targetPlayers?: Set<string>;
+  /** Choosing players on the table: these boards pick their player when clicked anywhere, and these are picked. */
+  pickPlayers?: { pickable: Set<string>; picked: Set<string> };
   /** Your cards you can use right now (a green glow). */
   playable?: Set<number>;
   /** The page's items for a right-click menu: right away, or once the game server answers. */
@@ -221,6 +223,30 @@ export function TableBoard(props: {
     setFrontPop(`${owner}:${z}`);
   };
   const [focused, setFocused] = useState<string | null>(null);
+  // The target bar sits on the line between your board and the others' (the middle of the table),
+  // not over the board at the top. Measured, since the rows' sizes depend on the layout and window.
+  const centerRef = useRef<HTMLDivElement>(null);
+  const [seam, setSeam] = useState<number | null>(null);
+  const hasBanner = !!props.banner;
+  useLayoutEffect(() => {
+    const center = centerRef.current;
+    if (!center || !hasBanner || focused) return setSeam(null);
+    const measure = () => {
+      const mine = center.querySelector<HTMLElement>(".game-table > * > .seat-board.mine");
+      if (!mine) return setSeam(null);
+      const c = center.getBoundingClientRect();
+      const m = mine.getBoundingClientRect();
+      // Stacked has you on top, so the line is under your board; elsewhere it's above it.
+      const y = layout === "stacked" ? m.bottom + 3 : m.top - 3;
+      setSeam(Math.round(y - c.top));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(center);
+    const table = center.querySelector(".game-table");
+    if (table) ro.observe(table);
+    return () => ro.disconnect();
+  }, [hasBanner, focused, layout]);
   const [menu, setMenu] = useState<ContextMenuState | null>(null);
   const [inspect, setInspect] = useState<CardView | null>(null);
   const menuSeq = useRef(0);
@@ -377,6 +403,8 @@ export function TableBoard(props: {
           selectable={props.selectable}
           chosen={props.chosen}
           targetable={props.targetPlayers?.has(id)}
+          pickable={props.pickPlayers?.pickable.has(id)}
+          picked={props.pickPlayers?.picked.has(id)}
           playable={props.playable}
           onMenu={openMenu}
           attack={isMe ? attack : attack && { ...attack, candidates: NONE }}
@@ -432,7 +460,7 @@ export function TableBoard(props: {
           {props.rail(preview)}
         </div>
 
-        <div className="game-center">
+        <div className="game-center" ref={centerRef} style={seam !== null ? ({ "--seam": `${seam}px` } as React.CSSProperties) : undefined}>
           {props.banner}
           <StackWindow
             view={v}

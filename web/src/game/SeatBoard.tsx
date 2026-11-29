@@ -60,6 +60,9 @@ function fitWidth(rows: Pile[][], w: number, h: number, max: number, line = fals
   return Math.max(MIN_CW, Math.min(max, Math.floor(cw)));
 }
 
+/** Things on a board that take their own clicks: cards and controls. */
+const BOARD_CONTROLS = "[data-card-ids], button, a, input, select, textarea";
+
 export function SeatBoard(props: {
   player: PlayerView;
   viewer: string;
@@ -97,6 +100,10 @@ export function SeatBoard(props: {
   onPlayerClick?: (playerId: string) => void;
   /** Forge's prompt lets you choose this player (a target). */
   targetable?: boolean;
+  /** Choosing players on the table: a click anywhere on the board that isn't a card or a control picks this player. */
+  pickable?: boolean;
+  /** Picked, waiting for you to confirm. */
+  picked?: boolean;
   /** Cards chosen so far for the current prompt. */
   chosen?: Set<number>;
   /** Cards that can be picked right now. */
@@ -121,13 +128,18 @@ export function SeatBoard(props: {
 
   return (
     <section
-      className={`seat-board${props.active ? " active" : ""}${isMe ? " mine" : ""}${props.focused ? " focused" : ""}${p.lost ? " out" : ""}${attackClass(props.attack, p.id, isMe, p.lost)}`}
+      className={`seat-board${props.active ? " active" : ""}${isMe ? " mine" : ""}${props.focused ? " focused" : ""}${p.lost ? " out" : ""}${props.pickable ? " sb-pickable" : ""}${props.picked ? " sb-picked" : ""}${attackClass(props.attack, p.id, isMe, p.lost)}`}
+      data-pick-hint={props.pickable ? (props.picked ? "✓ Target" : `Click to target ${isMe ? "yourself" : p.name}`) : undefined}
+      onClick={props.pickable ? (e) => {
+        if ((e.target as Element).closest(BOARD_CONTROLS)) return; // a card or a button does its own thing
+        props.onPlayerClick?.(p.id);
+      } : undefined}
       style={{ "--seat": p.color } as React.CSSProperties}
       data-seat={p.id}
       aria-label={isMe ? "Your board" : `${p.name}'s board`}
       onDoubleClick={(e) => {
         // Double-click empty board space to enlarge it (or go back); cards and controls keep their own clicks.
-        if (!props.onFocus || (e.target as Element).closest("[data-card-ids], button, a, input, select, textarea")) return;
+        if (!props.onFocus || (e.target as Element).closest(BOARD_CONTROLS)) return;
         window.getSelection()?.removeAllRanges();
         props.onFocus();
       }}

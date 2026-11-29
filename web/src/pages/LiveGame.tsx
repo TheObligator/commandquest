@@ -536,7 +536,15 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
     castFrom.current ??= view.stack.length;
     game.clickCard(id);
   };
-  const clickPlayer = (id: string) => (board?.players.has(id) ? toggleBoard(id) : game.clickPlayer(id));
+  const clickPlayer = (id: string) => {
+    if (board?.players.has(id)) return toggleBoard(id);
+    // Choosing targets: a player you click waits for Confirm (click another to switch, the same one
+    // to take it back). One at a time, since Forge finishes as soon as it has enough targets.
+    if (targetKey && sel?.players.includes(id) && !sel.chosen.includes(id)) {
+      return setPendingTarget({ key: targetKey, id: pendingTarget === id ? null : id });
+    }
+    game.clickPlayer(id);
+  };
   // A question answered by clicking on the table (sacrifice a permanent, discard from your hand): what
   // you've clicked so far, kept here until OK answers it.
   const board = useMemo(() => askBoard(game.ask, view.viewer), [game.ask, view.viewer]);
@@ -607,6 +615,20 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
   const targeting = !!game.prompt && !game.prompt.pay && !game.ask && !!sel
     && sel.cards.length + sel.players.length + sel.stack.length > 0
     && !isPriorityPrompt(game.prompt) && !isAttackPrompt(game.prompt) && !isBlockPrompt(game.prompt);
+  // A player clicked as a target, not sent yet: kept for this prompt and these choices only.
+  const targetKey = targeting && sel ? `${game.prompt!.message}|${sel.players.join(",")}|${sel.chosen.join(",")}` : "";
+  const [pendingTargetRaw, setPendingTarget] = useState<{ key: string; id: string | null }>({ key: "", id: null });
+  const pendingTarget = targetKey && pendingTargetRaw.key === targetKey ? pendingTargetRaw.id : null;
+  const confirmTarget = () => {
+    if (!pendingTarget || game.busy()) return;
+    setPendingTarget({ key: "", id: null });
+    game.clickPlayer(pendingTarget);
+  };
+  const boardPlayers = boardPicked.filter((k): k is string => typeof k === "string");
+  const pickPlayers = useMemo(() => ({
+    pickable: new Set(targeting ? sel?.players ?? [] : board?.players.keys() ?? []),
+    picked: new Set([...(pendingTarget ? [pendingTarget] : []), ...boardPlayers, ...(targeting ? (sel?.chosen ?? []).filter((x): x is string => typeof x === "string") : [])]),
+  }), [targeting, sel, board, pendingTarget, boardPlayers.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Declaring attackers (Forge's InputAttack): drag your creatures to whom they attack. Forge's prompt
   // attacks whichever defender was clicked last, so a drag clicks the defender, then each creature
@@ -1159,6 +1181,7 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
   useEffect(() => setManaLoss(null), [stepKey]); // the step ended anyway (the mana's gone)
   const ok = () => {
     if (game.busy()) return; // the server is still on the last press
+    if (pendingTarget) return confirmTarget(); // OK (or its key) with a player picked: that's the Confirm
     // Only OK at "you have priority" passes; OK while casting (Auto-pay, skipping convoke, done
     // choosing targets) is part of the cast, so keep watching for it to land.
     if (!priorityPrompt) return void game.ok();
@@ -1367,6 +1390,7 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
             message={game.ask.title ? `${game.ask.title}\n${game.ask.message}` : game.ask.message}
             status={game.ask.max > 1 && boardPicked.length < game.ask.max ? `Click on the table · ${game.ask.min > boardPicked.length ? `${game.ask.min - boardPicked.length} more to go` : `up to ${game.ask.max - boardPicked.length} more`}` : "Click on the table"}
             count={{ picked: boardPicked.length, min: game.ask.min, max: game.ask.max }}
+            picked={boardPlayers.length ? { ids: boardPlayers, names: boardPlayers.map(nameOf) } : undefined}
             ok={{
               label: boardPicked.length === 0 && game.ask.min === 0 ? "Choose none" : "Confirm",
               enabled: boardPicked.length >= game.ask.min && boardPicked.length <= game.ask.max,
@@ -1374,7 +1398,13 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
             }}
           />
         ) : targeting && game.prompt ? (
-          <TargetBar sent={game.sent} message={game.prompt.message} ok={{ ...game.prompt.ok, onClick: ok }} cancel={{ ...game.prompt.cancel, onClick: cancel }} />
+          <TargetBar
+            sent={game.sent}
+            message={game.prompt.message}
+            ok={pendingTarget ? { label: "Confirm", enabled: true, onClick: ok } : { ...game.prompt.ok, onClick: ok }}
+            cancel={{ ...game.prompt.cancel, onClick: cancel }}
+            picked={pendingTarget ? { ids: [pendingTarget], names: [pendingTarget === view.viewer ? "yourself" : nameOf(pendingTarget)] } : undefined}
+          />
         ) : null
       }
       onCastCommander={click}
@@ -1383,6 +1413,7 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
       chosen={chosen}
       stackTargets={stackTargets}
       targetPlayers={targetPlayers}
+      pickPlayers={pickPlayers}
       attack={attacking ? { candidates: attackCandidates, declare: declareAttack } : blocking ? { mode: "block", candidates: blockCandidates, targets: blockTargets, declare: declareBlock } : undefined}
       onMoveCards={view.freePlay === false ? undefined : (ids, to) => {
         const action = ({ battlefield: "toBattlefield", hand: "toHand", graveyard: "toGraveyard", exile: "toExile", library: "toLibraryTop" } as const)[to];

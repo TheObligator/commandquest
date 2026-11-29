@@ -839,18 +839,34 @@ dialog.decision-window[open] { display: flex; }
 .dw-text input.num { flex: 0 0 90px; text-align: center; }
 
 /* ---- Target bar: choosing on the table ---- */
-.target-bar { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 30; width: min(560px, calc(100% - 24px)); display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; background: var(--panel); color: var(--text); border: 1px solid var(--accent-2, #ffd27a); box-shadow: 0 8px 24px #0009; font-size: .85rem; }
-.tb-icon { color: var(--accent-2, #ffd27a); font-size: 1.1rem; }
+.target-bar { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 30; width: min(600px, calc(100% - 24px)); display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 12px; background: var(--panel); color: var(--text); border: 2px solid var(--accent-2, #ffd27a); box-shadow: 0 0 0 4px rgb(255 210 122 / 12%), 0 0 26px rgb(255 210 122 / 25%), 0 10px 28px #000b; font-size: .85rem; }
+/* On the line between your board and the others' (TableBoard measures it), so it covers no one's name or life. */
+.game-center[style*="--seam"] > .target-bar { top: max(var(--seam), 36px); transform: translate(-50%, -50%); }
+.target-bar .tb-text b { font-size: 1rem; }
+.tb-icon { color: var(--accent-2, #ffd27a); font-size: 1.35rem; }
 .tb-text { flex: 1; min-width: 0; display: grid; }
 .tb-text span { color: var(--muted); font-size: .78rem; }
 .tb-count { flex: none; padding: 2px 9px; border-radius: 99px; font-weight: 800; font-size: .8rem; white-space: nowrap; background: #2a2410; color: var(--accent-2, #ffd27a); border: 1px solid #5a4a20; }
 /* All chosen: green, and the button asks to be pressed. */
-.target-bar.ready { border-color: #5fd38a; box-shadow: 0 0 0 1px #5fd38a, 0 0 22px rgb(95 211 138 / 35%), 0 8px 24px #0009; }
+.target-bar.ready { border-color: #5fd38a; box-shadow: 0 0 0 4px rgb(95 211 138 / 15%), 0 0 26px rgb(95 211 138 / 35%), 0 10px 28px #000b; }
 .target-bar.ready .tb-icon, .target-bar.ready .tb-text b { color: #5fd38a; }
 .target-bar.ready .tb-count { background: #123222; color: #5fd38a; border-color: #2c6a46; }
 .target-bar.ready .tb-ok:not(:disabled) { background: #5fd38a; border-color: #5fd38a; color: #06180d; padding-inline: 16px; animation: tb-pulse 1.4s ease-in-out infinite; }
 @keyframes tb-pulse { 50% { box-shadow: 0 0 0 5px rgb(95 211 138 / 25%); } }
 @media (prefers-reduced-motion: reduce) { .target-bar.ready .tb-ok { animation: none; } }
+
+/* Choosing a player: their whole board is clickable, and a picked one waits for Confirm, with an arrow from the bar. */
+.seat-board.sb-pickable { position: relative; cursor: pointer; outline: 2px dashed rgb(255 210 122 / 70%); outline-offset: -2px; box-shadow: inset 0 0 22px rgb(255 210 122 / 14%); }
+.seat-board.sb-pickable:hover { background: linear-gradient(180deg, rgb(255 210 122 / 10%), rgb(255 210 122 / 4%)), linear-gradient(180deg, color-mix(in srgb, var(--seat) 7%, #121620), #10131b 55%); }
+.seat-board.sb-pickable::after { content: attr(data-pick-hint); position: absolute; right: 10px; bottom: 8px; padding: 2px 9px; border-radius: 99px; font-size: .75rem; font-weight: 700; color: var(--accent-2, #ffd27a); background: rgb(18 16 12 / 85%); pointer-events: none; opacity: 0; transition: opacity .15s; }
+.seat-board.sb-pickable:hover::after, .seat-board.sb-picked::after { opacity: 1; }
+.seat-board.sb-picked { outline: 2px solid #5fd38a; box-shadow: 0 0 0 1px #5fd38a, 0 0 24px rgb(95 211 138 / 40%), inset 0 0 26px rgb(95 211 138 / 14%); }
+.seat-board.sb-picked::after { color: #06180d; background: #5fd38a; }
+.game-table:has(.sb-picked) .seat-board.sb-pickable:not(.sb-picked) { filter: brightness(.75); }
+.player-arrows { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 29; overflow: visible; }
+.player-arrows .pa-glow { fill: none; stroke: rgb(95 211 138 / 30%); stroke-width: 11; stroke-linecap: round; }
+.player-arrows .pa-line { fill: none; stroke: #5fd38a; stroke-width: 3.5; stroke-linecap: round; }
+.player-arrows marker path { fill: #5fd38a; }
 
 /* Ability settings (AbilityMenu): a panel beside an ability's menu row, or in an opened stack item. */
 .cm-sub > button .cm-end { display: inline-flex; align-items: center; gap: 6px; flex: none; }
