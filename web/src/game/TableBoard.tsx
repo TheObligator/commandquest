@@ -273,7 +273,7 @@ export function TableBoard(props: {
       const zone = t.zone;
       items.push({ label: `View ${who} ${ZONE_LABEL[zone]}`, onSelect: () => setZone({ owner, zone }) });
     }
-    if (t.kind === "board" && arrangements[owner] && Object.keys(arrangements[owner]).length) {
+    if (t.kind === "board" && owner === me && arrangements[owner] && Object.keys(arrangements[owner]).length) {
       items.push({ label: "Put cards back in their default places", onSelect: () => setArrangements((all) => ({ ...all, [owner]: {} })) });
     }
     if (t.kind !== "card" || t.where === "battlefield") {

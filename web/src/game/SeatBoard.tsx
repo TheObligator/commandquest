@@ -5,8 +5,8 @@
 // The battlefield rows (creatures, other permanents, lands) share the board's height, and each is a
 // grid of cells (one card or pile per cell, so nothing overlaps). Only rows with cards show, plus one
 // empty row to play into, so a new board is one row and a board of lands two. Cards shrink to fit
-// so a board never scrolls until they'd get unreadably small. You can drag cards to any cell on any
-// board; that only changes your view.
+// so a board never scrolls until they'd get unreadably small. You can drag your own cards to any cell
+// of your board (only your view changes); other players' boards are laid out as they come.
 import { useLayoutEffect, useRef, useState } from "react";
 import { ManaCost } from "../components/ManaCost";
 import { CardBack, CardBadges, CardFace, CostOverlay, previewFor, usePreview } from "./cards";
@@ -314,7 +314,8 @@ function Battlefield(props: Parameters<typeof SeatBoard>[0] & { isMe: boolean; h
     const tapped = new Set(piles.filter((x) => x.cards[0].tapped).map((x) => x.col));
     return Array.from({ length: cols }, (_, i) => (tapped.has(i) ? cw * (1 + TAP_EXTRA) : cw));
   };
-  const accepts = (d: DragData | null) => !!d && ((d.from === "battlefield" && d.seat === p.id) || (d.from === "hand" && isMe));
+  // Only your own board takes drops: you can't rearrange other players' cards.
+  const accepts = (d: DragData | null) => !!d && isMe && (d.from === "hand" || d.seat === p.id);
   /** The cell under the pointer in a row's grid. */
   const cellAt = (e: React.DragEvent, el: HTMLElement, r: Row) => {
     let x = e.clientX - el.getBoundingClientRect().left - 4 + CARD_GAP / 2;
@@ -399,7 +400,7 @@ function Battlefield(props: Parameters<typeof SeatBoard>[0] & { isMe: boolean; h
                   className={["slot", c.tapped && "tapped", anySelectable && "selectable", anyChosen && "chosen", props.playable?.has(c.id) && "playable", marked && "marked", canAttack && (blockMode ? "can-block" : "can-attack"), blockable && "block-target", over && (blockMode ? "block-over" : "attack-over")].filter(Boolean).join(" ")}
                   style={{ gridColumn: pile.col + 1 }}
                   data-card-ids={pile.cards.map((x) => x.id).join(" ")}
-                  draggable={!canAttack}
+                  draggable={isMe && !canAttack}
                   onPointerDown={canAttack ? (e) => !isMarkClick(e) && atk!.begin(e, ids) : undefined}
                   onDragStart={(e) => {
                     const d: DragData = { from: "battlefield", seat: p.id, ids: pile.cards.map((x) => x.id) };
