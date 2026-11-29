@@ -3,6 +3,7 @@
 // cards and players glow on the board, and you click them there; the bar says what you're choosing
 // and has the buttons. It doesn't cover the board, so it isn't a blocking window.
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { CardFace, usePreview, type Preview } from "./cards";
 import { findCardEl } from "./locate";
 import { PressButton } from "./PressButton";
@@ -144,7 +145,9 @@ function PickArrows({ from, to }: { from: HTMLElement | null; to: ArrowTo[] }) {
     return () => cancelAnimationFrame(raf);
   }, [from, key]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!lines.length) return null;
-  return (
+  // On the page itself: inside the bar, which is moved with a transform, "fixed" would be measured
+  // from the bar instead of the window and every arrow would land off by the bar's position.
+  return createPortal(
     <svg className="player-arrows" aria-hidden>
       <defs>
         <marker id="pa-head" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse">
@@ -157,6 +160,7 @@ function PickArrows({ from, to }: { from: HTMLElement | null; to: ArrowTo[] }) {
           <path className="pa-line" d={l.d} markerEnd="url(#pa-head)" />
         </g>
       ))}
-    </svg>
+    </svg>,
+    document.body,
   );
 }
