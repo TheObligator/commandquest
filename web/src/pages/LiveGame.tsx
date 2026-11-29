@@ -29,7 +29,8 @@ import * as scry from "../scryfall";
 import { ManaDialog, type ManaDialogCard } from "../game/ManaDialog";
 import { painText, symbols } from "../game/manaPlan";
 import { useLandCheck } from "../game/useLandCheck";
-import type { AutoPassMode } from "../game/phases";
+import { ManaLossDialog } from "../game/ManaLossDialog";
+import type { AutoPassMode, PassKind } from "../game/phases";
 import { tokenArtMap } from "../tokens";
 import { useDeckTokens } from "../useDeckTokens";
 import { isPermanentCard, type CardView, type GameView, type RewindLevel } from "../game/view";
@@ -1134,29 +1135,44 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
   // you through their turn, so it isn't shown then (auto-pass does that job).
   const hideEndTurn = priorityPrompt && game.prompt!.cancel.label === "End Turn" && view.active !== view.viewer;
   const railPrompt = hideEndTurn ? { ...game.prompt!, cancel: { ...game.prompt!.cancel, label: "", enabled: false } } : game.prompt;
+  // Giving up priority with mana floating: ask first, in a window (ManaLossDialog). Passing with
+  // something on the stack only resolves it, so the pool stays until the step ends.
+  const [manaLoss, setManaLoss] = useState<{ kind: PassKind; go: () => void } | null>(null);
+  const pool = view.players[0]?.mana;
+  const manaCheck = (kind: PassKind, go: () => void) => {
+    const floating = !!pool && Object.values(pool).some((n) => n > 0);
+    if (!floating || (kind === "pass" && view.stack.length > 0)) return go();
+    setManaLoss({ kind, go });
+  };
+  useEffect(() => setManaLoss(null), [stepKey]); // the step ended anyway (the mana's gone)
   const ok = () => {
     if (game.busy()) return; // the server is still on the last press
     // Only OK at "you have priority" passes; OK while casting (Auto-pay, skipping convoke, done
     // choosing targets) is part of the cast, so keep watching for it to land.
-    if (priorityPrompt) {
+    if (!priorityPrompt) return void game.ok();
+    manaCheck("pass", () => {
       if (!landCheck("pass")) return;
       castFrom.current = null;
       castDone.current = false;
-    }
-    game.ok();
+      game.ok();
+    });
   };
   const cancel = () => {
     if (game.busy()) return;
     if (hideEndTurn) return;
-    if (priorityPrompt && game.prompt?.cancel.label === "End Turn" && !landCheck("skip")) return;
     if (game.prompt?.pay?.autoPaid) return void game.cancel(); // Undo auto-pay: still casting
-    castFrom.current = null;
-    castDone.current = false;
-    game.cancel();
+    const go = () => {
+      castFrom.current = null;
+      castDone.current = false;
+      game.cancel();
+    };
+    if (priorityPrompt && game.prompt?.cancel.label === "End Turn") {
+      manaCheck("skip", () => landCheck("skip") && go());
+    } else go();
   };
   const setAutoPass = (mode: AutoPassMode) => {
-    if (game.autoPass !== mode && !landCheck("skip")) return; // turning one off needs no question
-    game.setAutoPass(mode);
+    if (game.autoPass === mode) return void game.setAutoPass(mode); // turning one off needs no question
+    manaCheck("skip", () => landCheck("skip") && game.setAutoPass(mode));
   };
 
   // Your hotkeys (Settings): auto-pass skips, hold priority, cast your commander.
@@ -1194,6 +1210,18 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
     )}
     {game.prompt?.pay && !game.ask && <PayPrompt prompt={game.prompt} pool={view.players[0].mana} game={{ ok, cancel, payFree: game.payFree, payPool: game.payPool, sent: game.sent }} />}
     </TopLayer>
+    {manaLoss && pool && (
+      <ManaLossDialog
+        pool={pool}
+        kind={manaLoss.kind}
+        onKeep={() => setManaLoss(null)}
+        onPass={() => {
+          const { go } = manaLoss;
+          setManaLoss(null);
+          go();
+        }}
+      />
+    )}
     {pickKey && pickHidden !== pickKey && askCards && game.ask && (
       <AskPick key={pickKey} ask={game.ask} cards={askCards} piles={askPiles} onAnswer={(i) => game.answer(game.ask!.id, i)} onHide={() => setPickHidden(pickKey)} />
     )}
