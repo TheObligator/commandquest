@@ -1028,6 +1028,79 @@ public final class BrowserSeat implements IRemote {
         return answer instanceof List<?> l ? (List<List<Integer>>) l : null;
     }
 
+    /**
+     * Split cards into two piles (Fact or Fiction's opponent; kind {@code split}). {@code source}:
+     * the card doing it, {@code caster} its controller, {@code chooser} who then picks a pile. The
+     * browser answers with the indexes of the cards in pile 1 (the rest are pile 2). Null without an
+     * answer (the browser left).
+     */
+    @SuppressWarnings("unchecked")
+    public List<Integer> splitPiles(String title, String message, List<?> cards, CardView source, PlayerView caster, PlayerView chooser) {
+        if (closed) {
+            return null;
+        }
+        GameView gv = gui == null ? null : gui.getGameView();
+        ObjectNode o = msg("ask");
+        o.put("kind", "split");
+        o.put("title", title);
+        o.put("message", message);
+        o.set("options", options(gv, cards, null));
+        pileSource(o, gv, source, caster);
+        if (chooser != null) {
+            o.put("chooser", ViewJson.id(chooser));
+        }
+        o.put("min", 0);
+        o.put("max", cards.size());
+        sawCards(cards);
+        Object answer = waitFor(o, cards, null);
+        return answer instanceof List<?> l ? (List<Integer>) l : null;
+    }
+
+    /**
+     * Pick one of two piles (kind {@code piles}): the options are pile 1's shown cards, then pile
+     * 2's; {@code sizes} says how many each pile has and {@code shown} whether its cards show (a
+     * face-down pile is only a count). Answer: [0] for pile 1, [1] for pile 2. Null without one.
+     */
+    public Boolean choosePile(String title, String message, List<?> pile1, List<?> pile2, boolean show1, boolean show2,
+                              CardView source, PlayerView caster, PlayerView splitter) {
+        if (closed) {
+            return null;
+        }
+        GameView gv = gui == null ? null : gui.getGameView();
+        ObjectNode o = msg("ask");
+        o.put("kind", "piles");
+        o.put("title", title);
+        o.put("message", message);
+        List<Object> shown = new ArrayList<>();
+        if (show1) {
+            shown.addAll(pile1);
+        }
+        if (show2) {
+            shown.addAll(pile2);
+        }
+        o.set("options", options(gv, shown, null));
+        o.putArray("sizes").add(pile1.size()).add(pile2.size());
+        o.putArray("shown").add(show1).add(show2);
+        pileSource(o, gv, source, caster);
+        if (splitter != null) {
+            o.put("splitter", ViewJson.id(splitter));
+        }
+        o.put("min", 1);
+        o.put("max", 1);
+        sawCards(shown);
+        Object answer = waitFor(o, shown, null);
+        return answer instanceof Boolean b ? b : null;
+    }
+
+    private void pileSource(ObjectNode o, GameView gv, CardView source, PlayerView caster) {
+        if (source != null && gv != null) {
+            o.set("card", views.card(gv, source, me, true));
+        }
+        if (caster != null) {
+            o.put("from", ViewJson.id(caster));
+        }
+    }
+
     /** A scry answer ({@link #arrangeTop}): [top, away], each card exactly once; else null. */
     static List<List<Integer>> topAndAway(JsonNode choice, int n) {
         if (choice == null || !choice.isArray()) {
@@ -1213,6 +1286,28 @@ public final class BrowserSeat implements IRemote {
             return;
         }
         if (p.ev() == null) {
+            String kind = p.ask().path("kind").asText();
+            if (kind.equals("split")) {
+                // pile 1's cards; any of them, even none
+                List<Integer> pile1 = new ArrayList<>();
+                if (choice != null && choice.isArray()) {
+                    for (JsonNode n : choice) {
+                        int i = n.asInt(-1);
+                        if (i >= 0 && i < p.options().size() && !pile1.contains(i)) {
+                            pile1.add(i);
+                        }
+                    }
+                }
+                p.answer().complete(pile1);
+                return;
+            }
+            if (kind.equals("piles")) {
+                int i = choice != null && choice.isArray() && choice.size() == 1 ? choice.get(0).asInt(-1) : -1;
+                if (i == 0 || i == 1) {
+                    p.answer().complete(i == 0);
+                }
+                return;
+            }
             // a scry window: ignore an answer that doesn't place every card, so it can be fixed
             List<List<Integer>> piles = topAndAway(choice, p.options().size());
             if (piles != null) {

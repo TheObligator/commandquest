@@ -3,14 +3,17 @@
 // play) the server does it as Forge's own scry or surveil, so triggers on them happen. When a
 // card's scry or surveil asks (`forced`), it has to be answered: no Cancel, and closing the
 // window only hides it until the rail brings it back.
-import { useEffect, useRef, useState } from "react";
-import { useDialogDrag } from "./useDialogDrag";
+//
+// A ChoiceWindow: click a card to send it to the other row, drag cards to reorder or move them,
+// or drag a box around several and move them together. The ◀ ▶ buttons also reorder.
+import { useState } from "react";
 import { CardFace, usePreview } from "./cards";
+import { type ChoiceFrom, ChoiceWindow, placeIn, useCardMoves } from "./ChoiceWindow";
 import type { CardView } from "./view";
 
 export type ArrangeKind = "scry" | "surveil";
 
-export function ScryDialog({ kind, cards, onClose, onApply, forced }: {
+export function ScryDialog({ kind, cards, onClose, onApply, forced, source, from }: {
   kind: ArrangeKind;
   /** The top cards of your library, top first. */
   cards: CardView[];
@@ -18,18 +21,28 @@ export function ScryDialog({ kind, cards, onClose, onApply, forced }: {
   onApply: (top: number[], away: number[]) => void;
   /** The game is waiting on this: no Cancel; closing only hides the window. */
   forced?: boolean;
+  /** The card doing it, and whose it is (the title bar). */
+  source?: CardView;
+  from?: ChoiceFrom;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useDialogDrag(ref);
   const [top, setTop] = useState<number[]>(() => cards.map((c) => c.id));
   const [away, setAway] = useState<number[]>([]);
   const setPreview = usePreview();
-  useEffect(() => {
-    if (!ref.current?.open) ref.current?.showModal();
-  }, []);
   const byId = new Map(cards.map((c) => [c.id, c]));
-  const awayName = kind === "scry" ? "Bottom" : "Graveyard";
-  const move = (id: number, d: -1 | 1) => setTop((t) => {
+  const moves = useCardMoves<"top" | "away">({
+    move: (ids, z, at) => {
+      if (z === "top") {
+        setTop((t) => placeIn(t, ids, at));
+        setAway((a) => a.filter((x) => !ids.includes(x)));
+      } else {
+        setAway((a) => placeIn(a, ids, at));
+        setTop((t) => t.filter((x) => !ids.includes(x)));
+      }
+    },
+    clickTo: (id) => (top.includes(id) ? "away" : "top"),
+    ordered: () => true,
+  });
+  const nudge = (id: number, d: -1 | 1) => setTop((t) => {
     const i = t.indexOf(id);
     const j = i + d;
     if (j < 0 || j >= t.length) return t;
@@ -37,41 +50,51 @@ export function ScryDialog({ kind, cards, onClose, onApply, forced }: {
     [n[i], n[j]] = [n[j], n[i]];
     return n;
   });
-  const putAway = (id: number) => (setTop((t) => t.filter((x) => x !== id)), setAway((a) => [...a, id]));
-  const keep = (id: number) => (setAway((a) => a.filter((x) => x !== id)), setTop((t) => [...t, id]));
-  const tile = (id: number, controls: React.ReactNode) => {
+  const tile = (id: number, controls?: React.ReactNode) => {
     const c = byId.get(id);
-    return c ? (
-      <li key={id} className="scry-card" onMouseEnter={() => setPreview({ card: c })} onMouseLeave={() => setPreview(null)}>
-        <div className="scry-img"><CardFace card={c} /></div>
-        <span className="scry-name">{c.name}</span>
-        <div className="scry-btns">{controls}</div>
-      </li>
-    ) : null;
+    if (!c) return null;
+    return (
+      <figure key={id} className={`cw-card${moves.selected.has(id) ? " sel" : ""}`} {...moves.card(id)} onMouseEnter={() => setPreview({ card: c })} onMouseLeave={() => setPreview(null)}
+        title={top.includes(id) ? `Click to put it ${kind === "scry" ? "on the bottom" : "into the graveyard"}, or drag it` : "Click to keep it on top, or drag it"}>
+        <div className="cw-img"><CardFace card={c} /></div>
+        <figcaption>{c.name}</figcaption>
+        {controls && <div className="cw-ctrls" onClick={(e) => e.stopPropagation()}>{controls}</div>}
+      </figure>
+    );
   };
   const title = `${kind === "scry" ? "Scry" : "Surveil"} ${cards.length}`;
-  return (
-    <dialog ref={ref} className={`counter-dialog scry-dialog${cards.length <= 3 ? " big" : ""}`} onClose={onClose} aria-label={title}>
-      {!forced && <button className="dialog-close" aria-label="Close" onClick={() => ref.current?.close()}>×</button>}
-      <h3>{title}</h3>
-      <p className="muted small">On top{top.length > 1 ? ", left is the top card" : ""}:</p>
-      <ol className="scry-row">
-        {top.map((id, i) => tile(id, <>
-          <button className="btn small ghost" aria-label="Move up (nearer the top)" disabled={i === 0} onClick={() => move(id, -1)}>◀</button>
-          <button className="btn small ghost" aria-label="Move down" disabled={i === top.length - 1} onClick={() => move(id, 1)}>▶</button>
-          <button className="btn small ghost" onClick={() => putAway(id)}>{awayName}</button>
-        </>))}
-        {!top.length && <li className="muted small">Nothing</li>}
-      </ol>
-      <p className="muted small">{kind === "scry" ? "On the bottom" : "Into the graveyard"}:</p>
-      <ol className="scry-row">
-        {away.map((id) => tile(id, <button className="btn small ghost" onClick={() => keep(id)}>Top</button>))}
-        {!away.length && <li className="muted small">Nothing</li>}
-      </ol>
-      <div className="cd-btns">
-        <button className="btn small" autoFocus onClick={() => (onApply(top, away), ref.current?.close())}>Done</button>
-        <button className="btn small ghost" onClick={() => ref.current?.close()}>{forced ? "Look at the board" : "Cancel"}</button>
+  const zone = (z: "top" | "away", label: React.ReactNode, ids: number[], body: React.ReactNode) => (
+    <section className={`cw-pile${moves.over?.zone === z ? " over" : ""}`} {...moves.zone(z)}>
+      <h4>{label}</h4>
+      <div className="cw-row">
+        {body}
+        {!ids.length && <p className="cw-empty">Nothing: drag cards here.</p>}
       </div>
-    </dialog>
+    </section>
+  );
+  return (
+    <ChoiceWindow
+      title={source?.name ? `${title} · ${source.name}` : title}
+      sub="Click a card to move it to the other row, drag to reorder, or drag a box around several and move them together."
+      source={source}
+      from={from}
+      onHide={onClose}
+      buttons={
+        <>
+          <button className="btn small ghost" onClick={onClose}>{forced ? "Look at the table" : "Cancel"}</button>
+          <button className="btn small" onClick={() => (onApply(top, away), onClose())}>Done</button>
+        </>
+      }
+    >
+      <div className="cw-piles" onPointerDown={moves.onPointerDown}>
+        {zone("top", <>On top {top.length > 1 && <span>· left is the top card</span>}</>, top,
+          top.map((id, i) => tile(id, top.length > 1 && <>
+            <button className="cw-nudge" aria-label="Move up (nearer the top)" disabled={i === 0} onClick={() => nudge(id, -1)}>◀</button>
+            <button className="cw-nudge" aria-label="Move down" disabled={i === top.length - 1} onClick={() => nudge(id, 1)}>▶</button>
+          </>)))}
+        {zone("away", kind === "scry" ? <>On the bottom {away.length > 1 && <span>· left goes first</span>}</> : "Into the graveyard", away, away.map((id) => tile(id)))}
+      </div>
+      {moves.marquee}
+    </ChoiceWindow>
   );
 }

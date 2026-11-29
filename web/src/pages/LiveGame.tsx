@@ -1235,7 +1235,8 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
       />
     )}
     {pickKey && pickHidden !== pickKey && askCards && game.ask && (
-      <AskPick key={pickKey} ask={game.ask} cards={askCards} piles={askPiles} onAnswer={(i) => game.answer(game.ask!.id, i)} onHide={() => setPickHidden(pickKey)} />
+      <AskPick key={pickKey} ask={game.ask} cards={askCards} piles={askPiles} onAnswer={(i) => game.answer(game.ask!.id, i)} onHide={() => setPickHidden(pickKey)}
+        from={game.ask.card?.controller ? { player: game.ask.card.controller, viewer: view.viewer, nameOf, colorOf } : undefined} />
     )}
     {pickKey && pickHidden !== pickKey && windowAsk && game.ask && (
       <DecisionWindow

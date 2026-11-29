@@ -70,7 +70,16 @@ export interface LiveAsk {
    * order: put options in order (answer: their indexes in order, min..max of them);
    * distribute: divide `amount` among the options (answer: one number per option).
    */
-  kind: "choose" | "text" | "info" | "order" | "distribute" | "arrange" | "scry";
+  kind: "choose" | "text" | "info" | "order" | "distribute" | "arrange" | "scry" | "split" | "piles";
+  /** split, piles (Fact or Fiction): the player whose card it is. */
+  from?: string;
+  /** split: who will take one of the piles. */
+  chooser?: string;
+  /** piles: who split them. */
+  splitter?: string;
+  /** piles: how many cards each pile has, and whether its cards show (options: pile 1's shown cards, then pile 2's). */
+  sizes?: [number, number];
+  shown?: [boolean, boolean];
   /** scry (a scry or surveil window): where the cards not kept on top go. Answer: top indexes (top first), -1, the others. */
   away?: "bottom" | "graveyard";
   /** arrange (scry…): whether cards may go on top / on the bottom of the library. */

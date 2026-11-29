@@ -70,7 +70,7 @@ export function useHotkeys(handlers: Partial<Record<HotkeyAction, () => boolean 
   useEffect(() => {
     let modifierDown: string | null = null;
     const ignored = (e: KeyboardEvent) =>
-      !!(e.target as HTMLElement | null)?.closest?.("input, textarea, select, dialog, [contenteditable]") || document.querySelector("dialog[open]");
+      !!(e.target as HTMLElement | null)?.closest?.("input, textarea, select, dialog, [contenteditable]") || document.querySelector("dialog[open], .choice-window");
     const run = (name: string, e: KeyboardEvent) => {
       const keys = current;
       for (const [action, fn] of Object.entries(ref.current) as [HotkeyAction, () => boolean | void][]) {

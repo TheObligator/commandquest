@@ -1,0 +1,6 @@
+{
+  "category": "improved",
+  "title": "Choice windows float over a dimmed table, like the stack window",
+  "date": "2026-11-29T02:31:32.470Z",
+  "body": "Scry, surveil, picking cards and Forge's other questions open in a window you can move and resize. Revealed cards open in their own windows above it instead of inside it. Scry and surveil cards can be dragged and box-selected too."
+}

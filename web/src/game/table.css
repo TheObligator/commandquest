@@ -627,17 +627,6 @@ dialog.counter-dialog { width: min(360px, calc(100vw - 32px)); background: var(-
 .replay-hand { margin: 4px 0; overflow-wrap: anywhere; }
 
 /* Scry / surveil by hand */
-dialog.scry-dialog { width: min(760px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto; }
-.scry-row { display: flex; flex-wrap: wrap; gap: 10px; list-style: none; margin: 0 0 10px; padding: 0; min-height: 24px; }
-.scry-card { width: 120px; display: flex; flex-direction: column; gap: 4px; }
-.scry-img { --cw: 120px; width: 120px; }
-.scry-img img { display: block; width: 100%; border-radius: 4.75% / 3.5%; }
-.scry-name { font-size: .75rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.scry-btns { display: flex; gap: 3px; flex-wrap: wrap; }
-.scry-btns .btn { padding: 2px 6px; }
-dialog.scry-dialog.big { width: min(820px, calc(100vw - 32px)); }
-.scry-dialog.big .scry-card { width: 200px; }
-.scry-dialog.big .scry-img { --cw: 200px; width: 200px; }
 
 /* Card windows (CardWindow.tsx): revealed cards, and cards a prompt offers from a hidden place. */
 dialog.card-window { overflow: auto; }
@@ -695,9 +684,8 @@ button.sb-mana:hover { background: rgb(255 210 122 / 18%); }
 .live-deck select { max-width: 100%; }
 
 /* ---- Pick dialog: choose cards from a pile (graveyard, exile, a library) ---- */
-dialog.pick-dialog { display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
-dialog.pick-dialog:not([open]) { display: none; }
-.pick-dialog .dialog-head { margin-bottom: 0; padding-right: 40px; }
+.pick-body { display: flex; flex-direction: column; gap: 12px; min-height: 100%; }
+.pick-card.sel .pick-img, .cw-card.sel .cw-img { outline: 3px solid #c79bff; outline-offset: 2px; border-radius: 6px; }
 .pick-sub { margin: 4px 0 0; white-space: pre-line; }
 .pick-piles { overflow-y: auto; min-height: 120px; display: grid; gap: 12px; border-radius: 10px; padding: 4px; }
 .pick-pile h4, .pick-tray h4 { margin: 0 0 8px; font-size: .85rem; }
@@ -754,10 +742,49 @@ dialog.pick-dialog:not([open]) { display: none; }
 .attack-arrows.dragging.block.back .aa-line { stroke: #9fb3c8; }
 .attack-arrows.dragging.block.back marker path { fill: #9fb3c8; }
 
-/* ---- Decision windows: Forge's questions over the table (DecisionWindow) ---- */
+/* ---- Choice windows: every choice floats over the dimmed table, styled like the stack window (ChoiceWindow) ---- */
+.choice-dim { position: fixed; inset: 0; z-index: 28; background: rgb(4 5 8 / 55%); animation: cq-fade .15s ease-out; }
+.choice-window {
+  position: fixed; z-index: 31; display: flex; flex-direction: column; min-width: 280px; min-height: 180px;
+  max-width: calc(100vw - 8px); max-height: calc(100vh - 8px); resize: both; overflow: hidden; color: var(--text);
+  border: 1px solid #3b3424; border-radius: 12px; background: rgb(22 19 14 / 97%);
+  box-shadow: 0 0 0 1px rgb(224 168 79 / 22%), 0 18px 50px rgb(0 0 0 / 70%);
+}
+.choice-window .stk-head h3 { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.choice-window .rw-close { margin-left: auto; }
+.cw-src { width: 38px; height: 28px; object-fit: cover; object-position: center 22%; border-radius: 3px; flex: none; }
+.cw-from { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px 1px 6px; border-radius: 99px; font-size: .74rem; color: #ece3cc;
+  background: color-mix(in srgb, var(--seat) 22%, #2a241a); border: 1px solid color-mix(in srgb, var(--seat) 55%, transparent); white-space: nowrap; }
+.cw-from b { width: 8px; height: 8px; border-radius: 50%; background: var(--seat); }
+.cw-sub { padding: 8px 12px 0; font-size: .8rem; color: #a89f88; line-height: 1.4; }
+.cw-sub p { margin: 0; }
+.cw-body { flex: 1; min-height: 0; overflow: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+.cw-btns { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; padding: 8px 12px 12px; border-top: 1px solid #2c2719; }
+.cw-piles { display: grid; gap: 10px; align-content: start; min-height: 100%; }
+.cw-piles.two { grid-template-columns: 1fr 1fr; }
+@media (max-width: 640px) { .cw-piles.two { grid-template-columns: 1fr; } }
+.cw-pile { border-radius: 8px; background: #1e1a14; border: 1px dashed #4a4130; padding: 8px 10px 10px; min-height: 120px; transition: background .1s, border-color .1s; }
+.cw-pile.over { border-color: #e0a13a; background: #2a2316; }
+.cw-pile h4 { margin: 0 0 8px; font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; color: #a89f88; }
+.cw-pile h4 span { color: #6c6352; letter-spacing: 0; text-transform: none; font-weight: 500; }
+.cw-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+.cw-card { margin: 0; width: 104px; display: grid; gap: 3px; cursor: pointer; user-select: none; }
+.cw-card[draggable="true"] { cursor: grab; }
+.cw-img { --cw: 104px; --seat: #888; position: relative; aspect-ratio: 488 / 680; border-radius: 6px; box-shadow: 0 2px 6px rgb(0 0 0 / 55%); transition: transform .1s; }
+.cw-card:hover .cw-img { transform: translateY(-3px); }
+.cw-card figcaption { font-size: .72rem; color: #d8cfb8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cw-ctrls { display: flex; gap: 4px; justify-content: center; }
+.cw-nudge { width: 28px; height: 20px; padding: 0; border-radius: 5px; border: 1px solid #4a4130; background: #2a241a; color: #d8cfb8; font-size: 10px; cursor: pointer; }
+.cw-nudge:hover:not(:disabled) { border-color: #e0a13a; }
+.cw-nudge:disabled { opacity: .3; cursor: default; }
+.cw-empty { margin: 0; padding: 20px 4px; font-size: .78rem; color: #6c6352; }
+.cw-take { display: flex; justify-content: center; margin-top: 10px; }
+.cw-drag-count { position: fixed; top: -100px; left: 0; padding: 4px 10px; border-radius: 99px; background: #c79bff; color: #1a1030; font: 700 12px system-ui, sans-serif; }
+@media (prefers-reduced-motion: reduce) { .cw-card:hover .cw-img { transform: none; } }
+.decision-window .dw-body { padding: 0; }
+/* Combos (CombosPanel) still use a modal dialog with this look. */
 dialog.decision-window { width: min(520px, calc(100vw - 32px)); max-height: 86vh; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; box-shadow: var(--shadow); flex-direction: column; gap: 12px; overflow: hidden; }
 dialog.decision-window[open] { display: flex; }
-dialog.decision-window.wide { width: min(860px, calc(100vw - 32px)); }
 .dw-head { display: flex; gap: 12px; align-items: flex-start; padding-right: 36px; }
 .dw-head h3 { margin: 0; font-size: 1.05rem; }
 .dw-src { width: 46px; border-radius: 4px; flex: none; }

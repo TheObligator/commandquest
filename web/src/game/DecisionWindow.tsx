@@ -9,11 +9,14 @@
 // - OrderWindow: put things in order (triggers, cards on top of your library), dragging or ▲ ▼.
 // - ArrangeWindow: each card to the top or the bottom of your library.
 // - DistributeWindow: divide an amount (damage, counters) among cards and players.
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useDialogDrag } from "./useDialogDrag";
+// - SplitWindow, PickPileWindow (PilesWindow.tsx): Fact or Fiction's two piles.
+//
+// Each is a ChoiceWindow: floating over the dimmed table, naming whose card is asking.
+import { createContext, useContext, useMemo, useState } from "react";
 import { CardImg } from "../components/CardImg";
 import { cardImage, CardFace, previewFor, usePreview } from "./cards";
-import { useHotkeys } from "./useHotkeys";
+import { ChoiceWindow } from "./ChoiceWindow";
+import { fromOf, PickPileWindow, SplitWindow } from "./PilesWindow";
 import type { AskOption, LiveAsk } from "./useLiveGame";
 import type { CardView } from "./view";
 
@@ -27,9 +30,20 @@ export interface WindowProps {
   colorOf: (id: string) => string;
 }
 
+/** The question's window props, for the frame's "whose card" chip. */
+const Win = createContext<WindowProps | null>(null);
+
 /** The window for this question, or null when it isn't asked in one. */
 export function DecisionWindow(props: WindowProps) {
+  return <Win.Provider value={props}><Which {...props} /></Win.Provider>;
+}
+
+function Which(props: WindowProps) {
   switch (props.ask.kind) {
+    case "split":
+      return <SplitWindow {...props} />;
+    case "piles":
+      return <PickPileWindow {...props} />;
     case "choose":
     case "info":
       return <ChooseWindow {...props} />;
@@ -49,7 +63,7 @@ export function DecisionWindow(props: WindowProps) {
 /** Is this question asked in a DecisionWindow? (Yes/no stays in the Decision panel.) */
 export function askInWindow(ask: LiveAsk | null | undefined): boolean {
   if (!ask || ask.yesNo || ask.mana) return false;
-  return ["choose", "info", "text", "order", "arrange", "distribute"].includes(ask.kind);
+  return ["choose", "info", "text", "order", "arrange", "distribute", "split", "piles"].includes(ask.kind);
 }
 
 function Frame(props: {
@@ -61,38 +75,34 @@ function Frame(props: {
   onHide: () => void;
   wide?: boolean;
 }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useDialogDrag(ref);
-  const setPreview = usePreview();
-  useEffect(() => {
-    if (!ref.current?.open) ref.current?.showModal();
-  }, []);
-  useHotkeys({ ok: () => (props.ok.enabled ? props.ok.onClick() : false) });
+  const win = useContext(Win);
   const { ask } = props;
   const [first, ...more] = (ask.title || ask.message || "Choose").split("\n");
   const body = ask.title ? ask.message : more.join("\n");
-  const src = ask.card && !ask.card.hidden ? ask.card : undefined;
-  const srcImg = src?.name ? cardImage(src.name, "small") : undefined;
   return (
-    <dialog ref={ref} className={`decision-window${props.wide ? " wide" : ""}`} aria-label={first} onCancel={(e) => (e.preventDefault(), props.onHide())}>
-      <button className="dialog-close" aria-label="Hide (look at the table)" title="Hide: look at the table" onClick={props.onHide}>×</button>
-      <div className="dw-head">
-        {src && srcImg && (
-          <CardImg tiny className="dw-src" name={src.name ?? ""} src={srcImg} alt="" onMouseEnter={() => setPreview({ card: src })} onMouseLeave={() => setPreview(null)} />
-        )}
-        <div>
-          <h3>{first}</h3>
+    <ChoiceWindow
+      title={first}
+      sub={(body.trim() && body.trim() !== first) || props.sub ? (
+        <>
           {body.trim() && body.trim() !== first && <p className="dw-sub">{body}</p>}
           {props.sub && <p className="dw-sub">{props.sub}</p>}
-        </div>
-      </div>
+        </>
+      ) : undefined}
+      source={ask.card}
+      from={win ? fromOf(win) : undefined}
+      onHide={props.onHide}
+      wide={props.wide}
+      className="decision-window"
+      buttons={
+        <>
+          <button className="btn small ghost" onClick={props.onHide}>Look at the table</button>
+          {props.extra}
+          <button className="btn small" disabled={!props.ok.enabled} onClick={props.ok.onClick}>{props.ok.label}</button>
+        </>
+      }
+    >
       <div className="dw-body">{props.children}</div>
-      <div className="dw-btns">
-        <button className="btn small" disabled={!props.ok.enabled} onClick={props.ok.onClick}>{props.ok.label}</button>
-        {props.extra}
-        <button className="btn small ghost" onClick={props.onHide}>Look at the table</button>
-      </div>
-    </dialog>
+    </ChoiceWindow>
   );
 }
 

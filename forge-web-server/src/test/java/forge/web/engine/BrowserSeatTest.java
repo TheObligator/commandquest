@@ -194,4 +194,51 @@ public class BrowserSeatTest {
         Assert.assertEquals(BrowserSeat.topAndAway(json.readTree("[1,0]"), 2), List.of(List.of(1, 0), List.of()));
         seat.close();
     }
+
+    /** The first ask the seat sent, waiting up to 3 seconds for it. */
+    private static JsonNode firstAsk(ObjectMapper json, List<String> sent) throws Exception {
+        long end = System.currentTimeMillis() + 3000;
+        while (System.currentTimeMillis() < end) {
+            for (String m : sent) {
+                JsonNode n = json.readTree(m);
+                if (n.path("t").asText().equals("ask")) {
+                    return n;
+                }
+            }
+            Thread.sleep(20);
+        }
+        Assert.fail("not asked");
+        return null;
+    }
+
+    /** Fact or Fiction: splitting answers with pile 1's cards; choosing a pile answers 0 or 1 (anything else waits). */
+    @Test
+    public void factOrFictionPiles() throws Exception {
+        ObjectMapper json = new ObjectMapper();
+        List<String> sent = new CopyOnWriteArrayList<>();
+        BrowserSeat seat = new BrowserSeat(json, sent::add);
+        java.util.concurrent.CompletableFuture<List<Integer>> split = java.util.concurrent.CompletableFuture.supplyAsync(
+                () -> seat.splitPiles("Fact or Fiction", "Split these cards", List.of("a", "b", "c", "d", "e"), null, null, null));
+        JsonNode ask = firstAsk(json, sent);
+        Assert.assertEquals(ask.path("kind").asText(), "split");
+        Assert.assertEquals(ask.path("options").size(), 5);
+        seat.answer(ask.path("id").asInt(), json.readTree("[4,0,9,0]"), null); // out of range and repeats dropped
+        Assert.assertEquals(split.get(3, java.util.concurrent.TimeUnit.SECONDS), List.of(4, 0));
+
+        sent.clear();
+        java.util.concurrent.CompletableFuture<Boolean> pick = java.util.concurrent.CompletableFuture.supplyAsync(
+                () -> seat.choosePile("Fact or Fiction", "Choose one", List.of("a"), List.of("b", "c"), true, false, null, null, null));
+        ask = firstAsk(json, sent);
+        Assert.assertEquals(ask.path("kind").asText(), "piles");
+        Assert.assertEquals(ask.path("sizes").toString(), "[1,2]");
+        Assert.assertEquals(ask.path("shown").toString(), "[true,false]");
+        Assert.assertEquals(ask.path("options").size(), 1, "a face-down pile's cards aren't sent");
+        int id = ask.path("id").asInt();
+        seat.answer(id, json.readTree("[2]"), null); // not a pile: ignored
+        Thread.sleep(100);
+        Assert.assertFalse(pick.isDone(), "still waiting");
+        seat.answer(id, json.readTree("[1]"), null);
+        Assert.assertEquals(pick.get(3, java.util.concurrent.TimeUnit.SECONDS), Boolean.FALSE, "pile 2");
+        seat.close();
+    }
 }

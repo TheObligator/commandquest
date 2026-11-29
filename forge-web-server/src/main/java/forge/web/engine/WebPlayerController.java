@@ -559,6 +559,87 @@ public class WebPlayerController extends PlayerControllerHuman {
     }
 
     /**
+     * Splitting cards into two piles (Fact or Fiction, cast by someone else): one window with both
+     * piles. Other choices of several cards go to Forge's usual question.
+     */
+    @Override
+    public CardCollectionView chooseCardsForEffect(CardCollectionView sourceList, SpellAbility sa, String title, int min, int max,
+                                                   boolean isOptional, Map<String, Object> params) {
+        if (seat == null || sa == null || sa.getApi() != ApiType.TwoPiles || min != 0 || max != sourceList.size() || sourceList.isEmpty()) {
+            return super.chooseCardsForEffect(sourceList, sa, title, min, max, isOptional, params);
+        }
+        Card host = sa.getHostCard();
+        Player caster = sa.getActivatingPlayer();
+        Player chooser = pileChooser(sa, caster);
+        List<Card> cards = new ArrayList<>();
+        sourceList.forEach(cards::add);
+        tempShowCards(sourceList);
+        try {
+            List<CardView> views = new ArrayList<>();
+            cards.forEach(c -> views.add(c.getView()));
+            String who = chooser == null ? "Someone" : chooser == getPlayer() ? "You" : chooser.getName();
+            List<Integer> pile1 = seat.splitPiles(host == null ? "Split into two piles" : host.getName(),
+                    "Split these cards into two piles. " + who + (chooser == getPlayer() ? " choose" : " chooses") + " one.",
+                    views, host == null ? null : host.getView(), caster == null ? null : caster.getView(), chooser == null ? null : chooser.getView());
+            CardCollection out = new CardCollection();
+            if (pile1 != null) {
+                pile1.forEach(i -> out.add(cards.get(i)));
+            }
+            return out;
+        } finally {
+            endTempShowCards();
+        }
+    }
+
+    /** Who picks a pile (Fact or Fiction: its caster), when it's one player we can tell in advance. */
+    private Player pileChooser(SpellAbility sa, Player caster) {
+        return onlyPlayer(sa, sa.hasParam("Chooser") ? sa.getParam("Chooser") : sa.getParamOrDefault("Defined", "You"));
+    }
+
+    /** The one player {@code def} names for this ability, or null for none or several. */
+    private static Player onlyPlayer(SpellAbility sa, String def) {
+        try {
+            var players = forge.game.ability.AbilityUtils.getDefinedPlayers(sa.getHostCard(), def, sa);
+            return players.size() == 1 ? players.get(0) : null;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** Choosing one of two piles: one window with both, by the card that made them. */
+    @Override
+    public boolean chooseCardsPile(SpellAbility sa, CardCollectionView pile1, CardCollectionView pile2, String faceUp) {
+        if (seat == null) {
+            return super.chooseCardsPile(sa, pile1, pile2, faceUp);
+        }
+        // Forge's rule for which piles show: "False" both, "One" only pile 2, "True" neither.
+        boolean show1 = "False".equals(faceUp);
+        boolean show2 = !"True".equals(faceUp);
+        Card host = sa == null ? null : sa.getHostCard();
+        Player caster = sa == null ? null : sa.getActivatingPlayer();
+        if (show1) {
+            tempShowCards(pile1);
+        }
+        if (show2) {
+            tempShowCards(pile2);
+        }
+        try {
+            List<CardView> v1 = new ArrayList<>();
+            List<CardView> v2 = new ArrayList<>();
+            pile1.forEach(c -> v1.add(c.getView()));
+            pile2.forEach(c -> v2.add(c.getView()));
+            // Who split them, when the card says (Fact or Fiction: an opponent; with one opponent, that one).
+            Player splitter = sa == null || !sa.hasParam("Separator") ? caster : onlyPlayer(sa, sa.getParam("Separator"));
+            String by = splitter == null ? "The cards were split into two piles." : (splitter == getPlayer() ? "You" : splitter.getName()) + " split the cards into two piles.";
+            Boolean first = seat.choosePile(host == null ? "Choose a pile" : host.getName(), by + " Choose one.", v1, v2, show1, show2,
+                    host == null ? null : host.getView(), caster == null ? null : caster.getView(), splitter == null ? null : splitter.getView());
+            return first == null || first;
+        } finally {
+            endTempShowCards();
+        }
+    }
+
+    /**
      * Asks in one window where each of {@code topN} goes: on top of the library (in an order) or
      * {@code away} ("bottom" or "graveyard"). Returns (top, away), top card first; null for an
      * empty pile. Without an answer (the browser left), everything stays on top as it was.
