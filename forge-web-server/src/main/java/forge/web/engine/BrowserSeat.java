@@ -374,6 +374,7 @@ public final class BrowserSeat implements IRemote {
             ObjectNode view = views.game(gv, me);
             reportBlankCards(view, live);
             view.set("playable", playable());
+            view.set("fromExile", ExilePlays.list(json, live, live == null || me == null ? null : live.getPlayer(me.getId())));
             view.put("freePlay", freePlay);
             Rewind rw = rewind.get();
             if (rw != null && live != null) {

@@ -901,3 +901,23 @@ dialog.drag-window.dragging-window, dialog.drag-window.dragging-window * { curso
 .exile-ribbon.er-adventure, .exile-ribbon.er-play { color: #8fe0a4; border-color: #3f8c57; }
 figcaption small.exile-line { color: var(--accent-2); }
 .hz-note.hz-status { color: var(--text); }
+/* Exiled cards you may play: a violet window on top of your hand, plainly not your hand */
+.exile-window { border-color: #4b3f7a; background: linear-gradient(180deg, rgb(28 24 48 / 95%), rgb(18 16 32 / 95%)); box-shadow: 0 0 0 1px rgb(150 130 230 / 22%), 0 14px 36px rgb(0 0 0 / 65%); }
+.exile-window .stk-head { border-bottom-color: #2f2850; }
+.exile-window .stk-head h3 { color: #e6defc; }
+.exile-window .stk-head h3 small { font: .7rem var(--font, system-ui); font-style: normal; color: #9a90c4; margin-left: 4px; }
+.exile-window .stk-count { color: #9a90c4; }
+.xw-icon { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: #2d2550; color: #c9bcff; font-size: .8rem; }
+.xw-hide { flex: none; font-size: .72rem; color: #c9bcff; border: 1px solid #4b3f7a; border-radius: 6px; padding: 2px 8px; background: #1f1a38; cursor: pointer; }
+.xw-hide:hover { background: #2d2550; }
+.exile-window .zv-grid { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+.exile-window figure { cursor: default; }
+.exile-window figure.playable { cursor: pointer; }
+.xw-card { position: relative; }
+.exile-window figure:not(.playable) .xw-card .card-face { filter: saturate(.7) brightness(.85); }
+.xw-band { position: absolute; left: 0; right: 0; top: 44%; pointer-events: none; text-align: center; font-weight: 900; letter-spacing: .24em; text-transform: uppercase; font-size: .62rem; color: rgb(225 215 255 / 90%); background: rgb(40 30 80 / 72%); padding: 2px 0; }
+.exile-window figcaption { display: grid; gap: 3px; justify-items: center; text-align: center; }
+.xw-chip { font-size: .66rem; line-height: 1.2; color: #d7ceff; background: #2a2348; border: 1px solid #43397a; border-radius: 99px; padding: 2px 7px; }
+.xw-chip.soon { color: #ffd9a0; background: #3a2a12; border-color: #7a5520; }
+.exile-window figcaption small { display: flex; align-items: center; gap: 4px; font-size: .64rem; color: #8f86b8; }
+.ar-btn.xw-show { border-color: #4b3f7a; color: #c9bcff; background: #1a1630; }

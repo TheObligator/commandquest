@@ -31,6 +31,8 @@ export function LiveRail(props: {
   myZones?: MyZones;
   /** The pick window (cards to choose from a pile) is hidden: bring it back. */
   onShowPick?: () => void;
+  /** The "From exile" window is hidden: how many exiled cards you may play, and bring it back. */
+  exileHidden?: { count: number; onShow: () => void };
   /** The question (`game.ask`) is answered by clicking on the table; this answers it with what's clicked (null: not yet allowed). */
   boardAsk?: { onOk: (() => void) | null };
   /** The question (`game.ask`) is answered in a window over the table (pick window, DecisionWindow). */
@@ -44,6 +46,11 @@ export function LiveRail(props: {
         <CombosPanel combos={game.view?.combos} actions={game.combos} canRecord={!!props.priority} known={props.knownCombos} mine={props.myZones} />
       )}
       <LaterRail />
+      {props.exileHidden && (
+        <button className="ar-btn xw-show" onClick={props.exileHidden.onShow} title="Show the exiled cards you may play">
+          ✦ From exile you may play · {props.exileHidden.count}
+        </button>
+      )}
 
       {/* At the bottom, by your hand: what the game wants now, then the skips. */}
       {manaChoiceFor(game.ask, null) ? (

@@ -175,6 +175,14 @@ export interface StackItemView extends StackItem {
   mine?: boolean;
 }
 
+/** An exiled card you may play: how long you have ("Until the end of your next turn"; `soon`: it ends this turn) and what let you. */
+export interface ExilePlay {
+  id: number;
+  until?: string;
+  soon?: boolean;
+  from?: string;
+}
+
 export interface GameView {
   viewer: string;
   /** Live games: your auto-yield and always yes / no settings. */
@@ -205,6 +213,8 @@ export interface GameView {
   searching?: string[];
   /** Live games: your cards you can use right now (cast, play or activate). */
   playable?: number[];
+  /** Live games: exiled cards (anyone's) you may play, for the "From exile" window. */
+  fromExile?: ExilePlay[];
   /** Live games: how you left the game ("You conceded."), once you've lost. */
   outcome?: string;
   /** Live games: it's your turn and you could still play a land from your hand this turn. */

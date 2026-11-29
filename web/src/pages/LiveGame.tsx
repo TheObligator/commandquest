@@ -47,6 +47,7 @@ import { askInWindow, DecisionWindow } from "../game/DecisionWindow";
 import { TargetBar } from "../game/TargetBar";
 import { ScryDialog, type ArrangeKind } from "../game/ScryDialog";
 import { ShownWindow } from "../game/CardWindow";
+import { type ExileEntry, ExileWindow } from "../game/ExileWindow";
 import { TopLayer } from "../game/TopLayer";
 import { RestartBanner } from "../game/RestartBanner";
 import { CostDialog } from "../game/CostDialog";
@@ -585,6 +586,17 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
   const [pickHidden, setPickHidden] = useState("");
   /** The reveal window clicked last, and the newest reveal open then. */
   const [shownFront, setShownFront] = useState<{ n: number; newest: number } | null>(null);
+  // Exiled cards you may play, with the card as the table has it. "Hide" puts the window away
+  // until a card that wasn't listed when you hid it shows up.
+  const fromExile = useMemo<ExileEntry[]>(() => {
+    const byId = new Map(view.players.flatMap((p) => p.exile).map((c) => [c.id, c]));
+    return (view.fromExile ?? []).flatMap((e) => {
+      const card = byId.get(e.id);
+      return card ? [{ ...e, card }] : [];
+    });
+  }, [view.fromExile, view.players]);
+  const [exileHidden, setExileHidden] = useState<Set<number> | null>(null);
+  const exileShown = fromExile.length > 0 && (!exileHidden || fromExile.some((e) => !exileHidden.has(e.id)));
   const alsoTable = useMemo(() => {
     if (!sel || !piles.length) return false;
     const inPiles = new Set(piles.flatMap((p) => p.choosable.map((c) => c.id)));
@@ -1295,8 +1307,18 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
     )}
     <TableBoard
       // Reveal windows sit inside the table (its hover preview and selection), on the top layer like other popups.
-      windows={(table) => game.shown.length > 0 && (
+      windows={(table) => (game.shown.length > 0 || exileShown) && (
         <TopLayer>
+          {exileShown && (
+            <ExileWindow
+              entries={fromExile}
+              table={table}
+              viewer={view.viewer}
+              nameOf={nameOf}
+              colorOf={colorOf}
+              onHide={() => setExileHidden(new Set(fromExile.map((e) => e.id)))}
+            />
+          )}
           {game.shown.map((w, i) => (
             <ShownWindow
               key={w.n}
@@ -1327,7 +1349,7 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
         },
         onCancel: () => setStepPick(null),
       } : undefined}
-      rail={(preview) => <LiveRail priority={priorityPrompt} knownCombos={knownCombos} myZones={myZones} game={{ ...game, prompt: railPrompt, ok, cancel, setAutoPass, clickCard: click }} nameOf={nameOf} colorOf={colorOf} preview={preview} boardAsk={board && game.ask ? { onOk: boardPicked.length >= game.ask.min && boardPicked.length <= game.ask.max ? answerBoard : null } : undefined} pickAsk={!!askCards || windowAsk} onShowPick={pickKey && pickHidden === pickKey ? () => setPickHidden("") : undefined} />}
+      rail={(preview) => <LiveRail priority={priorityPrompt} knownCombos={knownCombos} myZones={myZones} game={{ ...game, prompt: railPrompt, ok, cancel, setAutoPass, clickCard: click }} nameOf={nameOf} colorOf={colorOf} preview={preview} boardAsk={board && game.ask ? { onOk: boardPicked.length >= game.ask.min && boardPicked.length <= game.ask.max ? answerBoard : null } : undefined} pickAsk={!!askCards || windowAsk} onShowPick={pickKey && pickHidden === pickKey ? () => setPickHidden("") : undefined} exileHidden={fromExile.length > 0 && !exileShown ? { count: fromExile.length, onShow: () => setExileHidden(null) } : undefined} />}
       hand={{
         onPlay: click,
         onClick: click,
