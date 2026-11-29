@@ -56,6 +56,52 @@ public class DeckArtTest {
         Assert.assertNull(ViewJson.cardArt(art, "Island", "TRC"));
     }
 
+    /** Every card of every precon Forge ships, in the printing Forge plays it in, as "set/number" on Scryfall. */
+    @Test
+    public void aiPreconsMapToForgesPrintings() throws Exception {
+        java.io.File dir = new java.io.File(ForgeEngine.findAssets().toFile(), "res/quest/commanderprecons");
+        Deck fleet = forge.deck.io.DeckSerializer.fromFile(new java.io.File(dir, "Federation Fleet [TRC] [2026].dck"));
+        Map<String, String> art = Decks.forgeArt(fleet);
+        String commander = fleet.get(DeckSection.Commander).toFlatList().get(0).getName();
+        Assert.assertTrue(art.getOrDefault("card:" + commander + "|TRC", "").matches("trc/\\d+"), commander + ": " + art.get("card:" + commander + "|TRC"));
+        int cards = fleet.getMain().countDistinct() + fleet.get(DeckSection.Commander).countDistinct();
+        Assert.assertTrue(art.keySet().stream().filter(k -> !k.contains("|")).count() >= cards * 9 / 10, "nearly every card has a printing: " + art.size());
+        // Dumps them for a check against Scryfall (see the commit): -Ddeckart.dump=<file>.
+        String dump = System.getProperty("deckart.dump");
+        if (dump != null) {
+            StringBuilder b = new StringBuilder();
+            for (java.io.File f : java.util.Objects.requireNonNull(dir.listFiles((d, n) -> n.endsWith(".dck")))) {
+                Decks.forgeArt(forge.deck.io.DeckSerializer.fromFile(f)).forEach((k, v) -> {
+                    if (!k.substring(5).contains("|")) b.append(k.substring(5)).append('\t').append(v).append('\n');
+                });
+            }
+            java.nio.file.Files.writeString(java.nio.file.Path.of(dump), b);
+        }
+    }
+
+    @Test
+    public void aiSeatsGetTheirPreconsPrintings() throws Exception {
+        java.io.File dir = new java.io.File(ForgeEngine.findAssets().toFile(), "res/quest/commanderprecons");
+        Deck fleet = forge.deck.io.DeckSerializer.fromFile(new java.io.File(dir, "Federation Fleet [TRC] [2026].dck"));
+        MyRandom.setRandom(new Random(5));
+        GameSessionTest.ScriptedBrowser browser = new GameSessionTest.ScriptedBrowser();
+        GameSession session = GameSession.startCommander(List.of(
+                new GameSession.Seat("You", deck("Ezuri, Renegade Leader", "Forest"), browser),
+                new GameSession.Seat("AI 1", fleet, null)));
+        try {
+            PlayerView meView = PaymentTest.untilMyMain(session, browser);
+            Game g = session.game();
+            Player ai = g.getPlayers().stream().filter(p -> p.getName().equals("AI 1")).findFirst().orElseThrow();
+            Card commander = ai.getCardsIn(ZoneType.Command).stream().filter(Card::isCommander).findFirst().orElseThrow();
+            ViewJson views = new ViewJson(json);
+            views.setTokenArt(owner -> owner == null ? null : session.art(owner.getName()));
+            ObjectNode o = views.card(g.getView(), commander.getView(), meView, true);
+            Assert.assertTrue(o.path("art").asText().matches("trc/\\d+"), "the AI's commander comes with its printing: " + o);
+        } finally {
+            session.abort();
+        }
+    }
+
     private static Deck deck(String commander, String basic) {
         Deck d = new Deck(commander);
         d.getOrCreate(DeckSection.Commander).add(commander, 1);

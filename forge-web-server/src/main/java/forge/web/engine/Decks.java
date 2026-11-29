@@ -115,7 +115,8 @@ public final class Decks {
      * The printings a deck's cards are shown in (the Scryfall id the browser sent with each card: a
      * precon's own printings, or the ones you picked): {@code "card:<Forge name>|<Forge set>"} and
      * {@code "card:<Forge name>"} -> Scryfall id. It goes in the seat's art map with the token art, and
-     * {@link ViewJson} sends it as each card's {@code art}, so the table shows those printings.
+     * {@link ViewJson} sends it as each card's {@code art}, so the table shows those printings. (An AI
+     * seat's art is {@link #forgeArt} instead.)
      */
     public static java.util.Map<String, String> cardArt(JsonNode deck) {
         java.util.Map<String, String> art = new java.util.HashMap<>();
@@ -133,6 +134,29 @@ public final class Decks {
                 art.putIfAbsent(CARD_ART + name + "|" + ed.getCode(), id);
             }
             art.putIfAbsent(CARD_ART + name, id);
+        }
+        return art;
+    }
+
+    /**
+     * The printings Forge plays a deck's cards in, for a deck no browser sent (an AI seat's precon):
+     * {@code "card:<name>|<Forge set>"} and {@code "card:<name>"} -> {@code "<Scryfall set>/<number>"},
+     * the same printing on Scryfall. Like {@link #cardArt}, so the table shows a precon in its own art.
+     */
+    public static java.util.Map<String, String> forgeArt(Deck deck) {
+        java.util.Map<String, String> art = new java.util.HashMap<>();
+        for (java.util.Map.Entry<DeckSection, forge.deck.CardPool> section : deck) {
+            for (PaperCard pc : section.getValue().toFlatList()) {
+                String number = pc.getCollectorNumber();
+                CardEdition ed = StaticData.instance().getEditions().get(pc.getEdition());
+                if (ed == null || number == null || number.isEmpty() || number.equals(forge.item.IPaperCard.NO_COLLECTOR_NUMBER)
+                        || number.contains("/") || ed.getScryfallCode().isEmpty()) {
+                    continue;
+                }
+                String print = ed.getScryfallCode() + "/" + number;
+                art.putIfAbsent(CARD_ART + pc.getName() + "|" + ed.getCode(), print);
+                art.putIfAbsent(CARD_ART + pc.getName(), print);
+            }
         }
         return art;
     }

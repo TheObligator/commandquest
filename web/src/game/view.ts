@@ -117,7 +117,10 @@ export interface CardView {
   copyOf?: string;
   /** For a token: the printing its owner picked for their deck (Scryfall id). */
   tokenArt?: string;
-  /** For a card: the printing its owner's deck has (Scryfall id): a precon's own art, or the one picked. */
+  /**
+   * For a card: the printing its owner's deck has (a precon's own art, or the one picked): a Scryfall
+   * id, or "<Scryfall set>/<collector number>" for an AI's precon.
+   */
   art?: string;
   power?: number;
   toughness?: number;

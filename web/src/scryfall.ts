@@ -668,36 +668,61 @@ export function wantCard(name: string, again = false) {
 }
 
 // ---- Cards shown in a printing ----------------------------------------------------
-// A card on the table can name its owner's printing (a precon's own art). `wantPrinting` fetches
-// those (a tick's worth together); until one is in, `printingPending` says so, so the table waits
-// for it rather than flashing another printing's art first. If it can't be had, `cached` falls back
-// to the card's name.
+// A card on the table can name the printing its owner's deck has (a precon's own art): `art` is a
+// Scryfall id, or "<set>/<collector number>" for an AI's precon (Forge's printing). `wantPrinting`
+// fetches those (a tick's worth together); until one is in, `printingPending` says so, so the table
+// waits for it rather than flashing another printing's art first. If it can't be had, the table
+// falls back to the card's name.
 
+const SCRYFALL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const printingsAsked = new Set<string>();
 const printingsInFlight = new Set<string>();
-let wantedPrintings = new Set<string>();
+let wantedPrintings = new Map<string, DeckCard>();
 
-/** Fetches this printing (a Scryfall id) unless that's been tried. */
-export function wantPrinting(id: string) {
-  if (byId.has(id) || printingsAsked.has(id)) return;
-  printingsAsked.add(id);
-  printingsInFlight.add(id);
-  wantedPrintings.add(id);
+/** A table card's printing (see above) as a deck entry. */
+function printingEntry(name: string, art: string): DeckCard {
+  if (SCRYFALL_UUID.test(art)) return { name, quantity: 1, board: "main", scryfallId: art };
+  const at = art.indexOf("/");
+  return { name, quantity: 1, board: "main", set: art.slice(0, at), collectorNumber: art.slice(at + 1) };
+}
+
+/** Scryfall's card is this one (by its name or a face's). */
+function sameCard(c: ScryCard, name: string): boolean {
+  const n = name.toLowerCase();
+  return c.name.toLowerCase() === n || !!c.card_faces?.some((f) => f.name.toLowerCase() === n);
+}
+
+/**
+ * The card in this printing, once it's in. Only if it really is this card: Forge's collector
+ * numbers can differ from Scryfall's, so "set/number" may be another card there.
+ */
+export function cachedPrintingOf(name: string, art: string): ScryCard | undefined {
+  const hit = cachedExact(printingEntry(name, art));
+  return hit && sameCard(hit, name) ? hit : undefined;
+}
+
+/** Fetches this card's printing unless that's been tried. */
+export function wantPrinting(name: string, art: string) {
+  if (printingsAsked.has(art) || cachedPrintingOf(name, art)) return;
+  printingsAsked.add(art);
+  printingsInFlight.add(art);
+  wantedPrintings.set(art, printingEntry(name, art));
   if (wantedPrintings.size > 1) return;
   setTimeout(() => {
-    const ids = [...wantedPrintings];
-    wantedPrintings = new Set();
-    cardsById(ids)
+    const asked = wantedPrintings;
+    wantedPrintings = new Map();
+    resolve([...asked.values()])
       .catch(() => undefined)
       .finally(() => {
-        for (const id of ids) printingsInFlight.delete(id);
+        for (const a of asked.keys()) printingsInFlight.delete(a);
         changed();
       });
   });
 }
 
-/** This printing hasn't been fetched yet, or is on its way. */
-export const printingPending = (id: string) => !byId.has(id) && (!printingsAsked.has(id) || printingsInFlight.has(id));
+/** This card's printing hasn't been fetched yet, or is on its way. */
+export const printingPending = (name: string, art: string) =>
+  !cachedPrintingOf(name, art) && (!printingsAsked.has(art) || printingsInFlight.has(art));
 
 function changed() {
   lookups++;

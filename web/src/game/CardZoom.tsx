@@ -9,7 +9,7 @@ import { retryDelay, retryUrl } from "../retry";
 import { cached, imageUrl, isSideways, rulings, type CardFace, type Ruling } from "../scryfall";
 import { NoPicture } from "../components/CardImg";
 import { Spinner, Waiting } from "../components/Spinner";
-import { CardBack, cardImage, tokenImage, useCardLookup, type Preview } from "./cards";
+import { CardBack, cardImage, tableCard, tokenImage, useCardLookup, type Preview } from "./cards";
 import type { CardAbility } from "./abilities";
 import { AbilityMark } from "./AbilityMenu";
 import { withoutGained } from "./gained";
@@ -25,7 +25,7 @@ function bigImage(card: CardView): string | undefined {
   if (card.hidden) return undefined;
   card = artOf(card);
   if (card.token) return tokenImage(card);
-  const sc = card.name ? cached({ name: card.name, quantity: 1, board: "main", scryfallId: card.art }) : undefined;
+  const sc = card.name ? tableCard(card.name, card.art) : undefined;
   return sc && imageUrl(sc, "large");
 }
 

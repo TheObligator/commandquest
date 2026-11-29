@@ -56,6 +56,11 @@ public final class GameSession {
     /** Each player's token art (by player name, which is the seat name). */
     private final Map<String, Map<String, String>> tokenArt = new java.util.concurrent.ConcurrentHashMap<>();
 
+    /** A seat's art map (its token art and card printings), or null. */
+    Map<String, String> art(String seat) {
+        return tokenArt.get(seat);
+    }
+
     /** Where a finished game's replay goes ({@code users}: the signed-in user of each human seat). */
     public interface ReplaySink {
         void finished(Recording replay, java.util.Collection<String> users);
@@ -104,6 +109,9 @@ public final class GameSession {
         for (Seat seat : seats) {
             if (seat.tokenArt() != null && !seat.tokenArt().isEmpty()) {
                 s.tokenArt.put(seat.name(), Map.copyOf(seat.tokenArt()));
+            } else if (seat.remote() == null) {
+                // An AI seat's precon: its cards in the printings Forge plays them in.
+                s.tokenArt.put(seat.name(), Map.copyOf(Decks.forgeArt(seat.deck())));
             }
         }
         for (Seat seat : seats) {

@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useState, useSyncExternalStore } 
 import { exileLines } from "./exileStatus";
 import { CardImg, CardNone, CardWait } from "../components/CardImg";
 import { ManaCost } from "../components/ManaCost";
-import { cached, cachedTokenArt, cardLookup, imageUrl, lookupVersion, onLookup, printingPending, resolve, tokenArt, wantCard, wantPrinting, type CardLookup } from "../scryfall";
+import { cached, cachedPrintingOf, cachedTokenArt, cardLookup, imageUrl, lookupVersion, onLookup, printingPending, resolve, tokenArt, wantCard, wantPrinting, type CardLookup, type ScryCard } from "../scryfall";
 import { CounterBadges } from "./Counters";
 import { ChangedMarks } from "./ChangedMarks";
 import { GainedMarks, keywordRows } from "./GainedMarks";
@@ -37,15 +37,20 @@ export function useCardLookup(name: string | undefined, art?: string): CardLooku
     if (name && state === "loading") wantCard(name);
   }, [name, state]);
   useEffect(() => {
-    if (art) wantPrinting(art);
-  }, [art]);
-  return art && printingPending(art) ? "loading" : state;
+    if (name && art) wantPrinting(name, art);
+  }, [name, art]);
+  return name && art && printingPending(name, art) ? "loading" : state;
+}
+
+/** Scryfall's card for a table card: its owner's printing (`art`), once that's in; else by its name. */
+export function tableCard(name: string, art?: string): ScryCard | undefined {
+  return (art ? cachedPrintingOf(name, art) : undefined) ?? cached({ name, quantity: 1, board: "main" });
 }
 
 /** The card's image: in `art`, its owner's printing, when that's in; else by its name. */
 export function cardImage(name: string | undefined, size: "small" | "normal" | "large" = "normal", art?: string) {
   if (!name) return undefined;
-  const sc = cached({ name, quantity: 1, board: "main", scryfallId: art });
+  const sc = tableCard(name, art);
   return sc && imageUrl(sc, size);
 }
 
