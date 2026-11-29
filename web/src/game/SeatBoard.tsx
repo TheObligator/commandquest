@@ -16,18 +16,12 @@ import type { OpenMenu } from "./TableBoard";
 import { arrange, boardCards, dropRow, isPermanentCard, moveCards, shownRows, usedCols, type Arrangement, type CardView, type Pile, type PlayerView, type Row } from "./view";
 
 export type ZoneName = "graveyard" | "exile" | "command" | "library";
+/** Zones that open in a window of their own. */
+export type PopZone = "graveyard" | "exile" | "library";
 
-/** Data on a drag that started on a card. */
-export interface DragData {
-  from: "hand" | "battlefield";
-  seat: string;
-  ids: number[];
-  /** A hand card's types, so a drop can tell whether it may go in without being cast. */
-  types?: string[];
-}
-export const DRAG_TYPE = "application/x-commandquest-card";
-let currentDrag: DragData | null = null; // dragover can't read dataTransfer contents
-export const setDrag = (d: DragData | null) => (currentDrag = d);
+export { DRAG_TYPE, getDrag, setDrag, type DragData } from "./drag";
+import { DRAG_TYPE, getDrag, setDrag, type DragData } from "./drag";
+import { type MoveCards, type MoveTo, useZoneDrop } from "./zoneDrop";
 
 const MIN_CW = 24;
 const ROW_GAP = 6;
@@ -77,6 +71,10 @@ export function SeatBoard(props: {
   nameOf: (id: string) => string;
   colorOf: (id: string) => string;
   onOpenZone: (owner: string, zone: ZoneName) => void;
+  /** Open a zone in its own window over the table (graveyard, exile, the top of the library when you can see it). */
+  onPopOut?: (owner: string, zone: PopZone) => void;
+  /** Free play: move your cards to one of your zones (dragging them between zones). */
+  onMoveCards?: MoveCards;
   onPlayFromHand?: (cardId: number) => void;
   /** Shift+drag from hand: put it onto the battlefield without casting it. */
   onPutFromHand?: (cardId: number) => void;
@@ -185,13 +183,20 @@ export function SeatBoard(props: {
             <i className="mini-card" aria-hidden />
             {p.handCount}
           </span>
-          <ZoneTile label="Lib" count={p.libraryCount} back={p.libraryCount > 0} hint={`Library: ${p.libraryCount} cards`}
+          <ZoneTile tileKey={`${p.id}:library`} label="Lib" count={p.libraryCount} back={p.libraryCount > 0} card={p.libraryTop} hover={hover}
+            hint={p.libraryTop ? `Library: ${p.libraryCount} cards. You can see the top one.` : `Library: ${p.libraryCount} cards`}
+            onPopOut={p.libraryTop && props.onPopOut ? () => props.onPopOut!(p.id, "library") : undefined}
+            drop={isMe ? { to: "library", seat: p.id, onMove: props.onMoveCards } : undefined}
             onMenu={props.onMenu && ((e) => props.onMenu!(e, { kind: "zone", owner: p.id, zone: "library" }))} />
-          <ZoneTile label="GY" count={p.graveyard.length} card={top(p.graveyard)} hover={hover}
+          <ZoneTile tileKey={`${p.id}:graveyard`} label="GY" count={p.graveyard.length} card={top(p.graveyard)} hover={hover}
             onClick={() => props.onOpenZone(p.id, "graveyard")} title="See the graveyard" glow={p.graveyard.some((c) => props.selectable?.has(c.id))}
+            onPopOut={props.onPopOut && p.graveyard.length ? () => props.onPopOut!(p.id, "graveyard") : undefined}
+            drop={isMe ? { to: "graveyard", seat: p.id, onMove: props.onMoveCards } : undefined}
             onMenu={props.onMenu && ((e) => props.onMenu!(e, { kind: "zone", owner: p.id, zone: "graveyard" }))} />
-          <ZoneTile label="Exile" count={p.exile.length} card={top(p.exile)} hover={hover}
+          <ZoneTile tileKey={`${p.id}:exile`} label="Exile" count={p.exile.length} card={top(p.exile)} hover={hover}
             onClick={() => props.onOpenZone(p.id, "exile")} title="See exiled cards" glow={p.exile.some((c) => props.selectable?.has(c.id))}
+            onPopOut={props.onPopOut && p.exile.length ? () => props.onPopOut!(p.id, "exile") : undefined}
+            drop={isMe ? { to: "exile", seat: p.id, onMove: props.onMoveCards } : undefined}
             onMenu={props.onMenu && ((e) => props.onMenu!(e, { kind: "zone", owner: p.id, zone: "exile" }))} />
           <CommandTile
             onMenu={props.onMenu}
@@ -266,30 +271,42 @@ function ZoneTile(props: {
   onMenu?: (e: React.MouseEvent) => void;
   /** Forge's prompt can choose cards in this pile. */
   glow?: boolean;
+  /** Open this zone in a window of its own (⧉). */
+  onPopOut?: () => void;
+  /** Your zone: cards dragged here move into it. */
+  drop?: { to: MoveTo; seat: string; onMove?: MoveCards };
+  /** "owner:zone", for a popped-out window to open next to it. */
+  tileKey?: string;
 }) {
   const { card } = props;
   const Tag = props.onClick ? "button" : "div";
+  const { over, dropProps } = useZoneDrop(props.drop?.to ?? "graveyard", props.drop?.seat ?? "", props.drop?.onMove);
   return (
-    <Tag className="zone-tile" onClick={props.onClick} onContextMenu={props.onMenu} {...(card && props.hover ? { "aria-label": props.title ?? props.hint } : { title: props.title ?? props.hint })} {...(card && props.hover ? props.hover(card) : {})}>
-      <span className="zt-label">
-        {props.label}
-        {props.count !== undefined && <b>{props.count}</b>}
-        {props.extra && <b className="zt-extra">{props.extra}</b>}
-        {props.onClick && props.label !== "Cmd" && <i aria-hidden>⌄</i>}
-      </span>
-      <div className={`zt-card${props.glow ? " selectable" : ""}`} data-card-ids={card?.id}>
-        {card ? (
-          <>
-            <CardFace card={card} knownFaceDown={card.faceDown && !card.hidden} />
-            <CardBadges card={card} />
-          </>
-        ) : props.back ? (
-          <CardBack label="Library" />
-        ) : (
-          <div className="zt-empty">{props.empty ?? ""}</div>
-        )}
-      </div>
-    </Tag>
+    <div className={`zt-wrap${over ? " drop" : ""}`} data-zone-tile={props.tileKey} {...dropProps}>
+      <Tag className="zone-tile" onClick={props.onClick} onContextMenu={props.onMenu} {...(card && props.hover ? { "aria-label": props.title ?? props.hint } : { title: props.title ?? props.hint })} {...(card && props.hover ? props.hover(card) : {})}>
+        <span className="zt-label">
+          {props.label}
+          {props.count !== undefined && <b>{props.count}</b>}
+          {props.extra && <b className="zt-extra">{props.extra}</b>}
+          {props.onClick && props.label !== "Cmd" && <i aria-hidden>⌄</i>}
+        </span>
+        <div className={`zt-card${props.glow ? " selectable" : ""}`} data-card-ids={card?.id}>
+          {card ? (
+            <>
+              <CardFace card={card} knownFaceDown={card.faceDown && !card.hidden} />
+              <CardBadges card={card} />
+            </>
+          ) : props.back ? (
+            <CardBack label="Library" />
+          ) : (
+            <div className="zt-empty">{props.empty ?? ""}</div>
+          )}
+        </div>
+      </Tag>
+      {props.onPopOut && (
+        <button className="zt-pop" onClick={props.onPopOut} title={`Pop out: keep ${props.label === "Lib" ? "the top of this library" : "it"} open in a window over the table`} aria-label={`Pop out ${props.label}`}>⧉</button>
+      )}
+    </div>
   );
 }
 
@@ -326,7 +343,9 @@ function Battlefield(props: Parameters<typeof SeatBoard>[0] & { isMe: boolean; h
     return Array.from({ length: cols }, (_, i) => (tapped.has(i) ? cw * (1 + TAP_EXTRA) : cw));
   };
   // Only your own board takes drops: you can't rearrange other players' cards.
-  const accepts = (d: DragData | null) => !!d && isMe && (d.from === "hand" || d.seat === p.id);
+  const fromZone = (d: DragData) => d.from !== "hand" && d.from !== "battlefield";
+  const accepts = (d: DragData | null) =>
+    !!d && isMe && (d.from === "hand" || (d.seat === p.id && (!fromZone(d) || (!!props.onMoveCards && isPermanentCard(d)))));
   /** The cell under the pointer in a row's grid. */
   const cellAt = (e: React.DragEvent, el: HTMLElement, r: Row) => {
     let x = e.clientX - el.getBoundingClientRect().left - 4 + CARD_GAP / 2;
@@ -340,16 +359,18 @@ function Battlefield(props: Parameters<typeof SeatBoard>[0] & { isMe: boolean; h
   };
 
   const onDrop = (e: React.DragEvent, row: Row) => {
-    const d = currentDrag;
+    const d = getDrag();
     const col = cellAt(e, e.currentTarget as HTMLElement, row);
     setDropAt(null);
     if (!accepts(d) || !d) return;
     e.preventDefault();
     // Dropped on the empty row: a card whose own row is empty too goes there (a land to the lands row).
-    const card = d.from === "hand" ? { types: d.types } : board.find((c) => c.id === d.ids[0]);
+    const card = d.from === "hand" || fromZone(d) ? { types: d.types } : board.find((c) => c.id === d.ids[0]);
     row = dropRow(row, rows, card);
     // A card from hand lands in the cell you dropped it on once it's in play.
     props.onArrange(moveCards(board, arrangement, d.ids, row, col, width));
+    // From a zone window (graveyard, exile, library): put it onto the battlefield by hand.
+    if (fromZone(d)) return props.onMoveCards?.(d.ids, "battlefield");
     if (d.from !== "hand") return;
     // Shift held when you drop: put a permanent card in without casting it.
     if (e.shiftKey && props.onPutFromHand && isPermanentCard(d)) props.onPutFromHand(d.ids[0]);
@@ -375,7 +396,7 @@ function Battlefield(props: Parameters<typeof SeatBoard>[0] & { isMe: boolean; h
             className={`bf-row${piles.length ? "" : " empty"}${dropAt?.row === r ? " drop" : ""}`}
             style={{ gridTemplateColumns: widths.map((w) => `${w}px`).join(" "), flexGrow: props.line ? cols + TAP_EXTRA * tappedCount(piles) : rowHeight(piles), "--depth": tuckDepth(piles) } as React.CSSProperties}
             onDragOver={(e) => {
-              if (!accepts(currentDrag)) return;
+              if (!accepts(getDrag())) return;
               e.preventDefault();
               const col = cellAt(e, e.currentTarget, r as Row);
               if (dropAt?.row !== r || dropAt.col !== col) setDropAt({ row: r as Row, col });

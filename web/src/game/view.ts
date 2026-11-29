@@ -165,6 +165,8 @@ export interface PlayerView extends PlayerState {
   /** Live games: mana in their pool (floating), by symbol W U B R G C. */
   mana?: Record<string, number>;
   libraryCount: number;
+  /** Live games: the top card of the library, when a card lets the viewer see it (Future Sight, Lens of Clarity…). */
+  libraryTop?: CardView;
   handCount: number;
   /** Only the viewer's own hand has cards; everyone else's is just `handCount`. */
   hand: CardView[];

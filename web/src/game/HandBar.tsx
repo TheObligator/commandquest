@@ -5,6 +5,7 @@ import { GainedMarks } from "./GainedMarks";
 import { isMarkClick, useMarks, useMarquee } from "./marks";
 import { DRAG_TYPE, setDrag, type DragData } from "./SeatBoard";
 import type { OpenMenu } from "./TableBoard";
+import { type MoveCards, useZoneDrop } from "./zoneDrop";
 import type { CardView } from "./view";
 
 export function HandBar(props: {
@@ -24,12 +25,15 @@ export function HandBar(props: {
   /** Cards you can use right now. */
   playable?: Set<number>;
   onMenu?: OpenMenu;
+  /** Free play: cards dragged here from your board or a zone window go to your hand. */
+  onMoveCards?: MoveCards;
 }) {
   const setPreview = usePreview();
+  const { over, dropProps } = useZoneDrop("hand", props.viewer, props.onMoveCards);
   const marks = useMarks();
   const { onMouseDown, marquee } = useMarquee();
   return (
-    <div className="hand-bar" aria-label={`Your hand, ${props.cards.length} cards`} onMouseDown={onMouseDown}>
+    <div className={`hand-bar${over ? " drop" : ""}`} aria-label={`Your hand, ${props.cards.length} cards`} onMouseDown={onMouseDown} {...dropProps}>
       {marquee}
       <span className="hand-label">Hand · {props.cards.length}</span>
       <div className="hand-cards">

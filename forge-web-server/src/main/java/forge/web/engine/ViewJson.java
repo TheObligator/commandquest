@@ -156,6 +156,12 @@ public final class ViewJson {
             o.set("mana", pool);
         }
         o.put("libraryCount", p.getZoneSize(ZoneType.Library));
+        // The top of the library, when Forge lets this viewer see it (Future Sight, Courser of
+        // Kruphix, Bolas's Citadel…). Not in replays' see-everything mode: that's no reason to show it.
+        CardView libTop = topOfLibrary(p);
+        if (libTop != null && viewer != null && libTop.canBeShownTo(viewer) && !libTop.isFaceDown()) {
+            o.set("libraryTop", card(gv, libTop, viewer));
+        }
         o.put("handCount", p.getZoneSize(ZoneType.Hand));
         o.set("hand", cards(gv, p.equals(viewer) || seeAll ? p.getHand() : null, viewer));
         o.set("battlefield", cards(gv, p.getBattlefield(), viewer));
@@ -163,6 +169,12 @@ public final class ViewJson {
         o.set("exile", cards(gv, p.getExile(), viewer));
         o.set("command", cards(gv, p.getCommand(), viewer));
         return o;
+    }
+
+    /** The top card of a player's library (Forge keeps it first), or null. */
+    private static CardView topOfLibrary(PlayerView p) {
+        var lib = p.getLibrary();
+        return lib == null || lib.isEmpty() ? null : lib.get(0);
     }
 
     /** Empty (not null) before Forge has set up the commanders. */

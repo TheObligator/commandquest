@@ -312,6 +312,11 @@ dialog.zone-viewer { width: min(980px, calc(100vw - 32px)); max-height: 86vh; ba
 .layout-stacked .sb-body { grid-template-rows: none; grid-template-columns: minmax(0, 1fr) auto; }
 .layout-stacked .sb-zones { --zw: clamp(26px, calc((100cqh - 22px) / 1.4), 58px); align-self: end; }
 .zone-tile { display: grid; justify-items: center; gap: 3px; padding: 0; margin: 0; border: 0; background: none; color: inherit; font: inherit; min-width: 0; }
+.zt-wrap { position: relative; min-width: 0; }
+.zt-wrap.drop .zt-card { outline: 2px dashed #e0a84f; outline-offset: 2px; }
+/* ⧉: open the zone in its own window. */
+.zt-pop { position: absolute; right: -5px; bottom: -5px; z-index: 2; display: grid; place-items: center; width: 18px; height: 18px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: #0b0d12; color: #c4c8d2; font-size: 11px; line-height: 1; cursor: pointer; opacity: .75; }
+.zt-pop:hover, .zt-pop:focus-visible { opacity: 1; color: #fff; border-color: var(--accent, #e0a84f); }
 .zt-card { --cw: var(--zw); position: relative; width: var(--zw); aspect-ratio: 488 / 680; border-radius: 5% / 3.6%; }
 .zt-label { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 99px; background: #0b0d12; border: 1px solid var(--line); font-size: max(9px, calc(var(--zw) * .15)); font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #c4c8d2; white-space: nowrap; }
 .zt-label b { color: #fff; font-variant-numeric: tabular-nums; }
@@ -979,3 +984,22 @@ figcaption small.exile-line { color: var(--accent-2); }
 .xw-chip.soon { color: #ffd9a0; background: #3a2a12; border-color: #7a5520; }
 .exile-window figcaption small { display: flex; align-items: center; gap: 4px; font-size: .64rem; color: #8f86b8; }
 .ar-btn.xw-show { border-color: #4b3f7a; color: #c9bcff; background: #1a1630; }
+
+/* A zone popped out into its own window (ZoneWindow): graveyard, exile, the top of a library. */
+.zone-window { background: rgb(20 23 31 / 95%); border-color: #3a4152; }
+.zone-window .stk-head { border-bottom-color: #2a303d; }
+.zone-window .stk-head h3 { color: #e3e7ef; }
+.zone-window.zw-exile { border-color: #4b3f7a; background: linear-gradient(180deg, rgb(28 24 48 / 95%), rgb(18 16 32 / 95%)); }
+.zone-window.zw-exile .stk-head { border-bottom-color: #2f2850; }
+.zone-window.zw-library { min-width: 150px; }
+.zone-window .zv-grid { grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 8px; }
+.zone-window .zv-card { --cw: 92px; }
+.zone-window.zw-library .zv-grid { grid-template-columns: minmax(0, 1fr); }
+.zone-window.zw-library .zv-card { --cw: 150px; }
+.zone-window figure[draggable="true"] { cursor: grab; }
+.zone-window.drop { outline: 2px dashed #e0a84f; outline-offset: -3px; }
+.zw-filter { padding: 6px 10px 0; display: grid; gap: 2px; }
+.zw-filter input { min-width: 0; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; font-size: .8rem; }
+.zw-filter .zv-error { color: #ff8a8a; }
+.zone-viewer .zv-pop { position: absolute; top: 10px; right: 48px; }
+.hand-bar.drop { outline: 2px dashed #e0a84f; outline-offset: -3px; }

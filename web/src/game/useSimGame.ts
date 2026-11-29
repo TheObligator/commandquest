@@ -3,7 +3,7 @@
 // and the table only sends your choices.
 import { useRef, useState } from "react";
 import { autoPassStatus, nextStep, shouldStop, STEPS, type AutoPass, type AutoPassMode, type TableStops } from "./phases";
-import { bottom, castCommander, enterStep, ME, midGame, mulligan, newGame, opponentsRespond, play, resolveTop } from "./sim";
+import { bottom, castCommander, enterStep, ME, midGame, moveByHand, mulligan, newGame, opponentsRespond, play, resolveTop } from "./sim";
 import { viewFor, type GameState, type GameView } from "./view";
 
 export type SimPhase = "mulligan" | "bottom" | "playing";
@@ -33,6 +33,8 @@ export interface SimGame {
   play(cardId: number): string | undefined;
   castCommander(): string | undefined;
   toggleTap(cardId: number): void;
+  /** Move your cards to one of your zones by hand (dragging them between zones). */
+  move(ids: number[], to: "battlefield" | "hand" | "graveyard" | "exile" | "library"): void;
   keep(): void;
   mulligan(): void;
   confirmBottom(ids: number[]): void;
@@ -134,6 +136,8 @@ export function useSimGame(opts: { kind: "new" | "mid"; names: string[]; stops: 
         if (!opts.holdPriority) passIn(s);
       });
     },
+
+    move: (ids, to) => void update((s) => moveByHand(s.game, ME, ids, to)),
 
     toggleTap: (cardId) =>
       void update((s) => {

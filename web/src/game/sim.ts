@@ -291,6 +291,17 @@ export function play(s: GameState, pid: string, cardId: number): "land" | "spell
   return "spell";
 }
 
+/** Moves a player's own cards to one of their zones by hand (dragging them; `library`: on top). */
+export function moveByHand(s: GameState, pid: string, ids: number[], to: "battlefield" | "hand" | "graveyard" | "exile" | "library") {
+  for (const id of ids) {
+    const c = s.cards.find((x) => x.id === id && x.owner === pid && x.zone !== "stack");
+    if (!c || c.zone === to || (to === "battlefield" && !isPermanent(c))) continue;
+    moveCard(s, c, to);
+    const their = pid === ME ? "your" : "their";
+    log(s, `${playerName(s, pid)} moved ${c.name} to ${to === "library" ? `the top of ${their} library` : to === "battlefield" ? "the battlefield" : `${their} ${to}`} by hand.`);
+  }
+}
+
 /** Casts a player's commander from the command zone. */
 export function castCommander(s: GameState, pid: string): boolean {
   const c = s.cards.find((x) => x.owner === pid && x.zone === "command" && x.commander);

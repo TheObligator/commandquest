@@ -1384,6 +1384,10 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
       stackTargets={stackTargets}
       targetPlayers={targetPlayers}
       attack={attacking ? { candidates: attackCandidates, declare: declareAttack } : blocking ? { mode: "block", candidates: blockCandidates, targets: blockTargets, declare: declareBlock } : undefined}
+      onMoveCards={view.freePlay === false ? undefined : (ids, to) => {
+        const action = ({ battlefield: "toBattlefield", hand: "toHand", graveyard: "toGraveyard", exile: "toExile", library: "toLibraryTop" } as const)[to];
+        ids.forEach((id) => game.manual(id, action));
+      }}
       menuFor={menuFor}
       detailsFor={game.details}
       gameMenu={gameMenu}

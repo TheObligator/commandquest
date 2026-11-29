@@ -111,6 +111,7 @@ function Game({ count, start, layout, myName }: { count: number; start: "new" | 
         onPlay: playCard,
       }}
       onTap={sim.toggleTap}
+      onMoveCards={sim.move}
       menuFor={(t) => {
         if (t.kind !== "card" || t.card.controller !== ME) return { sections: [] };
         const c = t.card;

@@ -10,6 +10,7 @@ import { CardBadges, CardFace, faceDownNote, useCardData, usePreview, ExileCapti
 import { isMarkClick, useMarks, useMarquee } from "./marks";
 import { compileQuery } from "./scryquery";
 import type { OpenMenu } from "./TableBoard";
+import { DRAG_TYPE, setDrag, type DragData } from "./drag";
 import type { CardView } from "./view";
 
 export function ZoneViewer(props: {
@@ -31,31 +32,17 @@ export function ZoneViewer(props: {
   loading?: boolean;
   /** How many cards are coming, while they load. */
   expect?: number;
+  /** Open it in a window over the table instead (closes this). */
+  onPopOut?: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useDialogDrag(ref);
-  const setPreview = usePreview();
   useEffect(() => {
     ref.current?.showModal();
   }, []);
   const all = props.topFirst ? props.cards : [...props.cards].reverse(); // top first
-  const marks = useMarks();
   const { onMouseDown, marquee } = useMarquee();
-  // Filter by name, or with Scryfall's syntax (t:creature o:"draw a card" mv<=3), on the cards' Scryfall data.
-  const [query, setQuery] = useState("");
-  const names = useMemo(() => [...new Set(props.cards.flatMap((c) => (c.name ? [c.name] : [])))].sort(), [props.cards]);
-  useCardData(names);
-  const filter = useMemo(() => compileQuery(query.trim()), [query]);
-  const cards = typeof filter !== "function" || !query.trim()
-    ? all
-    : all.filter((c) => {
-        if (!c.name) return false;
-        try {
-          return filter(cached({ name: c.name, quantity: 1, board: "main" }) ?? { name: c.name });
-        } catch {
-          return false;
-        }
-      });
+  const { query, setQuery, filter, cards } = useCardFilter(all);
   return (
     <dialog
       ref={ref}
@@ -64,6 +51,9 @@ export function ZoneViewer(props: {
       onClick={(e) => closeOnBackdrop(e.nativeEvent, ref.current)}
     >
       <button className="dialog-close" aria-label="Close" onClick={() => ref.current?.close()}>×</button>
+      {props.onPopOut && (
+        <button className="btn small ghost zv-pop" onClick={() => { ref.current?.close(); props.onPopOut!(); }} title="Keep it open in a window over the table while you play">⧉ Pop out</button>
+      )}
       <div className="dialog-head">
         <h3>{props.title} <span className="muted small">{props.loading ? <Waiting text="Getting the cards…" slow="Still getting the cards… the game server is slow right now." /> : <>{props.cards.length} card{props.cards.length === 1 ? "" : "s"} · top first</>}</span></h3>
       </div>
@@ -87,33 +77,85 @@ export function ZoneViewer(props: {
       ) : cards.length ? (
         <div className="zv-grid" onMouseDown={onMouseDown}>
           {marquee}
-          {cards.map((c) => {
-            const note = faceDownNote(c, props.viewer, props.nameOf);
-            return (
-              <figure
-                key={c.id}
-                data-card-ids={c.id}
-                className={[props.playable?.has(c.id) && "playable", props.selectable?.has(c.id) && "selectable", props.chosen?.has(c.id) && "chosen", marks.marked.has(c.id) && "marked"].filter(Boolean).join(" ") || undefined}
-                onMouseEnter={() => setPreview(previewFor(c, props.viewer, props.nameOf))}
-                onMouseLeave={() => setPreview(null)}
-                onContextMenu={props.onMenu ? (e) => props.onMenu!(e, { kind: "card", card: c, where: "zone" }) : undefined}
-                onClick={(e) => {
-                  if (isMarkClick(e)) return marks.toggle([c.id]);
-                  if (props.onCardClick && (props.playable?.has(c.id) || props.selectable?.has(c.id) || props.chosen?.has(c.id))) props.onCardClick(c.id);
-                }}
-              >
-                <div className="zv-card">
-                  <CardFace card={c} knownFaceDown={c.faceDown && !c.hidden} />
-                  <CardBadges card={c} />
-                </div>
-                <figcaption>{c.hidden ? <em>Face-down card</em> : c.name}{note && <small>{note}</small>}<ExileCaption card={c} viewer={props.viewer} nameOf={props.nameOf} /></figcaption>
-              </figure>
-            );
-          })}
+          {cards.map((c) => (
+            <ZoneCard key={c.id} card={c} viewer={props.viewer} nameOf={props.nameOf} onCardClick={props.onCardClick}
+              playable={props.playable} selectable={props.selectable} chosen={props.chosen} onMenu={props.onMenu} />
+          ))}
         </div>
       ) : (
         <p className="muted">{query.trim() && props.cards.length ? "No cards match." : "Empty."}</p>
       )}
     </dialog>
+  );
+}
+
+/** Filter cards by name, or with Scryfall's syntax (t:creature o:"draw a card" mv<=3), on their Scryfall data. */
+export function useCardFilter(all: CardView[]) {
+  const [query, setQuery] = useState("");
+  const names = useMemo(() => [...new Set(all.flatMap((c) => (c.name ? [c.name] : [])))].sort(), [all]);
+  useCardData(names);
+  const filter = useMemo(() => compileQuery(query.trim()), [query]);
+  const cards = typeof filter !== "function" || !query.trim()
+    ? all
+    : all.filter((c) => {
+        if (!c.name) return false;
+        try {
+          return filter(cached({ name: c.name, quantity: 1, board: "main" }) ?? { name: c.name });
+        } catch {
+          return false;
+        }
+      });
+  return { query, setQuery, filter, cards };
+}
+
+/**
+ * One card in a zone list (the full-screen viewer, a zone window): click to use it, right-click for
+ * its menu, Shift-click to select, hover to zoom. `drag`: your card, which can be dragged to another zone.
+ */
+export function ZoneCard(props: {
+  card: CardView;
+  viewer: string;
+  nameOf: (id: string) => string;
+  onCardClick?: (id: number) => void;
+  playable?: Set<number>;
+  selectable?: Set<number>;
+  chosen?: Set<number>;
+  onMenu?: OpenMenu;
+  /** Your card, which can be dragged to another zone; with the other selected cards of `group` (this list). */
+  drag?: { from: DragData["from"]; seat: string; group: number[] };
+}) {
+  const { card: c } = props;
+  const setPreview = usePreview();
+  const marks = useMarks();
+  const note = faceDownNote(c, props.viewer, props.nameOf);
+  return (
+    <figure
+      data-card-ids={c.id}
+      className={[props.playable?.has(c.id) && "playable", props.selectable?.has(c.id) && "selectable", props.chosen?.has(c.id) && "chosen", marks.marked.has(c.id) && "marked"].filter(Boolean).join(" ") || undefined}
+      draggable={!!props.drag}
+      onDragStart={props.drag && ((e) => {
+        // Several selected (Shift-click) and this one among them: drag them all.
+        const ids = marks.marked.has(c.id) ? props.drag!.group.filter((id) => marks.marked.has(id)) : [c.id];
+        const d: DragData = { from: props.drag!.from, seat: props.drag!.seat, ids, types: c.types };
+        setDrag(d);
+        e.dataTransfer.setData(DRAG_TYPE, JSON.stringify(d));
+        e.dataTransfer.effectAllowed = "move";
+        setPreview(null);
+      })}
+      onDragEnd={props.drag && (() => setDrag(null))}
+      onMouseEnter={() => setPreview(previewFor(c, props.viewer, props.nameOf))}
+      onMouseLeave={() => setPreview(null)}
+      onContextMenu={props.onMenu ? (e) => props.onMenu!(e, { kind: "card", card: c, where: "zone" }) : undefined}
+      onClick={(e) => {
+        if (isMarkClick(e)) return marks.toggle([c.id]);
+        if (props.onCardClick && (props.playable?.has(c.id) || props.selectable?.has(c.id) || props.chosen?.has(c.id))) props.onCardClick(c.id);
+      }}
+    >
+      <div className="zv-card">
+        <CardFace card={c} knownFaceDown={c.faceDown && !c.hidden} />
+        <CardBadges card={c} />
+      </div>
+      <figcaption>{c.hidden ? <em>Face-down card</em> : c.name}{note && <small>{note}</small>}<ExileCaption card={c} viewer={props.viewer} nameOf={props.nameOf} /></figcaption>
+    </figure>
   );
 }

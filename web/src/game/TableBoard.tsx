@@ -19,10 +19,12 @@ import type { CardDetails } from "./useLiveGame";
 import { CardInspect, HoverZoom } from "./CardZoom";
 import { PhaseStrip, type Seat, type StepPick } from "./PhaseStrip";
 import { DEFAULT_PRESET, presetFromStops, stopsFromPreset, type StopPreset, type TableStops } from "./phases";
-import { SeatBoard, type ZoneName } from "./SeatBoard";
+import { SeatBoard, type PopZone, type ZoneName } from "./SeatBoard";
 import { prune, tuckedUnder, type Arrangement, type CardView, type GameView, type StackItemView } from "./view";
 import { useKeyHint, Kbd } from "./useHotkeys";
 import { ZoneViewer } from "./ZoneViewer";
+import { ZoneWindow } from "./ZoneWindow";
+import type { MoveCards } from "./zoneDrop";
 import "./table.css";
 
 export type LayoutId = "pod" | "focus" | "stacked" | "equal";
@@ -202,12 +204,22 @@ export function TableBoard(props: {
    *  (mode "block"): your creatures that can block, the attackers they can block (`targets`), and
    *  what to do when you drag them onto one (or back: null). */
   attack?: { mode?: CombatDragMode; candidates: Set<number>; targets?: Set<number>; declare: (ids: number[], to: AttackTarget) => void };
+  /** Free play: move your cards between your zones by dragging them (zone windows, tiles, hand, board). */
+  onMoveCards?: MoveCards;
 }) {
   const { view: v, layout, stops: st } = props;
   const me = v.viewer;
   const [preview, setPreview] = useState<Preview | null>(null);
   const [arrangements, setArrangements] = useState<Record<string, Arrangement>>({});
   const [zone, setZone] = useState<{ owner: string; zone: ZoneName } | null>(null);
+  /** Zones popped out into windows of their own, oldest first; the last one focused is in front. */
+  const [pops, setPops] = useState<{ owner: string; zone: PopZone }[]>([]);
+  const [frontPop, setFrontPop] = useState("");
+  const popKey = (p: { owner: string; zone: PopZone }) => `${p.owner}:${p.zone}`;
+  const popOut = (owner: string, z: PopZone) => {
+    setPops((all) => (all.some((p) => p.owner === owner && p.zone === z) ? all : [...all, { owner, zone: z }]));
+    setFrontPop(`${owner}:${z}`);
+  };
   const [focused, setFocused] = useState<string | null>(null);
   const [menu, setMenu] = useState<ContextMenuState | null>(null);
   const [inspect, setInspect] = useState<CardView | null>(null);
@@ -272,6 +284,10 @@ export function TableBoard(props: {
     if (t.kind === "zone" && (t.zone === "graveyard" || t.zone === "exile" || t.zone === "command")) {
       const zone = t.zone;
       items.push({ label: `View ${who} ${ZONE_LABEL[zone]}`, onSelect: () => setZone({ owner, zone }) });
+    }
+    if (t.kind === "zone" && (t.zone === "graveyard" || t.zone === "exile" || (t.zone === "library" && seatOf(owner)?.libraryTop))) {
+      const zone = t.zone;
+      items.push({ label: zone === "library" ? `Pop out the top of ${who} library` : `Pop out ${who} ${ZONE_LABEL[zone]}`, onSelect: () => popOut(owner, zone) });
     }
     if (t.kind === "board" && owner === me && arrangements[owner] && Object.keys(arrangements[owner]).length) {
       items.push({ label: "Put cards back in their default places", onSelect: () => setArrangements((all) => ({ ...all, [owner]: {} })) });
@@ -345,6 +361,8 @@ export function TableBoard(props: {
           nameOf={nameOf}
           colorOf={colorOf}
           onOpenZone={(owner, z) => setZone({ owner, zone: z })}
+          onPopOut={popOut}
+          onMoveCards={isMe ? props.onMoveCards : undefined}
           onPlayFromHand={isMe ? props.hand.onPlay : undefined}
           onPutFromHand={isMe ? props.hand.onPut : undefined}
           onTap={isMe ? props.onTap : undefined}
@@ -386,7 +404,7 @@ export function TableBoard(props: {
   /** A card as it is now and where it is, if it's on the table or the stack. */
   const cardNow: TableCards["now"] = (id) => {
     for (const p of v.players) {
-      for (const [where, z] of [["hand", p.hand], ["battlefield", p.battlefield], ["command", p.command], ["zone", p.graveyard], ["zone", p.exile]] as const) {
+      for (const [where, z] of [["hand", p.hand], ["battlefield", p.battlefield], ["command", p.command], ["zone", p.graveyard], ["zone", p.exile], ["zone", p.libraryTop ? [p.libraryTop] : []]] as const) {
         const c = z.find((x) => x.id === id);
         if (c) return { card: c, where };
       }
@@ -448,6 +466,7 @@ export function TableBoard(props: {
             chosen={props.chosen}
             playable={props.playable}
             onMenu={openMenu}
+            onMoveCards={props.onMoveCards}
           />
         </div>
 
@@ -493,6 +512,30 @@ export function TableBoard(props: {
         selectable: props.selectable,
         chosen: props.chosen,
       })}
+      {pops.map((pop, i) => {
+        const owner = seatOf(pop.owner);
+        if (!owner) return null;
+        const table: TableCards = { now: cardNow, onMenu: openMenu, onCardClick: props.onCardClick, playable: props.playable, selectable: props.selectable, chosen: props.chosen };
+        const close = () => setPops((all) => all.filter((p) => popKey(p) !== popKey(pop)));
+        return (
+          <ZoneWindow
+            key={popKey(pop)}
+            owner={pop.owner}
+            zone={pop.zone}
+            whose={pop.owner === me ? "Your" : `${owner.name}'s`}
+            cards={pop.zone === "graveyard" ? owner.graveyard : pop.zone === "exile" ? owner.exile : owner.libraryTop ? [owner.libraryTop] : []}
+            viewer={me}
+            nameOf={nameOf}
+            table={table}
+            index={i}
+            front={frontPop === popKey(pop)}
+            onFocus={() => setFrontPop(popKey(pop))}
+            onClose={close}
+            onExpand={pop.zone === "library" ? undefined : () => (close(), setZone({ owner: pop.owner, zone: pop.zone as ZoneName }))}
+            onMoveCards={props.onMoveCards}
+          />
+        );
+      })}
       {zone && zonePlayer && (
         <ZoneViewer
           title={`${zone.owner === me ? "Your" : zonePlayer.name + "'s"} ${ZONE_TITLES[zone.zone]}`}
@@ -500,6 +543,7 @@ export function TableBoard(props: {
           viewer={me}
           nameOf={nameOf}
           onClose={() => setZone(null)}
+          onPopOut={zone.zone === "graveyard" || zone.zone === "exile" ? () => popOut(zone.owner, zone.zone as PopZone) : undefined}
           onCardClick={props.onCardClick}
           playable={props.playable}
           selectable={props.selectable}
