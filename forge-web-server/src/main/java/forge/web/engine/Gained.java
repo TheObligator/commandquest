@@ -95,8 +95,31 @@ final class Gained {
             Keyword.FORETELL, Keyword.PLOT, Keyword.SUSPEND, Keyword.WARP);
 
     /**
-     * The card's own keywords worth marking where it is ({@code keywords}): on the battlefield all of
-     * them; elsewhere the ones that work from there (cycling in a hand, flashback in a graveyard).
+     * Keywords that do nothing once the card is on the battlefield and that no card looks for there:
+     * the ones above (they work from a hand, a graveyard or exile) and ones that only matter while
+     * it's cast. Not flash, morph or unearth: some cards care about a permanent with those
+     * ("creatures you control with flash", turning a creature with morph face down).
+     */
+    private static final Set<Keyword> NOT_ON_BATTLEFIELD = notOnBattlefield();
+
+    private static Set<Keyword> notOnBattlefield() {
+        Set<Keyword> s = java.util.EnumSet.noneOf(Keyword.class);
+        s.addAll(FROM_HAND);
+        s.addAll(FROM_GRAVEYARD);
+        s.addAll(FROM_EXILE);
+        s.addAll(java.util.EnumSet.of(Keyword.AFFINITY, Keyword.ASSIST, Keyword.BARGAIN, Keyword.CASCADE,
+                Keyword.CONSPIRE, Keyword.CONVOKE, Keyword.DELVE, Keyword.DEMONSTRATE, Keyword.ESCALATE,
+                Keyword.FREERUNNING, Keyword.FUSE, Keyword.GIFT, Keyword.GRAVESTORM, Keyword.IMPROVISE,
+                Keyword.MULTIKICKER, Keyword.REPLICATE, Keyword.RIPPLE, Keyword.SPLIT_SECOND, Keyword.SPREE,
+                Keyword.STORM, Keyword.TIERED));
+        s.removeAll(java.util.EnumSet.of(Keyword.MORPH, Keyword.MEGAMORPH, Keyword.UNEARTH));
+        return s;
+    }
+
+    /**
+     * The card's own keywords worth marking where it is ({@code keywords}): on the battlefield the
+     * ones that matter there (not cycling or flashback, see {@link #NOT_ON_BATTLEFIELD}); elsewhere
+     * the ones that work from there (cycling in a hand, flashback in a graveyard).
      * Ones another effect gave it (and keyword counters) aren't here: they're in {@code gained} or
      * shown by the counter.
      */
@@ -121,7 +144,8 @@ final class Gained {
         Set<String> seen = new LinkedHashSet<>();
         for (KeywordInterface ki : card.getUnhiddenKeywords(card.getCurrentState()).getValues()) {
             Keyword k = ki.getKeyword();
-            if (changed.contains(ki) || k == Keyword.UNDEFINED || wanted != null && !wanted.contains(k)) {
+            if (changed.contains(ki) || k == Keyword.UNDEFINED || wanted != null && !wanted.contains(k)
+                    || wanted == null && NOT_ON_BATTLEFIELD.contains(k)) {
                 continue;
             }
             String title;

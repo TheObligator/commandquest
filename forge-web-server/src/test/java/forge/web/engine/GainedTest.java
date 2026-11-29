@@ -48,7 +48,7 @@ public class GainedTest {
         Deck d = new Deck("Bears");
         d.getOrCreate(DeckSection.Commander).add("Kenrith, the Returned King", 1);
         d.getMain().add("Forest", 95);
-        for (String extra : List.of("Grizzly Bears", "Serra Angel", "Cryptolith Rite", "Concordant Crossroads", "Think Twice")) {
+        for (String extra : List.of("Grizzly Bears", "Serra Angel", "Cryptolith Rite", "Concordant Crossroads", "Think Twice", "Krosan Tusker", "Ambush Viper")) {
             d.getMain().add(extra, 1);
         }
         GameSessionTest.ScriptedBrowser browser = new GameSessionTest.ScriptedBrowser();
@@ -63,7 +63,7 @@ public class GainedTest {
             Game g = session.game();
             Player me = g.getPlayer(meView.getId());
             ManualActions manual = new ManualActions();
-            for (String name : List.of("Grizzly Bears", "Serra Angel", "Cryptolith Rite", "Concordant Crossroads")) {
+            for (String name : List.of("Grizzly Bears", "Serra Angel", "Cryptolith Rite", "Concordant Crossroads", "Krosan Tusker", "Ambush Viper")) {
                 CountDownLatch done = new CountDownLatch(1);
                 Assert.assertTrue(manual.run(g, me, named(me, name), "toBattlefield", null, done::countDown), name);
                 Assert.assertTrue(done.await(10, TimeUnit.SECONDS), name + " in play");
@@ -93,12 +93,19 @@ public class GainedTest {
             Assert.assertNotNull(find(angel, "Haste"), "but haste is");
             Assert.assertTrue(rite.isEmpty(), "an enchantment gains nothing: " + rite);
 
-            // Its own keywords, on the battlefield: all of them, but not the gained ones.
+            // Its own keywords, on the battlefield: not the gained ones.
             JsonNode angelOwn = onGameThread(g, () -> Gained.own(g.getCardState(named(me, "Serra Angel")), "battlefield", json));
             Assert.assertNotNull(find(angelOwn, "Flying"), "the Angel's flying: " + angelOwn);
             Assert.assertNotNull(find(angelOwn, "Vigilance"), "and vigilance");
             Assert.assertNull(find(angelOwn, "Haste"), "haste is gained, not its own");
             Assert.assertFalse(find(angelOwn, "Flying").path("reminder").asText().isEmpty(), "says what flying does");
+            // Cycling does nothing on the battlefield, so it isn't marked there; flash is, since some
+            // cards care about a creature with flash.
+            JsonNode tusker = onGameThread(g, () -> Gained.own(g.getCardState(named(me, "Krosan Tusker")), "battlefield", json));
+            Assert.assertTrue(tusker.isEmpty(), "no cycling on the battlefield: " + tusker);
+            JsonNode viper = onGameThread(g, () -> Gained.own(g.getCardState(named(me, "Ambush Viper")), "battlefield", json));
+            Assert.assertNotNull(find(viper, "Flash"), "flash stays: " + viper);
+            Assert.assertNotNull(find(viper, "Deathtouch"), "and deathtouch");
             // In a graveyard, only what works from there.
             CountDownLatch binned = new CountDownLatch(1);
             Assert.assertTrue(manual.run(g, me, named(me, "Think Twice"), "toGraveyard", null, binned::countDown));
