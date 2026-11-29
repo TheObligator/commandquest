@@ -220,7 +220,9 @@ export interface GameView {
    * `stack` items to target, `chosen` so far (card ids, or player ids as strings), and `actionable`
    * cards (while paying mana, the sources that can pay).
    */
-  selection?: { cards: number[]; players: string[]; stack: number[]; chosen: (number | string)[]; chosenStack?: number[]; actionable: number[]; offer?: CardView[]; seen?: CardView[] };
+  /** What Forge's prompt lets you pick. `min`/`max`: how many (0: not said). `batch`: picks wait in the
+   *  browser until you confirm, then go together (the prompt only chooses things). */
+  selection?: { cards: number[]; players: string[]; stack: number[]; chosen: (number | string)[]; chosenStack?: number[]; actionable: number[]; offer?: CardView[]; seen?: CardView[]; min?: number; max?: number; batch?: boolean };
   /** Live games: cards Forge is showing you right now (an opponent revealing their hand…). */
   revealed?: CardView[];
   /** Live games: an auto-pass you started is still going (Forge ends it when it gets there, or when something needs you). */

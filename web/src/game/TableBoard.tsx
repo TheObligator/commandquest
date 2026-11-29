@@ -631,7 +631,7 @@ function HoldPriority({ on, onChange }: { on: boolean; onChange: (on: boolean) =
 const NONE: Set<number> = new Set();
 
 /** A card's current view anywhere on the table (it may have changed since a menu opened). */
-function findCard(v: GameView, id: number): CardView | undefined {
+export function findCard(v: GameView, id: number): CardView | undefined {
   for (const p of v.players) for (const z of [p.hand, p.battlefield, p.graveyard, p.exile, p.command]) {
     const c = z.find((x) => x.id === id);
     if (c) return c;

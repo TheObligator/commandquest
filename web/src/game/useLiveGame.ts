@@ -29,7 +29,12 @@ export interface LivePrompt {
   cancel: LiveButton;
   /** Set while you pay mana for a spell or ability: OK is Forge's Auto-pay, Cancel stops the cast. */
   pay?: LivePay;
+  /** The card the prompt is about: the spell choosing targets, the card making you discard. */
+  card?: CardView;
 }
+
+/** One pick sent with the others when you confirm (`picks`): a card, a player or a stack item, by id. */
+export type Pick = { card: number } | { player: number } | { stack: number };
 
 /** What you're paying mana for. `free`: this game allows paying it with nothing (free play). */
 export interface LivePay {
@@ -397,7 +402,7 @@ export function useLiveGame() {
           }
           case "prompt":
             if (statusRef.current === "over") break; // the game has ended: nothing to answer
-            setPrompt({ message: m.message, ok: m.ok, cancel: m.cancel, pay: m.pay });
+            setPrompt({ message: m.message, ok: m.ok, cancel: m.cancel, pay: m.pay, card: m.card });
             break;
           case "waiting":
             setPrompt(null);
@@ -542,6 +547,8 @@ export function useLiveGame() {
       send({ t: "table", key, deck });
     },
     ok: () => press(sending.prompt, "ok", { t: "ok" }),
+    /** Picks made on the table, sent together (each as a click on Forge's prompt, so a chosen one comes back out), then OK. */
+    picks: (picks: Pick[]) => press(sending.prompt, "ok", { t: "picks", picks, ok: true }),
     cancel: () => press(sending.prompt, "cancel", { t: "cancel" }),
     /** Free play: draw, mill or exile the top `n` cards of your library, reveal its top card to `to`, or shuffle it. */
     library: (action: LibraryAction, n = 1, to?: string[]) => send({ t: "library", action, n, to: to?.map(Number) }),

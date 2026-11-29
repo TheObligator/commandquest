@@ -14,14 +14,14 @@ import { toast } from "../dom";
 import { AbilityPanel, AbilityProvider, abilityItems, type AbilityControls } from "../game/AbilityMenu";
 import "../game/abilityMarks.css";
 import { BusyLabel, Spinner, Waiting } from "../components/Spinner";
-import { useCardData } from "../game/cards";
+import { previewFor, useCardData } from "../game/cards";
 import { LaterProvider, laterItems, type LaterControls } from "../game/LaterMenu";
 import { canPickStep, type LaterSpec } from "../game/later";
 import type { MyZones } from "../game/spellbook";
 import { useDeckCombos } from "../useDeckCombos";
 import { LiveRail } from "../game/LiveRail";
 import { REWIND_LEVELS } from "../game/RewindPanel";
-import { LAYOUTS, LayoutPicker, TableBoard, useStored, useTableStops, type LayoutId, type MenuPart, type MenuTarget } from "../game/TableBoard";
+import { findCard, LAYOUTS, LayoutPicker, TableBoard, useStored, useTableStops, type LayoutId, type MenuPart, type MenuTarget } from "../game/TableBoard";
 import { useHotkeys } from "../game/useHotkeys";
 import { useTablePresence } from "../game/useTablePresence";
 import { useLiveGame, type DeckPayload, type ManaOptions, type StandIn } from "../game/useLiveGame";
@@ -44,7 +44,8 @@ import { LibraryDialog, type LibraryCountAction } from "../game/LibraryDialog";
 import { AskPick, PickDialog } from "../game/PickDialog";
 import { askBoard, askPickCards, pickPiles, pilesFor } from "../game/pickZones";
 import { askInWindow, DecisionWindow } from "../game/DecisionWindow";
-import { TargetBar } from "../game/TargetBar";
+import { TargetBar, type ArrowTo } from "../game/TargetBar";
+import type { Pick as TablePick } from "../game/useLiveGame";
 import { ScryDialog, type ArrangeKind } from "../game/ScryDialog";
 import { ShownWindow } from "../game/CardWindow";
 import { type ExileEntry, ExileWindow } from "../game/ExileWindow";
@@ -533,16 +534,13 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
     if (lastClick.current.id === id && now - lastClick.current.at < 500) return;
     lastClick.current = { id, at: now };
     if (board?.cards.has(id)) return toggleBoard(id); // a question answered by clicking on the table
+    if (batch && sel?.cards.includes(id)) return togglePick(`c${id}`); // picks wait for Confirm
     castFrom.current ??= view.stack.length;
     game.clickCard(id);
   };
   const clickPlayer = (id: string) => {
     if (board?.players.has(id)) return toggleBoard(id);
-    // Choosing targets: a player you click waits for Confirm (click another to switch, the same one
-    // to take it back). One at a time, since Forge finishes as soon as it has enough targets.
-    if (targetKey && sel?.players.includes(id) && !sel.chosen.includes(id)) {
-      return setPendingTarget({ key: targetKey, id: pendingTarget === id ? null : id });
-    }
+    if (batch && (sel?.players.includes(id) || picked.includes(`p${id}`))) return togglePick(`p${id}`);
     game.clickPlayer(id);
   };
   // A question answered by clicking on the table (sacrifice a permanent, discard from your hand): what
@@ -554,7 +552,8 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
     const a = game.ask;
     if (!a) return;
     const now = boardPick.ask === a.id ? boardPick.picked : [];
-    const next = now.includes(key) ? now.filter((x) => x !== key) : a.max === 1 ? [key] : now.length < a.max ? [...now, key] : now;
+    // Full: the one picked first makes room, so you can always change your mind.
+    const next = now.includes(key) ? now.filter((x) => x !== key) : now.length < a.max ? [...now, key] : [...now.slice(now.length - a.max + 1), key];
     setBoardPick({ ask: a.id, picked: next });
   };
   const answerBoard = () => {
@@ -564,6 +563,41 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
 
   // What Forge's prompt lets you click: cards to pick or target, and while paying, your mana sources.
   const sel = view.selection;
+  // Choosing on the table (targets, a sacrifice…): a bar over it with what and the buttons.
+  const targeting = !!game.prompt && !game.prompt.pay && !game.ask && !!sel
+    && sel.cards.length + sel.players.length + sel.stack.length > 0
+    && !isPriorityPrompt(game.prompt) && !isAttackPrompt(game.prompt) && !isBlockPrompt(game.prompt);
+  // Choosing on the table (targets, discards, sacrifices…): what you click waits here until you
+  // confirm, then goes to Forge together (`picks`), so you can change your mind. Starts from what
+  // Forge has chosen already; full, the one picked first makes room. Keys: c<card> p<player> s<stack>.
+  const batch = targeting && !!sel?.batch;
+  const targetKey = batch && sel ? `${game.prompt!.message}|${sel.cards.join(",")}|${sel.players.join(",")}|${sel.stack.join(",")}|${sel.chosen.join(",")}|${(sel.chosenStack ?? []).join(",")}` : "";
+  const forgeChosen = useMemo<string[]>(() => !batch || !sel ? [] : [
+    ...sel.chosen.flatMap((x) => (typeof x === "number" ? (sel.cards.includes(x) ? [`c${x}`] : []) : [`p${x}`])),
+    ...(sel.chosenStack ?? []).filter((x) => sel.stack.includes(x)).map((x) => `s${x}`),
+  ], [batch, sel]);
+  const [picksRaw, setPicks] = useState<{ key: string; picked: string[] }>({ key: "", picked: [] });
+  const picked = batch && picksRaw.key === targetKey ? picksRaw.picked : forgeChosen;
+  const pickMax = sel?.max ?? 0;
+  const togglePick = (k: string) => {
+    const now = picked;
+    const next = now.includes(k) ? now.filter((x) => x !== k) : pickMax > 0 && now.length >= pickMax ? [...now.slice(now.length - pickMax + 1), k] : [...now, k];
+    setPicks({ key: targetKey, picked: next });
+  };
+  const pickOk = !!sel && picked.length >= (sel.min ?? 0) && (pickMax === 0 || picked.length <= pickMax);
+  const confirmPicks = () => {
+    const toPick = (k: string): TablePick => (k[0] === "c" ? { card: Number(k.slice(1)) } : k[0] === "p" ? { player: Number(k.slice(1)) } : { stack: Number(k.slice(1)) });
+    // Forge takes each as a click: the ones taken back first, then the new ones.
+    const out = [...forgeChosen.filter((k) => !picked.includes(k)), ...picked.filter((k) => !forgeChosen.includes(k))];
+    game.picks(out.map(toPick));
+  };
+  const pickName = (k: string) => {
+    const id = k.slice(1);
+    if (k[0] === "p") return id === view.viewer ? "yourself" : nameOf(id);
+    if (k[0] === "s") return view.stack.find((x) => x.id === Number(id))?.card?.name ?? "a spell";
+    return findCard(view, Number(id))?.name ?? "a card";
+  };
+  const pickVerb = pickVerbOf(game.prompt?.message ?? "");
   const selectable = useMemo(
     () => new Set([
       ...(sel?.cards ?? []),
@@ -574,13 +608,19 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
     [sel, game.prompt?.pay, board, game.ask, boardPicked],
   );
   const chosen = useMemo(
-    () => new Set([...(sel?.chosen ?? []), ...boardPicked].filter((x): x is number => typeof x === "number")),
-    [sel, boardPicked],
+    () => new Set([...(batch ? picked.filter((k) => k[0] === "c").map((k) => Number(k.slice(1))) : sel?.chosen ?? []), ...boardPicked].filter((x): x is number => typeof x === "number")),
+    [sel, batch, picked, boardPicked],
   );
   // Spells and abilities on the stack you can target (Negate…), picked in the stack window.
   const stackTargets = useMemo(
-    () => (sel?.stack.length || sel?.chosenStack?.length ? { selectable: new Set(sel.stack), chosen: new Set(sel.chosenStack ?? []), onPick: game.clickStack } : undefined),
-    [sel, game.clickStack],
+    () => (sel?.stack.length || sel?.chosenStack?.length
+      ? {
+        selectable: new Set(sel.stack),
+        chosen: new Set(batch ? picked.filter((k) => k[0] === "s").map((k) => Number(k.slice(1))) : sel.chosenStack ?? []),
+        onPick: batch ? (id: number) => togglePick(`s${id}`) : game.clickStack,
+      }
+      : undefined),
+    [sel, batch, picked, game.clickStack], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const targetPlayers = useMemo(() => new Set([...(sel?.players ?? []), ...(board?.players.keys() ?? [])]), [sel, board]);
   // Choosing cards from a pile (a graveyard, a library…): the pick window, until you hide it for this prompt.
@@ -611,24 +651,11 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
     return sel.players.length > 0 || sel.stack.length > 0 || sel.cards.some((id) => !inPiles.has(id));
   }, [sel, piles]);
   const playable = useMemo(() => new Set(game.prompt && isPriorityPrompt(game.prompt) && !game.ask ? view.playable ?? [] : []), [view.playable, game.prompt, game.ask]);
-  // Choosing on the table (targets, a sacrifice…): a bar over it with what and the buttons.
-  const targeting = !!game.prompt && !game.prompt.pay && !game.ask && !!sel
-    && sel.cards.length + sel.players.length + sel.stack.length > 0
-    && !isPriorityPrompt(game.prompt) && !isAttackPrompt(game.prompt) && !isBlockPrompt(game.prompt);
-  // A player clicked as a target, not sent yet: kept for this prompt and these choices only.
-  const targetKey = targeting && sel ? `${game.prompt!.message}|${sel.players.join(",")}|${sel.chosen.join(",")}` : "";
-  const [pendingTargetRaw, setPendingTarget] = useState<{ key: string; id: string | null }>({ key: "", id: null });
-  const pendingTarget = targetKey && pendingTargetRaw.key === targetKey ? pendingTargetRaw.id : null;
-  const confirmTarget = () => {
-    if (!pendingTarget || game.busy()) return;
-    setPendingTarget({ key: "", id: null });
-    game.clickPlayer(pendingTarget);
-  };
   const boardPlayers = boardPicked.filter((k): k is string => typeof k === "string");
   const pickPlayers = useMemo(() => ({
-    pickable: new Set(targeting ? sel?.players ?? [] : board?.players.keys() ?? []),
-    picked: new Set([...(pendingTarget ? [pendingTarget] : []), ...boardPlayers, ...(targeting ? (sel?.chosen ?? []).filter((x): x is string => typeof x === "string") : [])]),
-  }), [targeting, sel, board, pendingTarget, boardPlayers.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
+    pickable: new Set(targeting ? [...(sel?.players ?? []), ...(batch ? picked.filter((k) => k[0] === "p").map((k) => k.slice(1)) : [])] : board?.players.keys() ?? []),
+    picked: new Set([...boardPlayers, ...(batch ? picked.filter((k) => k[0] === "p").map((k) => k.slice(1)) : targeting ? (sel?.chosen ?? []).filter((x): x is string => typeof x === "string") : [])]),
+  }), [targeting, batch, sel, board, picked, boardPlayers.join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Declaring attackers (Forge's InputAttack): drag your creatures to whom they attack. Forge's prompt
   // attacks whichever defender was clicked last, so a drag clicks the defender, then each creature
@@ -1181,7 +1208,7 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
   useEffect(() => setManaLoss(null), [stepKey]); // the step ended anyway (the mana's gone)
   const ok = () => {
     if (game.busy()) return; // the server is still on the last press
-    if (pendingTarget) return confirmTarget(); // OK (or its key) with a player picked: that's the Confirm
+    if (batch) return void (pickOk && confirmPicks()); // OK (or its key) while choosing: send the picks
     // Only OK at "you have priority" passes; OK while casting (Auto-pay, skipping convoke, done
     // choosing targets) is part of the cast, so keep watching for it to land.
     if (!priorityPrompt) return void game.ok();
@@ -1278,10 +1305,10 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
         message={game.prompt.message}
         piles={piles}
         chosen={chosen}
-        ok={game.prompt.ok}
+        ok={batch ? { label: "Confirm", enabled: pickOk } : game.prompt.ok}
         cancel={game.prompt.cancel}
         alsoTable={alsoTable}
-        onPick={game.clickCard}
+        onPick={(id) => (batch && sel?.cards.includes(id) ? togglePick(`c${id}`) : game.clickCard(id))}
         onOk={ok}
         onCancel={cancel}
         sent={game.sent}
@@ -1390,7 +1417,11 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
             message={game.ask.title ? `${game.ask.title}\n${game.ask.message}` : game.ask.message}
             status={game.ask.max > 1 && boardPicked.length < game.ask.max ? `Click on the table · ${game.ask.min > boardPicked.length ? `${game.ask.min - boardPicked.length} more to go` : `up to ${game.ask.max - boardPicked.length} more`}` : "Click on the table"}
             count={{ picked: boardPicked.length, min: game.ask.min, max: game.ask.max }}
-            picked={boardPlayers.length ? { ids: boardPlayers, names: boardPlayers.map(nameOf) } : undefined}
+            picks={boardPicked.length ? {
+              verb: pickVerbOf(game.ask.title ? `${game.ask.title} ${game.ask.message}` : game.ask.message),
+              names: boardPicked.map((k) => pickName(typeof k === "number" ? `c${k}` : `p${k}`)),
+              to: boardPicked.flatMap((k): ArrowTo[] => (typeof k === "string" ? [{ player: k }] : findCard(view, k)?.zone === "battlefield" ? [{ card: k }] : [])),
+            } : undefined}
             ok={{
               label: boardPicked.length === 0 && game.ask.min === 0 ? "Choose none" : "Confirm",
               enabled: boardPicked.length >= game.ask.min && boardPicked.length <= game.ask.max,
@@ -1401,9 +1432,17 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
           <TargetBar
             sent={game.sent}
             message={game.prompt.message}
-            ok={pendingTarget ? { label: "Confirm", enabled: true, onClick: ok } : { ...game.prompt.ok, onClick: ok }}
+            card={game.prompt.card}
+            preview={game.prompt.card && previewFor(game.prompt.card, view.viewer, nameOf)}
+            ok={batch ? { label: "Confirm", enabled: pickOk, onClick: ok } : { ...game.prompt.ok, onClick: ok }}
             cancel={{ ...game.prompt.cancel, onClick: cancel }}
-            picked={pendingTarget ? { ids: [pendingTarget], names: [pendingTarget === view.viewer ? "yourself" : nameOf(pendingTarget)] } : undefined}
+            count={batch && pickMax > 1 ? { picked: picked.length, min: sel?.min ?? 0, max: pickMax } : undefined}
+            picks={batch && picked.length ? {
+              verb: pickVerb,
+              names: picked.map(pickName),
+              // Arrows to the players and the cards on the battlefield (not your hand, nor the stack window).
+              to: picked.flatMap((k): ArrowTo[] => (k[0] === "p" ? [{ player: k.slice(1) }] : k[0] === "c" && findCard(view, Number(k.slice(1)))?.zone === "battlefield" ? [{ card: Number(k.slice(1)) }] : [])),
+            } : undefined}
           />
         ) : null
       }
@@ -1467,4 +1506,9 @@ function standIn(c: scry.ScryCard): StandIn {
   const front = c.card_faces?.[0];
   // Split, adventure, flip and similar cards: the front face.
   return front ? { ...face({ ...front, type_line: front.type_line ?? c.type_line.split(" // ")[0] }), layout: c.layout } : { ...face(c), layout: c.layout };
+}
+
+/** The word for confirming picks, from what the prompt asks: "Discard Opt and Island?". */
+function pickVerbOf(message: string) {
+  return /discard/i.test(message) ? "Discard" : /sacrifice/i.test(message) ? "Sacrifice" : /exile/i.test(message) ? "Exile" : /target/i.test(message) ? "Target" : "Choose";
 }

@@ -326,6 +326,7 @@ public final class GameHub {
                     }
                 });
             }
+            case "picks" -> act(c, ctl -> picks(c, ctl, m.path("picks"), m.path("ok").asBoolean(true)));
             case "stack" -> {
                 // A spell or ability on the stack, picked as a target (Negate and other counterspells).
                 int id = m.path("id").asInt();
@@ -1151,6 +1152,16 @@ public final class GameHub {
     }
 
     /** OK: while you're paying mana it's Auto-pay (our planner, else Forge's); otherwise Forge's OK. */
+    /** Picks made in the browser and confirmed together, then OK (see {@link forge.web.engine.Picks}). */
+    private void picks(Conn c, IGameController ctl, JsonNode picks, boolean ok) {
+        Game g = game(c);
+        BrowserSeat seat = seat(c);
+        if (g == null || seat == null) {
+            return;
+        }
+        forge.web.engine.Picks.apply(g, ctl, seat::openAsk, picks, ok ? () -> ok(c, ctl) : null, move -> note(c, move));
+    }
+
     private void ok(Conn c, IGameController ctl) {
         Payment.ok(ctl, me(c));
     }

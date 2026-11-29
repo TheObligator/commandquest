@@ -64,6 +64,8 @@ public final class BrowserSeat implements IRemote {
     private final java.util.Set<Integer> searching = java.util.concurrent.ConcurrentHashMap.newKeySet();
     private volatile PlayerView me;
     private volatile String promptMessage = "";
+    /** The card Forge's current prompt is about (the spell choosing targets, the card making you discard), or null. */
+    private volatile CardView promptCard;
     /**
      * The prompt last sent (null while waiting), to resend when its text arrives after its buttons,
      * and to a browser that reconnects ({@link #replay()}).
@@ -129,7 +131,7 @@ public final class BrowserSeat implements IRemote {
     }
 
     /** The question open now (its {@code ask} message), or null. */
-    ObjectNode openAsk() {
+    public ObjectNode openAsk() {
         return pending.values().stream().map(Pending::ask).max(java.util.Comparator.comparingInt(a -> a.path("id").asInt())).orElse(null);
     }
 
@@ -244,14 +246,17 @@ public final class BrowserSeat implements IRemote {
                     return;
                 }
                 String text = a[1] == null ? "" : String.valueOf(a[1]);
-                boolean changed = !text.equals(promptMessage);
+                CardView card = a.length > 2 && a[2] instanceof CardView cv ? cv : null;
+                boolean changed = !text.equals(promptMessage) || !sameCard(card, promptCard);
                 promptMessage = text;
+                promptCard = card;
                 // Forge often sets a prompt's buttons before its text (yes/no questions, mulligans):
                 // resend the prompt so its buttons don't show with the previous question.
                 ObjectNode last = lastPrompt;
                 if (changed && last != null) {
                     ObjectNode o = last.deepCopy();
                     o.put("message", text);
+                    promptCard(o);
                     lastPrompt = o;
                     emitPrompt(o);
                 }
@@ -263,6 +268,7 @@ public final class BrowserSeat implements IRemote {
                 pushState();
                 ObjectNode o = msg("prompt");
                 o.put("message", promptMessage);
+                promptCard(o);
                 o.set("ok", button((String) a[1], (Boolean) a[3]));
                 o.set("cancel", button((String) a[2], (Boolean) a[4]));
                 forgeOk = (ObjectNode) o.get("ok").deepCopy();
@@ -569,6 +575,22 @@ public final class BrowserSeat implements IRemote {
         return manual;
     }
 
+    private static boolean sameCard(CardView a, CardView b) {
+        return a == null ? b == null : b != null && a.getId() == b.getId();
+    }
+
+    /** Puts the card the prompt is about on it ({@code card}), as this player may see it. */
+    private void promptCard(ObjectNode o) {
+        CardView c = promptCard;
+        IGuiGame g = gui;
+        GameView gv = g == null ? null : g.getGameView();
+        if (c == null) {
+            o.remove("card");
+        } else {
+            o.set("card", views.card(gv, c, me));
+        }
+    }
+
     /**
      * Forge's selection as ids: {@code cards} you may pick, {@code players} and {@code stack} items
      * you may target, what's {@code chosen} so far (stack items in {@code chosenStack}), and {@code actionable} cards (while paying mana:
@@ -638,6 +660,17 @@ public final class BrowserSeat implements IRemote {
             } else if (t instanceof StackItemView si) {
                 chosenStack.add(si.getId());
             }
+        }
+        // How many to pick (0: Forge didn't say), and whether the browser may collect the picks and
+        // send them together (GameHub "picks"): only for prompts that just choose things.
+        o.put("min", s.min());
+        o.put("max", s.max());
+        WebPlayerController w = webController();
+        forge.gamemodes.match.input.Input input = w == null ? null : w.getInputQueue().getInput();
+        if (input instanceof forge.gamemodes.match.input.InputSelectTargets
+                || input instanceof forge.gamemodes.match.input.InputSelectEntitiesFromList<?>
+                || input instanceof forge.gamemodes.match.input.InputSelectStackItems) {
+            o.put("batch", true);
         }
         ArrayNode actionable = o.putArray("actionable");
         new java.util.LinkedHashSet<>(s.actionable()).forEach(c -> actionable.add(c.getId()));

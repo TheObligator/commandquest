@@ -854,6 +854,10 @@ dialog.decision-window[open] { display: flex; }
 .game-center[style*="--seam"] > .target-bar { top: max(var(--seam), 36px); transform: translate(-50%, -50%); }
 .target-bar .tb-text b { font-size: 1rem; }
 .tb-icon { color: var(--accent-2, #ffd27a); font-size: 1.35rem; }
+/* The card asking, at the left: hover it for the full card. Arrows to your picks start here. */
+.tb-card { flex: none; width: 46px; border-radius: 4px; overflow: hidden; box-shadow: 0 0 0 1px rgb(255 210 122 / 60%), 0 2px 8px #000a; cursor: zoom-in; }
+.tb-card img { display: block; width: 100%; height: auto; }
+.target-bar.ready .tb-card { box-shadow: 0 0 0 2px #5fd38a, 0 2px 8px #000a; }
 .tb-text { flex: 1; min-width: 0; display: grid; }
 .tb-text span { color: var(--muted); font-size: .78rem; }
 .tb-count { flex: none; padding: 2px 9px; border-radius: 99px; font-weight: 800; font-size: .8rem; white-space: nowrap; background: #2a2410; color: var(--accent-2, #ffd27a); border: 1px solid #5a4a20; }
