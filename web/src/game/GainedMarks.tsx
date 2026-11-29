@@ -20,8 +20,8 @@ export function SymText({ text }: { text: string }) {
   );
 }
 
-function KeywordTip({ g, at }: { g: Gained; at: DOMRect }) {
-  const icon = keywordIcon(g.keyword, g.text);
+/** A small tooltip over (or under, near the top of the screen) the element at {@code at}. */
+export function HoverTip({ at, children }: { at: DOMRect; children: React.ReactNode }) {
   const below = at.top < 140;
   const left = Math.min(Math.max(at.left + at.width / 2, 140), innerWidth - 140);
   return createPortal(
@@ -30,11 +30,20 @@ function KeywordTip({ g, at }: { g: Gained; at: DOMRect }) {
       role="tooltip"
       style={{ left, top: below ? at.bottom + 8 : at.top - 8, transform: `translate(-50%, ${below ? "0" : "-100%"})` }}
     >
+      {children}
+    </div>,
+    topLayerHost(),
+  );
+}
+
+function KeywordTip({ g, at }: { g: Gained; at: DOMRect }) {
+  const icon = keywordIcon(g.keyword, g.text);
+  return (
+    <HoverTip at={at}>
       <strong>{icon && <i className={icon} />}<SymText text={g.text} /></strong>
       {g.reminder && <p><SymText text={g.reminder} /></p>}
       <small>Gained{g.source ? ` from ${g.source}` : ""}. Not printed on the card.</small>
-    </div>,
-    topLayerHost(),
+    </HoverTip>
   );
 }
 

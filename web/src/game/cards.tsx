@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useState, useSyncExternalStore } 
 import { CardImg, CardNone, CardWait } from "../components/CardImg";
 import { ManaCost } from "../components/ManaCost";
 import { cached, cachedTokenArt, cardLookup, imageUrl, lookupVersion, onLookup, resolve, tokenArt, wantCard, type CardLookup } from "../scryfall";
+import { CounterBadges } from "./Counters";
 import { GainedMarks } from "./GainedMarks";
 import { artOf, type CardView } from "./view";
 
@@ -125,8 +126,6 @@ function TokenFace({ card }: { card: CardView }) {
   );
 }
 
-const plus = (c: CardView) => c.counters?.["+1/+1"] ?? 0;
-
 /** What's printed on the card (front face), from Scryfall: mana cost and P/T. */
 function printed(name: string | undefined) {
   const sc = name ? cached({ name, quantity: 1, board: "main" }) : undefined;
@@ -173,15 +172,10 @@ export function PTOverlay({ card }: { card: CardView }) {
 }
 
 export function CardBadges({ card }: { card: CardView }) {
-  const boosted = plus(card) !== 0;
-  const others = Object.entries(card.counters ?? {}).filter(([k]) => k !== "+1/+1");
   return (
     <>
       <PTOverlay card={card} />
-      {boosted && <span className="ctr">+{plus(card)}</span>}
-      {others.map(([k, n]) => (
-        <span key={k} className="ctr other">{n} {k}</span>
-      ))}
+      <CounterBadges counters={card.counters} />
       <GainedMarks gained={card.gained} />
       {card.undoMana && <span className="undo-mana" title="Click to untap it: its mana hasn't been spent">↺</span>}
       {card.commander && <span className="crown" title="Commander">♛</span>}
