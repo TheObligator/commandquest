@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { arrange, artOf, moveCards, prune, redact, viewFor, type CardState, type GameState } from "../src/game/view.ts";
+import { arrange, artOf, boardCards, moveCards, prune, redact, tuckedUnder, viewFor, type CardState, type CardView, type GameState } from "../src/game/view.ts";
 
 const card = (id: number, name: string, extra: Partial<CardState> = {}): CardState => ({
   id, name, owner: "me", controller: "me", zone: "battlefield", types: ["Creature"], ...extra,
@@ -130,4 +130,33 @@ test("a copy shows the card it copies, and a nontoken copy of a token shows the 
   assert.equal(artOf({ ...base, name: "Goblin", tokenKey: "t:r_1_1_goblin|10E|4" }).token, true);
   const plain = { ...base, name: "Grizzly Bears" };
   assert.equal(artOf(plain), plain);
+});
+
+test("tuckedUnder: auras and equipment go under their permanent, whoever controls them; held exiles under their holder", () => {
+  const v = (id: number, extra: Partial<CardView> = {}): CardView => ({ id, owner: "me", controller: "me", zone: "battlefield", name: `c${id}`, ...extra });
+  const me = {
+    battlefield: [v(1), v(2, { attachedTo: 1 }), v(3, { attachedTo: 2 }), v(4), v(9, { attachedTo: 99 })],
+    exile: [] as CardView[],
+  };
+  const opp = {
+    battlefield: [v(5, { owner: "o1", controller: "o1", attachedTo: 4 }), v(6, { owner: "o1", controller: "o1" })],
+    exile: [v(7, { owner: "o1", controller: "o1", zone: "exile", exileStatus: [{ kind: "with", source: "Oblivion Ring", sourceId: 6 }] }),
+      v(8, { owner: "o1", controller: "o1", zone: "exile", exileStatus: [{ kind: "with", source: "Gone", sourceId: 42 }] })],
+  };
+  const t = tuckedUnder([me, opp]);
+  // The aura on the equipment goes under the creature the equipment is on.
+  assert.deepEqual(t.get(1)?.map((c) => c.id), [2, 3]);
+  // The opponent's Pacifism sits under my creature; their Oblivion Ring holds its card.
+  assert.deepEqual(t.get(4)?.map((c) => c.id), [5]);
+  assert.deepEqual(t.get(6)?.map((c) => c.id), [7]);
+  // A holder or host that's gone: nothing tucked.
+  assert.equal([...t.values()].flat().some((c) => c.id === 8 || c.id === 9), false);
+
+  const mine = boardCards(me.battlefield, t);
+  assert.deepEqual(mine.map((c) => c.id), [1, 4, 9]);
+  assert.deepEqual(mine[0].tucked?.map((c) => c.id), [2, 3]);
+  assert.deepEqual(boardCards(opp.battlefield, t).map((c) => c.id), [6]);
+  // A permanent with cards under it never joins a pile of identical cards.
+  const piles = arrange([...boardCards([v(10, { name: "Bear" }), v(11, { name: "Bear" }), v(12, { name: "Rancor", attachedTo: 10 })], tuckedUnder([{ battlefield: [v(10, { name: "Bear" }), v(11, { name: "Bear" }), v(12, { name: "Rancor", attachedTo: 10 })], exile: [] }]))], {});
+  assert.equal(piles.flat().length, 2);
 });

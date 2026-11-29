@@ -53,6 +53,8 @@ export interface CardState {
   gained?: Gained[];
   /** In exile: why it's there and what can be done with it (suspended, foretold, castable…), most important first. */
   exileStatus?: ExileStatus[];
+  /** An aura, equipment or fortification: the permanent it's attached to (any player's). */
+  attachedTo?: number;
 }
 
 export interface PlayerState {
@@ -122,6 +124,13 @@ export interface CardView {
   gained?: Gained[];
   /** In exile: why it's there and what can be done with it, most important first. */
   exileStatus?: ExileStatus[];
+  /** An aura, equipment or fortification: the permanent it's attached to (any player's). */
+  attachedTo?: number;
+  /**
+   * Set by the table, not the server: the cards tucked under this permanent (its auras and
+   * equipment, and cards exiled with it, like Oblivion Ring's), bottom of the stack first.
+   */
+  tucked?: CardView[];
   /** Its type line now, when another card changed it (Opalescence: "Creature Enchantment"). */
   typeLine?: string;
   /** The words of `typeLine` that aren't printed ("Elk"; "All creature types"). */
@@ -309,6 +318,7 @@ function redactFace(card: CardState, viewer: string): CardView {
     if (card.attackingCard !== undefined) v.attackingCard = card.attackingCard;
     if (card.blocking) v.blocking = card.blocking;
     if (card.blockingIds) v.blockingIds = [...card.blockingIds];
+    if (card.attachedTo !== undefined) v.attachedTo = card.attachedTo;
   }
   return v;
 }
@@ -387,7 +397,7 @@ export interface Pile {
 }
 
 function pileKey(c: CardView): string {
-  if (c.hidden || c.commander) return `#${c.id}`;
+  if (c.hidden || c.commander || c.tucked?.length) return `#${c.id}`;
   return JSON.stringify([c.name, !!c.tapped, !!c.token, !!c.sick, c.power, c.toughness, c.counters ?? null, c.attacking ?? null, c.attackingCard ?? null, c.blocking ?? null, c.blockingIds ?? null, c.gained?.map((g) => g.text) ?? null, !!c.undoMana]);
 }
 
@@ -526,6 +536,52 @@ export function prune(arr: Arrangement, cards: CardView[], keep: Iterable<number
   const next: Arrangement = {};
   for (const [id, p] of Object.entries(arr)) if (here.has(Number(id))) next[Number(id)] = p;
   return next;
+}
+
+/**
+ * The cards that sit tucked under a permanent instead of in their own cell: auras and equipment
+ * under what they're attached to (whoever controls either), and cards exiled with a permanent that's
+ * still on the battlefield (Oblivion Ring) under it. Keyed by the permanent at the bottom of the
+ * pile (an aura on an equipment goes under the creature that equipment is on), attachments first.
+ */
+export function tuckedUnder(players: { battlefield: CardView[]; exile: CardView[] }[]): Map<number, CardView[]> {
+  const onField = new Map<number, CardView>();
+  for (const p of players) for (const c of p.battlefield) onField.set(c.id, c);
+  /** The permanent at the bottom: follow attachments down (guarding against a loop). */
+  const root = (id: number) => {
+    for (let i = 0; i < 8; i++) {
+      const next = onField.get(id)?.attachedTo;
+      if (next === undefined || !onField.has(next) || next === id) break;
+      id = next;
+    }
+    return id;
+  };
+  const out = new Map<number, CardView[]>();
+  const add = (host: number, c: CardView) => {
+    const r = root(host);
+    if (r === c.id) return;
+    const list = out.get(r);
+    if (list) list.push(c);
+    else out.set(r, [c]);
+  };
+  for (const p of players) for (const c of p.battlefield) {
+    if (c.attachedTo !== undefined && onField.has(c.attachedTo)) add(c.attachedTo, c);
+  }
+  for (const p of players) for (const c of p.exile) {
+    const w = c.exileStatus?.find((s) => s.kind === "with");
+    if (w?.kind === "with" && w.sourceId !== undefined && onField.has(w.sourceId)) add(w.sourceId, c);
+  }
+  return out;
+}
+
+/**
+ * A player's battlefield as their board shows it: without the cards tucked under another permanent
+ * (on this board or another), and with each permanent carrying the cards tucked under it.
+ */
+export function boardCards(battlefield: CardView[], tucked: Map<number, CardView[]>): CardView[] {
+  const away = new Set<number>();
+  for (const list of tucked.values()) for (const c of list) away.add(c.id);
+  return battlefield.filter((c) => !away.has(c.id)).map((c) => (tucked.has(c.id) ? { ...c, tucked: tucked.get(c.id) } : c));
 }
 
 export const commanderTax = (p: PlayerState) => 2 * p.commanderCasts;

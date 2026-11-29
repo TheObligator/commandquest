@@ -8,7 +8,7 @@ export type ExileStatus =
   /** Someone may play it from exile (impulse draw, Hostage Taker, a cast given by hand). */
   | { kind: "play"; players: string[]; source?: string; text?: string; free?: boolean }
   /** Exiled with another card (Oblivion Ring, Hideaway, Imprint…). */
-  | { kind: "with"; source: string; sourceController?: string };
+  | { kind: "with"; source: string; sourceController?: string; sourceId?: number };
 
 export interface ExileLine {
   kind: ExileStatus["kind"];

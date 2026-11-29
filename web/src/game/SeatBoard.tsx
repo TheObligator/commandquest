@@ -13,7 +13,7 @@ import { CardBack, CardBadges, CardFace, CostOverlay, previewFor, usePreview } f
 import type { AttackHover, CombatDragMode } from "./AttackArrows";
 import { isMarkClick, useMarks, useMarquee } from "./marks";
 import type { OpenMenu } from "./TableBoard";
-import { arrange, dropRow, isPermanentCard, moveCards, shownRows, usedCols, type Arrangement, type CardView, type Pile, type PlayerView, type Row } from "./view";
+import { arrange, boardCards, dropRow, isPermanentCard, moveCards, shownRows, usedCols, type Arrangement, type CardView, type Pile, type PlayerView, type Row } from "./view";
 
 export type ZoneName = "graveyard" | "exile" | "command" | "library";
 
@@ -37,6 +37,12 @@ const SPARE = 1;
 /** A tapped card lies sideways at full size, so its cell is a card height (1.4 widths) wide. */
 const TAP_EXTRA = 0.4;
 const tappedCount = (row: Pile[]) => row.filter((p) => p.cards[0].tapped).length;
+/** How much of a tucked card (an aura, equipment, a card exiled with it) shows above the one on top of it, in card heights. */
+const PEEK = 0.17;
+/** The most cards tucked under any one permanent in a row: the row grows that many peeks taller. */
+const tuckDepth = (row: Pile[]) => Math.max(0, ...row.map((p) => p.cards[0].tucked?.length ?? 0));
+/** A row's height in card heights. */
+const rowHeight = (row: Pile[]) => 1 + PEEK * tuckDepth(row);
 
 /**
  * Picks the card width that fits every shown row in the box: each row gets an equal share of the
@@ -51,9 +57,10 @@ function fitWidth(rows: Pile[][], w: number, h: number, max: number, line = fals
   if (line) {
     const total = cols.reduce((a, b) => a + b, 0);
     const totalUnits = units.reduce((a, b) => a + b, 0);
-    cw = Math.min(h / 1.4, (w - CARD_GAP * total - 16 * 2) / totalUnits);
+    cw = Math.min(h / 1.4 / Math.max(...rows.map(rowHeight)), (w - CARD_GAP * total - 16 * 2) / totalUnits);
   } else {
-    cw = (h - ROW_GAP * (rows.length - 1)) / rows.length / 1.4;
+    // Rows share the height by how tall they are: a row with cards tucked under others is taller.
+    cw = (h - ROW_GAP * (rows.length - 1)) / rows.reduce((a, r) => a + rowHeight(r), 0) / 1.4;
     cols.forEach((n, i) => (cw = Math.min(cw, (w - CARD_GAP * (n - 1)) / units[i])));
   }
   return Math.max(MIN_CW, Math.min(max, Math.floor(cw)));
@@ -82,6 +89,8 @@ export function SeatBoard(props: {
   onCastCommander?: (id: number) => void;
   onFocus?: () => void;
   focused?: boolean;
+  /** The cards tucked under each permanent on the table (`tuckedUnder`), by the permanent's id. */
+  tucked: Map<number, CardView[]>;
   /** Short seat: battlefield groups side by side instead of three rows. */
   line?: boolean;
   /** Live games: a click on any card goes to the game (Forge decides what it does). */
@@ -302,13 +311,15 @@ function Battlefield(props: Parameters<typeof SeatBoard>[0] & { isMe: boolean; h
 
   // Size the cards for what's on the board, then center it in the columns that fit across: every
   // row has the same columns, so lands line up under creatures. (Side-by-side rows aren't centered.)
-  const packed = arrange(p.battlefield, arrangement);
+  // Auras, equipment and cards exiled with a permanent sit tucked under it, not in cells of their own.
+  const board = boardCards(p.battlefield, props.tucked);
+  const packed = arrange(board, arrangement);
   const shown = shownRows(packed);
   const cw = fitWidth(shown.map((r) => packed[r]), box.w, box.h, props.maxCard, props.line);
   // Leave room for the widest tapped cells so the row holding them still fits across.
   const tapRoom = Math.max(0, ...shown.map((r) => tappedCount(packed[r]))) * TAP_EXTRA * cw;
   const width = props.line ? 0 : Math.max(1, Math.floor((box.w - 8 + CARD_GAP - tapRoom) / (cw + CARD_GAP)));
-  const rows = props.line ? packed : arrange(p.battlefield, arrangement, width);
+  const rows = props.line ? packed : arrange(board, arrangement, width);
   /** Each column's width in a row: a card width, or a card height under a tapped card. */
   const colWidths = (piles: Pile[], cols: number) => {
     const tapped = new Set(piles.filter((x) => x.cards[0].tapped).map((x) => x.col));
@@ -335,10 +346,10 @@ function Battlefield(props: Parameters<typeof SeatBoard>[0] & { isMe: boolean; h
     if (!accepts(d) || !d) return;
     e.preventDefault();
     // Dropped on the empty row: a card whose own row is empty too goes there (a land to the lands row).
-    const card = d.from === "hand" ? { types: d.types } : p.battlefield.find((c) => c.id === d.ids[0]);
+    const card = d.from === "hand" ? { types: d.types } : board.find((c) => c.id === d.ids[0]);
     row = dropRow(row, rows, card);
     // A card from hand lands in the cell you dropped it on once it's in play.
-    props.onArrange(moveCards(p.battlefield, arrangement, d.ids, row, col, width));
+    props.onArrange(moveCards(board, arrangement, d.ids, row, col, width));
     if (d.from !== "hand") return;
     // Shift held when you drop: put a permanent card in without casting it.
     if (e.shiftKey && props.onPutFromHand && isPermanentCard(d)) props.onPutFromHand(d.ids[0]);
@@ -349,7 +360,7 @@ function Battlefield(props: Parameters<typeof SeatBoard>[0] & { isMe: boolean; h
     <div
       ref={ref}
       className={`battlefield${props.line ? " line" : ""}${cw <= MIN_CW ? " cramped" : ""}`}
-      style={{ "--cw": `${cw}px` } as React.CSSProperties}
+      style={{ "--cw": `${cw}px`, "--peek": PEEK } as React.CSSProperties}
       onContextMenu={props.onMenu && ((e) => props.onMenu!(e, { kind: "board", owner: p.id }))}
       onMouseDown={onMouseDown}
     >
@@ -362,7 +373,7 @@ function Battlefield(props: Parameters<typeof SeatBoard>[0] & { isMe: boolean; h
           <div
             key={r}
             className={`bf-row${piles.length ? "" : " empty"}${dropAt?.row === r ? " drop" : ""}`}
-            style={{ gridTemplateColumns: widths.map((w) => `${w}px`).join(" "), flexGrow: props.line ? cols + TAP_EXTRA * tappedCount(piles) : undefined } as React.CSSProperties}
+            style={{ gridTemplateColumns: widths.map((w) => `${w}px`).join(" "), flexGrow: props.line ? cols + TAP_EXTRA * tappedCount(piles) : rowHeight(piles), "--depth": tuckDepth(piles) } as React.CSSProperties}
             onDragOver={(e) => {
               if (!accepts(currentDrag)) return;
               e.preventDefault();
@@ -397,8 +408,8 @@ function Battlefield(props: Parameters<typeof SeatBoard>[0] & { isMe: boolean; h
               return (
                 <div
                   key={pile.key}
-                  className={["slot", c.tapped && "tapped", anySelectable && "selectable", anyChosen && "chosen", props.playable?.has(c.id) && "playable", marked && "marked", canAttack && (blockMode ? "can-block" : "can-attack"), blockable && "block-target", over && (blockMode ? "block-over" : "attack-over")].filter(Boolean).join(" ")}
-                  style={{ gridColumn: pile.col + 1 }}
+                  className={["slot", c.tucked?.length && "stacked", c.tapped && "tapped", anySelectable && "selectable", anyChosen && "chosen", props.playable?.has(c.id) && "playable", marked && "marked", canAttack && (blockMode ? "can-block" : "can-attack"), blockable && "block-target", over && (blockMode ? "block-over" : "attack-over")].filter(Boolean).join(" ")}
+                  style={{ gridColumn: pile.col + 1, "--k": c.tucked?.length ?? 0 } as React.CSSProperties}
                   data-card-ids={pile.cards.map((x) => x.id).join(" ")}
                   draggable={isMe && !canAttack}
                   onPointerDown={canAttack ? (e) => !isMarkClick(e) && atk!.begin(e, ids) : undefined}
@@ -419,6 +430,7 @@ function Battlefield(props: Parameters<typeof SeatBoard>[0] & { isMe: boolean; h
                   onContextMenu={props.onMenu && ((e) => props.onMenu!(e, { kind: "card", card: c, where: "battlefield" }))}
                   {...props.hover(c)}
                 >
+                  {c.tucked?.map((t, i) => <Tucked key={t.id} card={t} host={c} i={i} {...props} isMe={isMe} />)}
                   <div
                     className={["bf-card", n > 1 && "pile", c.sick && "sick", c.attacking && "attacking", c.blocking && "blocking"].filter(Boolean).join(" ")}
                     style={{ "--n": Math.min(n, 4) } as React.CSSProperties}
@@ -435,6 +447,43 @@ function Battlefield(props: Parameters<typeof SeatBoard>[0] & { isMe: boolean; h
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * A card tucked under a permanent: its aura or equipment (whoever controls it), or a card exiled with
+ * it (Oblivion Ring). Only its top edge shows, above the permanent; it hovers, clicks and right-clicks
+ * as itself.
+ */
+function Tucked(props: Parameters<typeof SeatBoard>[0] & { card: CardView; host: CardView; i: number; isMe: boolean }) {
+  const { card: t, host, viewer, nameOf } = props;
+  const setPreview = usePreview();
+  const marks = useMarks();
+  const exiled = t.zone === "exile";
+  // Someone else's aura on this permanent (Pacifism on your creature): whose it is, in their colour.
+  const other = !exiled && t.controller !== host.controller;
+  const tag = exiled ? "Exiled" : other ? (t.controller === viewer ? "You" : nameOf(t.controller)) : null;
+  const id = t.id;
+  return (
+    <div
+      className={["tucked-card", exiled && "exiled", other && "foreign", props.selectable?.has(id) && "selectable", props.chosen?.has(id) && "chosen", props.playable?.has(id) && "playable", marks.marked.has(id) && "marked"].filter(Boolean).join(" ")}
+      style={{ "--i": props.i, "--from": other ? props.colorOf(t.controller) : undefined } as React.CSSProperties}
+      data-card-ids={id}
+      onMouseEnter={() => setPreview(previewFor(t, viewer, nameOf))}
+      // Back onto the permanent it's tucked under: show that one again.
+      onMouseLeave={() => setPreview(previewFor(host, viewer, nameOf))}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (isMarkClick(e)) return marks.toggle([id]);
+        if (props.onCardClick) props.onCardClick(id);
+        else if (!exiled && t.controller === viewer) props.onTap?.(id);
+      }}
+      onContextMenu={props.onMenu && ((e) => props.onMenu!(e, { kind: "card", card: t, where: exiled ? "zone" : "battlefield" }))}
+      aria-label={`${t.name ?? "Face-down card"}, ${exiled ? "exiled with" : "attached to"} ${host.name ?? "a face-down card"}`}
+    >
+      <CardFace card={t} knownFaceDown={t.faceDown && !t.hidden} />
+      {tag && <span className="tucked-tag">{tag}</span>}
     </div>
   );
 }

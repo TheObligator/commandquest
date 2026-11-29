@@ -20,7 +20,7 @@ import { CardInspect, HoverZoom } from "./CardZoom";
 import { PhaseStrip, type Seat, type StepPick } from "./PhaseStrip";
 import { DEFAULT_PRESET, presetFromStops, stopsFromPreset, type StopPreset, type TableStops } from "./phases";
 import { SeatBoard, type ZoneName } from "./SeatBoard";
-import { prune, type Arrangement, type CardView, type GameView, type StackItemView } from "./view";
+import { prune, tuckedUnder, type Arrangement, type CardView, type GameView, type StackItemView } from "./view";
 import { useKeyHint, Kbd } from "./useHotkeys";
 import { ZoneViewer } from "./ZoneViewer";
 import "./table.css";
@@ -326,6 +326,8 @@ export function TableBoard(props: {
     setMenu({ x, y, title: "Game", sections: props.gameMenu });
   };
 
+  // Auras, equipment and cards exiled with a permanent, tucked under it on whichever board it's on.
+  const tucked = useMemo(() => tuckedUnder(v.players), [v.players]);
   const seat = (id: string, opts: { area?: string; focusedView?: boolean } = {}) => {
     const p = seatOf(id)!;
     const isMe = id === me;
@@ -337,6 +339,7 @@ export function TableBoard(props: {
           viewer={me}
           active={v.active === id}
           maxCard={big ? 150 : isMe ? 130 : layout === "stacked" ? 110 : 100}
+          tucked={tucked}
           arrangement={arrangements[id] ?? {}}
           onArrange={(a) => setArrangements((all) => ({ ...all, [id]: prune(a, p.battlefield, v.players[0].hand.map((c) => c.id)) }))}
           nameOf={nameOf}

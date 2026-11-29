@@ -102,6 +102,8 @@ public class ExileStatusTest {
                 make(me, "Sol Ring", ZoneType.Exile),
                 make(me, "Oblivion Ring", ZoneType.Battlefield),
                 make(opp, "Grizzly Bears", ZoneType.Exile),
+                make(opp, "Llanowar Elves", ZoneType.Battlefield),
+                make(me, "Bonesplitter", ZoneType.Battlefield),
             });
             ManualActions manual = new ManualActions();
             run(manual, g, me, hand[0], "suspend:3");
@@ -111,6 +113,7 @@ public class ExileStatusTest {
             Card bears = hand[5];
             onGameThread(g, () -> {
                 bears.setExiledWith(hand[4]);
+                hand[7].attachToEntity(hand[6], null); // my equipment on the opponent's creature
                 return null;
             });
 
@@ -151,6 +154,23 @@ public class ExileStatusTest {
             Assert.assertEquals(with.path("kind").asText(), "with", b.toString());
             Assert.assertEquals(with.path("source").asText(), "Oblivion Ring");
             Assert.assertEquals(with.path("sourceController").asText(), String.valueOf(me.getId()));
+            // Oblivion Ring is on the battlefield: the table tucks the exiled card under it.
+            Assert.assertEquals(with.path("sourceId").asInt(), hand[4].getId(), with.toString());
+
+            // Attachments say what they're on, across players.
+            JsonNode splitter = null;
+            for (JsonNode p : view.path("players")) {
+                for (JsonNode c : p.path("battlefield")) {
+                    if (c.path("id").asInt() == hand[7].getId()) {
+                        splitter = c;
+                    }
+                    if (c.path("id").asInt() == hand[6].getId()) {
+                        Assert.assertTrue(c.path("attachedTo").isMissingNode(), "the creature isn't attached: " + c);
+                    }
+                }
+            }
+            Assert.assertNotNull(splitter, "Bonesplitter on the battlefield");
+            Assert.assertEquals(splitter.path("attachedTo").asInt(), hand[6].getId(), splitter.toString());
         } finally {
             session.abort();
         }

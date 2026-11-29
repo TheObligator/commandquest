@@ -267,6 +267,11 @@ public final class ViewJson {
         if (c.isSick() && state.getType().isCreature()) {
             o.put("sick", true);
         }
+        // An aura, equipment or fortification: the permanent it's attached to (public).
+        CardView host = c.getAttachedTo();
+        if (host != null && host.getZone() == ZoneType.Battlefield) {
+            o.put("attachedTo", host.getId());
+        }
         CombatView combat = gv.getCombat();
         if (combat != null) {
             GameEntityView defender = combat.getDefender(c);

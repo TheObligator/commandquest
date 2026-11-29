@@ -104,6 +104,11 @@ final class ExileStatus {
                 if (holder.getController() != null) {
                     o.put("sourceController", String.valueOf(holder.getController().getId()));
                 }
+                // The card holding it, while it's on the battlefield (Oblivion Ring): the table shows
+                // the exiled card tucked under it.
+                if (holder.isInZone(forge.game.zone.ZoneType.Battlefield)) {
+                    o.put("sourceId", holder.getId());
+                }
             }
         }
         return out;

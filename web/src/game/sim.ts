@@ -25,7 +25,7 @@ const CATALOG: Record<string, CardDef> = {
   // Artifacts and enchantments
   "Sol Ring": { types: A }, "Arcane Signet": { types: A }, "Ruby Medallion": { types: A }, "Lightning Greaves": { types: A },
   "Dragon's Hoard": { types: A }, "Herald's Horn": { types: A }, "Swiftfoot Boots": { types: A },
-  "Doubling Season": { types: E }, "Hardened Scales": { types: E }, "Rhystic Study": { types: E }, "Smothering Tithe": { types: E },
+  "Doubling Season": { types: E }, "Hardened Scales": { types: E }, "Pacifism": { types: E }, "Oblivion Ring": { types: E }, "Rancor": { types: E }, "Rhystic Study": { types: E }, "Smothering Tithe": { types: E },
   "Goblin Bombardment": { types: E },
   // Creatures
   "Atraxa, Praetors' Voice": C(4, 4), "Birds of Paradise": C(0, 1), "Deepglow Skate": C(3, 3), "Evolution Sage": C(3, 2),
@@ -118,6 +118,7 @@ function moveCard(s: GameState, card: CardState, zone: ZoneId) {
   card.sick = zone === "battlefield" && card.types.includes("Creature");
   card.controller = card.owner;
   delete card.attacking;
+  delete card.attachedTo;
   if (zone !== "exile") {
     delete card.faceDown;
     delete card.visibleTo;
@@ -247,6 +248,23 @@ export function midGame(names: string[], count: number): GameState {
     s.players[0].commanderDamage = { opp3: 6 };
   }
   if (has("opp1")) s.players[1].commanderDamage = { opp3: 3 };
+
+  // Attachments and a card held in exile, tucked under what they're on.
+  const find = (owner: string, name: string, zone: ZoneId = "battlefield") => s.cards.find((c) => c.owner === owner && c.name === name && c.zone === zone);
+  const attach = (card: CardState | undefined, host: CardState | undefined) => {
+    if (card && host) card.attachedTo = host.id;
+  };
+  put(ME, "battlefield", ["Rancor"]);
+  attach(find(ME, "Rancor"), find(ME, "Deepglow Skate"));
+  const hideaway = find(ME, "Craterhoof Behemoth", "exile");
+  const bridge = find(ME, "Mosswort Bridge");
+  if (hideaway?.exileStatus?.[0].kind === "with" && bridge) hideaway.exileStatus[0].sourceId = bridge.id;
+  attach(find("opp3", "Swiftfoot Boots"), find("opp3", "Yuriko, the Tiger's Shadow"));
+  put("opp1", "battlefield", ["Pacifism"]);
+  attach(find("opp1", "Pacifism"), find(ME, "Evolution Sage"));
+  put("opp2", "battlefield", ["Oblivion Ring"]);
+  const ring = find("opp2", "Oblivion Ring");
+  if (ring && has("opp1")) put("opp1", "exile", [["Goblin Bombardment", { exileStatus: [{ kind: "with", source: "Oblivion Ring", sourceController: "opp2", sourceId: ring.id }] }]]);
   log(s, "Turn 9 · your turn.");
   return s;
 }
