@@ -25,8 +25,11 @@ export class CardSupport {
   /** Forge's spelling of each card, by {@link norm}. */
   private readonly known: Map<string, string>;
   private readonly broken: Map<string, string>;
+  /** Which list this is (a hash of the file): saved game checks made with another list are redone. */
+  readonly version: string;
 
-  constructor(data: CardSupportData) {
+  constructor(data: CardSupportData, version = "") {
+    this.version = version;
     this.known = new Map(data.cards.map((n) => [norm(n), n]));
     for (const [alias, name] of Object.entries(data.aliases ?? {})) if (!this.known.has(norm(alias))) this.known.set(norm(alias), name);
     this.broken = new Map(Object.entries(data.broken).map(([n, r]) => [norm(n), r]));
@@ -82,6 +85,13 @@ function namesOf(card: ScryCard | string): string[] {
   return out;
 }
 
+/** A short hash of the card support file (FNV-1a), with its length. */
+function textVersion(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+  return `${text.length.toString(36)}-${(h >>> 0).toString(36)}`;
+}
+
 let loading: Promise<CardSupport> | undefined;
 
 /** Loads the list once per page; a failed load is retried next time. */
@@ -89,9 +99,9 @@ export function loadCardSupport(): Promise<CardSupport> {
   loading ??= fetch(`${import.meta.env.BASE_URL}card-support.json`)
     .then((r) => {
       if (!r.ok) throw new Error(`card-support.json: HTTP ${r.status}`);
-      return r.json() as Promise<CardSupportData>;
+      return r.text();
     })
-    .then((d) => new CardSupport(d))
+    .then((text) => new CardSupport(JSON.parse(text) as CardSupportData, textVersion(text)))
     .catch((e) => {
       loading = undefined;
       throw e;

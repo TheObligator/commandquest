@@ -175,3 +175,62 @@ export function withCardsAdded(cards: DeckCard[], added: DeckCard[], oneBoard = 
   }
   return out;
 }
+
+// ---- Saved game checks (src/useGameDecks.ts) ----
+// Checking a deck for a game needs Scryfall data for every card, which can take seconds. The result
+// is saved with the deck, under a key made from what the check looks at: the cards in the
+// commander, main and side boards (by name and count, not printing) and the Rulebreaker color. The
+// maybeboard isn't in it, so changing it doesn't need a new check.
+
+/** Bump when src/deckcheck.ts checks something new, so every saved check is redone. */
+export const GAME_CHECK_VERSION = 1;
+/** A saved check's lists are capped (they're shown, not trusted: the game server checks too). */
+export const MAX_CHECK_ITEMS = 50;
+export const MAX_CHECK_TEXT = 2000;
+
+/** The key a saved game check is valid for: changes whenever the deck's checked cards do. */
+export function gameCheckKey(cards: readonly DeckCard[], extraColor?: string): string {
+  const lines = cards
+    .filter((c) => c.board !== "maybe")
+    .map((c) => `${c.board}\t${c.name.trim().toLowerCase()}\t${c.quantity}`)
+    .sort();
+  return `v${GAME_CHECK_VERSION}:${hash53([extraColor ?? "", ...lines].join("\n")).toString(36)}`;
+}
+
+/** A deck's saved check (the `gameCheck` field of a deck). */
+export interface SavedGameCheck {
+  key: string;
+  support: string;
+  checkedAt: number;
+  problems: string[];
+  needsFreePlay: string[];
+}
+
+/** Saved checks older than this are redone, so a newly banned card is caught. */
+export const GAME_CHECK_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** The saved check, if it's still good for this deck as it is now. */
+export function validSavedCheck(
+  deck: { cards: readonly DeckCard[]; extraColor?: string; gameCheck?: SavedGameCheck },
+  supportVersion: string,
+  now = Date.now(),
+): { problems: string[]; needsFreePlay: string[] } | undefined {
+  const s = deck.gameCheck;
+  if (!s || !supportVersion || s.support !== supportVersion || now - s.checkedAt > GAME_CHECK_MAX_AGE_MS) return undefined;
+  if (s.key !== gameCheckKey(deck.cards, deck.extraColor)) return undefined;
+  return { problems: s.problems, needsFreePlay: s.needsFreePlay };
+}
+
+/** cyrb53: a fast 53-bit string hash. */
+function hash53(s: string): number {
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761);
+    h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return 4294967296 * (2097151 & h2) + (h1 >>> 0);
+}

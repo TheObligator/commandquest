@@ -83,6 +83,14 @@ export default defineSchema({
     groupBy: v.optional(v.string()),
     /** The folder the player filed this deck in (convex/folders.ts); absent = not in a folder. */
     folderId: v.optional(v.id("deckFolders")),
+    /**
+     * The deck's last game check (src/useGameDecks.ts), so the Play page needn't load every card's
+     * Scryfall data again. Valid while `key` is convex/model/deckRules.ts gameCheckKey of the deck,
+     * `support` is the card support list's version, and it isn't too old.
+     */
+    gameCheck: v.optional(
+      v.object({ key: v.string(), support: v.string(), checkedAt: v.number(), problems: v.array(v.string()), needsFreePlay: v.array(v.string()) }),
+    ),
     updatedAt: v.number(),
     // ---- Sharing (convex/sharing.ts, convex/model/sharing.ts) ----
     /** public, unlisted or private; absent = private (decks saved before sharing existed). */

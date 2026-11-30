@@ -2,7 +2,7 @@ import { getAuthUserId } from "@convex-dev/auth/server";
 import { ConvexError, v } from "convex/values";
 import { mutation, query, type QueryCtx } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
-import { checkBracket, colorCards, DeckError, MAX_DECKS_PER_USER, summarize, validateDeck, withCardsAdded, type DeckInput } from "./model/deckRules";
+import { checkBracket, colorCards, DeckError, gameCheckKey, MAX_CHECK_ITEMS, MAX_CHECK_TEXT, MAX_DECKS_PER_USER, summarize, validateDeck, withCardsAdded, type DeckInput } from "./model/deckRules";
 import { cleanDescription } from "./model/richText";
 import { CARD_LIST } from "../src/deckFormats";
 import { DEFAULT_GROUPING, isGroupBy } from "../src/deckGroups";
@@ -98,7 +98,7 @@ export const forPlay = query({
       .withIndex("by_user_updated", (q) => q.eq("userId", userId))
       .order("desc")
       .take(PLAY_DECKS);
-    return decks.filter((d) => d.format !== CARD_LIST).map((d) => ({ _id: d._id, name: d.name, format: d.format, cards: d.cards, extraColor: d.extraColor, commanders: summarize(d.cards).commanders }));
+    return decks.filter((d) => d.format !== CARD_LIST).map((d) => ({ _id: d._id, name: d.name, format: d.format, cards: d.cards, extraColor: d.extraColor, gameCheck: d.gameCheck, commanders: summarize(d.cards).commanders }));
   },
 });
 
@@ -167,6 +167,21 @@ export const update = mutation({
     await ctx.db.patch(id, { ...deck, ...colorsPatch(colors), updatedAt: now });
     await recordChange(ctx, id, existing, deck, now);
     await refreshSharing(ctx, id);
+  },
+});
+
+/**
+ * Saves a deck's game check (src/useGameDecks.ts). Ignored when the deck has changed since the
+ * check ran (its key no longer matches). Doesn't count as editing the deck.
+ */
+export const saveGameCheck = mutation({
+  args: { id: v.id("decks"), key: v.string(), support: v.string(), problems: v.array(v.string()), needsFreePlay: v.array(v.string()) },
+  handler: async (ctx, { id, key, support, problems, needsFreePlay }) => {
+    const userId = await requireUser(ctx);
+    const deck = await ctx.db.get(id);
+    if (!deck || deck.userId !== userId || gameCheckKey(deck.cards, deck.extraColor) !== key) return;
+    const cap = (list: string[]) => list.slice(0, MAX_CHECK_ITEMS).map((s) => s.slice(0, MAX_CHECK_TEXT));
+    await ctx.db.patch(id, { gameCheck: { key: key.slice(0, 100), support: support.slice(0, 100), checkedAt: Date.now(), problems: cap(problems), needsFreePlay: cap(needsFreePlay) } });
   },
 });
 

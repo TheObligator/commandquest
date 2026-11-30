@@ -42,6 +42,7 @@ import { MorePrintings, useShownPrintings } from "../components/MorePrintings";
 import { BusyLabel, Loading, ScryfallWaiting, Spinner } from "../components/Spinner";
 import { CONQUEST } from "../formats/conquest";
 import { checkDeck, identityTest } from "../deckcheck";
+import { useGameChecks } from "../useGameDecks";
 import { canPair, partnerQuery, partnerSlotLabel } from "../formats/partners";
 import { bestExtraColor, extraColorChoice, noMaxDeckSize } from "../formats/rulebreakers";
 import { PRINTING_PREFS, prefLabel, type PrintingPref } from "../printings";
@@ -130,6 +131,9 @@ export function PackageEditor({ id }: { id?: string }) {
 /** Loads the deck (if editing one), then hands it to the editor once. */
 export function Editor({ id }: { id?: string }) {
   const saved = useQuery(api.decks.get, id ? { id } : "skip");
+  // Check the saved deck for games and save the result with it, so the Play page doesn't have to
+  // (src/useGameDecks.ts). Runs after each autosave; the cards' data is already loaded here.
+  useGameChecks(useMemo(() => (saved && !isPlainList(saved.format) ? [saved] : undefined), [saved]));
   if (id && saved === undefined) return <Loading text="Opening the deck…" />;
   if (id && saved === null) {
     return (
