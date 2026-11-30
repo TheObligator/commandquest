@@ -13,7 +13,7 @@ import { ContextMenu, type ContextMenuState } from "../components/ContextMenu";
 import type { MenuSection } from "../components/CardMenu";
 import { PreviewContext, type Preview } from "./cards";
 import { HandBar } from "./HandBar";
-import { MarkContext, type Marks } from "./marks";
+import { MarkContext, type BoxPick, type Marks } from "./marks";
 import { StackArrows, StackWindow } from "./StackWindow";
 import type { CardDetails } from "./useLiveGame";
 import { CardInspect, HoverZoom } from "./CardZoom";
@@ -180,6 +180,8 @@ export function TableBoard(props: {
   selectable?: Set<number>;
   /** Cards chosen so far for the current prompt. */
   chosen?: Set<number>;
+  /** A prompt that takes several cards: a box dragged over the table picks the ones it touches. */
+  boxPick?: BoxPick;
   /** Stack items (stack ids) the current prompt lets you target, those chosen, and the click on one. */
   stackTargets?: { selectable: Set<number>; chosen: Set<number>; onPick: (stackId: number) => void };
   /** Over the top of the table: what you're choosing on it (TargetBar). */
@@ -257,6 +259,7 @@ export function TableBoard(props: {
   const marked = useMemo(() => new Set([...markedRaw].filter((id) => cardOf(id))), [markedRaw, v, peekCards]); // eslint-disable-line react-hooks/exhaustive-deps
   const marks = useMemo<Marks>(() => ({
     marked,
+    boxPick: props.boxPick,
     set: (ids) => setMarked(new Set(ids)),
     toggle: (ids) => setMarked((cur) => {
       const next = new Set(cur);
@@ -264,7 +267,7 @@ export function TableBoard(props: {
       for (const id of ids) all ? next.delete(id) : next.add(id);
       return next;
     }),
-  }), [marked]);
+  }), [marked, props.boxPick]);
   useEffect(() => {
     if (!marked.size) return;
     const on = (e: KeyboardEvent) => {

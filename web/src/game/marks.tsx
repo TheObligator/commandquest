@@ -2,6 +2,8 @@
 // (tap your lands, put +1/+1 counters on your creatures, exile a graveyard…).
 // Drag a box over empty board space (or in a card viewer) to select the cards it touches, or
 // Shift/Ctrl/⌘-click cards to add or take them out. Esc or a click on empty space clears it.
+// While a prompt takes several cards (targets, discards, sacrifices), the same box picks the
+// choosable cards it touches instead.
 import { createContext, useContext, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { topLayerHost } from "./TopLayer";
@@ -12,6 +14,16 @@ export interface Marks {
   toggle: (ids: number[]) => void;
   /** Replaces the selection. */
   set: (ids: Iterable<number>) => void;
+  /** A prompt that takes several cards is open: a box drag picks the ones it can take. */
+  boxPick?: BoxPick;
+}
+
+export interface BoxPick {
+  /** The cards picked so far, in the order they were picked. */
+  picked: number[];
+  canPick: (id: number) => boolean;
+  /** Replaces the picked cards (the page keeps no more than the prompt takes). */
+  set: (ids: number[]) => void;
 }
 
 export const MarkContext = createContext<Marks>({ marked: new Set(), toggle: () => {}, set: () => {} });
@@ -28,16 +40,20 @@ export const idsOf = (el: Element) => (el.getAttribute("data-card-ids") ?? "").s
  * dragging. A drag that starts on a card or a control isn't a selection (it moves the card).
  */
 export function useMarquee() {
-  const { marked, set } = useMarks();
+  const { marked, set, boxPick } = useMarks();
   const [box, setBox] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
   const live = useRef(marked);
   live.current = marked;
+  const livePick = useRef(boxPick);
+  livePick.current = boxPick;
 
   const onMouseDown = (e: React.MouseEvent<HTMLElement>) => {
     if (e.button !== 0 || (e.target as Element).closest("[data-card-ids], button, a, input, select, textarea, label")) return;
     const container = e.currentTarget;
     const add = isMarkClick(e);
     const base = add ? new Set(live.current) : new Set<number>();
+    // Picking: the box adds what it touches to what's picked already, and never clears it.
+    const pick = livePick.current;
     const x0 = e.clientX, y0 = e.clientY;
     let moved = false;
     const move = (ev: MouseEvent) => {
@@ -46,18 +62,21 @@ export function useMarquee() {
       ev.preventDefault();
       const r = { left: Math.min(x0, ev.clientX), top: Math.min(y0, ev.clientY), right: Math.max(x0, ev.clientX), bottom: Math.max(y0, ev.clientY) };
       setBox({ x: r.left, y: r.top, w: r.right - r.left, h: r.bottom - r.top });
-      const hit = new Set(base);
+      const hit = new Set(pick ? pick.picked : base);
       for (const el of container.querySelectorAll("[data-card-ids]")) {
         const b = el.getBoundingClientRect();
-        if (b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom) idsOf(el).forEach((id) => hit.add(id));
+        if (b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom) {
+          idsOf(el).forEach((id) => (!pick || pick.canPick(id)) && hit.add(id));
+        }
       }
-      set(hit);
+      if (pick) pick.set([...hit]);
+      else set(hit);
     };
     const up = () => {
       window.removeEventListener("mousemove", move);
       window.removeEventListener("mouseup", up);
       setBox(null);
-      if (!moved && !add && live.current.size) set([]); // a plain click on empty space clears it
+      if (!moved && !add && !pick && live.current.size) set([]); // a plain click on empty space clears it
       if (moved) {
         // The click that ends a drag isn't a click: it mustn't close a card viewer it ended outside of.
         const swallow = (ev: MouseEvent) => ev.stopPropagation();

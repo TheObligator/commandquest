@@ -21,6 +21,7 @@ import type { MyZones } from "../game/spellbook";
 import { useDeckCombos } from "../useDeckCombos";
 import { LiveRail } from "../game/LiveRail";
 import { REWIND_LEVELS } from "../game/RewindPanel";
+import type { BoxPick } from "../game/marks";
 import { findCard, LAYOUTS, LayoutPicker, TableBoard, useStored, useTableStops, type LayoutId, type MenuPart, type MenuTarget } from "../game/TableBoard";
 import { useHotkeys } from "../game/useHotkeys";
 import { useTablePresence } from "../game/useTablePresence";
@@ -611,6 +612,31 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
     () => new Set([...(batch ? picked.filter((k) => k[0] === "c").map((k) => Number(k.slice(1))) : sel?.chosen ?? []), ...boardPicked].filter((x): x is number => typeof x === "number")),
     [sel, batch, picked, boardPicked],
   );
+  // A prompt that takes several cards: a box dragged over the table (or a card viewer) picks the
+  // ones it can take, like clicking each. Too many: the ones picked first make room.
+  const boxPick = useMemo<BoxPick | undefined>(() => {
+    const keep = <T,>(xs: T[], max: number) => (max > 0 && xs.length > max ? xs.slice(xs.length - max) : xs);
+    if (board && game.ask && game.ask.max > 1) {
+      const a = game.ask;
+      const cards = boardPicked.filter((x): x is number => typeof x === "number");
+      const others = boardPicked.filter((x) => typeof x !== "number");
+      return {
+        picked: cards,
+        canPick: (id) => board.cards.has(id),
+        set: (ids) => setBoardPick({ ask: a.id, picked: keep([...others, ...ids], a.max) }),
+      };
+    }
+    if (batch && sel && pickMax !== 1 && sel.cards.length > 1) {
+      const cards = picked.filter((k) => k[0] === "c").map((k) => Number(k.slice(1)));
+      const others = picked.filter((k) => k[0] !== "c");
+      return {
+        picked: cards,
+        canPick: (id) => sel.cards.includes(id),
+        set: (ids) => setPicks({ key: targetKey, picked: keep([...others, ...ids.map((id) => `c${id}`)], pickMax) }),
+      };
+    }
+    return undefined;
+  }, [board, game.ask, boardPicked, batch, sel, pickMax, picked, targetKey]);
   // Spells and abilities on the stack you can target (Negate…), picked in the stack window.
   const stackTargets = useMemo(
     () => (sel?.stack.length || sel?.chosenStack?.length
@@ -1415,7 +1441,7 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
           <TargetBar
             sent={game.sent}
             message={game.ask.title ? `${game.ask.title}\n${game.ask.message}` : game.ask.message}
-            status={game.ask.max > 1 && boardPicked.length < game.ask.max ? `Click on the table · ${game.ask.min > boardPicked.length ? `${game.ask.min - boardPicked.length} more to go` : `up to ${game.ask.max - boardPicked.length} more`}` : "Click on the table"}
+            status={game.ask.max > 1 && boardPicked.length < game.ask.max ? `Click on the table${boxPick ? ", or drag a box over several" : ""} · ${game.ask.min > boardPicked.length ? `${game.ask.min - boardPicked.length} more to go` : `up to ${game.ask.max - boardPicked.length} more`}` : "Click on the table"}
             count={{ picked: boardPicked.length, min: game.ask.min, max: game.ask.max }}
             picks={boardPicked.length ? {
               verb: pickVerbOf(game.ask.title ? `${game.ask.title} ${game.ask.message}` : game.ask.message),
@@ -1436,6 +1462,7 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
             preview={game.prompt.card && previewFor(game.prompt.card, view.viewer, nameOf)}
             ok={batch ? { label: "Confirm", enabled: pickOk, onClick: ok } : { ...game.prompt.ok, onClick: ok }}
             cancel={{ ...game.prompt.cancel, onClick: cancel }}
+            status={boxPick && !picked.length ? "Click them, or drag a box over several" : undefined}
             count={batch && pickMax > 1 ? { picked: picked.length, min: sel?.min ?? 0, max: pickMax } : undefined}
             picks={batch && picked.length ? {
               verb: pickVerb,
@@ -1451,6 +1478,7 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
       selectable={selectable}
       chosen={chosen}
       stackTargets={stackTargets}
+      boxPick={boxPick}
       targetPlayers={targetPlayers}
       pickPlayers={pickPlayers}
       attack={attacking ? { candidates: attackCandidates, declare: declareAttack } : blocking ? { mode: "block", candidates: blockCandidates, targets: blockTargets, declare: declareBlock } : undefined}
