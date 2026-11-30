@@ -174,6 +174,7 @@ public final class GameSession {
                 }
             }
         });
+        g.subscribeToEvents(new FaceUpNotes(g));
         if (options.replays() != null) {
             Recording rec = new Recording(g, new com.fasterxml.jackson.databind.ObjectMapper(), tokenArt);
             ReplaySink sink = options.replays();

@@ -279,6 +279,10 @@ public final class ManualActions {
             case "faceUp" -> inPlay && card.isFaceDown() ? () -> {
                 if (card.turnFaceUp(null)) {
                     log(g, me, "turned " + card.getName() + " face up");
+                    String note = FaceUpNotes.note(card);
+                    if (note != null) {
+                        g.getGameLog().add(GameLogEntryType.INFORMATION, note);
+                    }
                 }
             } : null;
             case "skipUntap" -> inPlay ? () -> {
