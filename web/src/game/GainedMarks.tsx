@@ -1,10 +1,11 @@
 // What a permanent gained in this game that isn't printed on it (equipment, anthems, "gains flying
 // until end of turn"…), from the server's `gained`: keyword icons and a text overlay on the card,
-// and a "Gained this game" list for the hover zoom and card details.
+// and a "Gained this game" list for the hover zoom and card details. Also other cards' rules on it
+// (Pacifism, Moat), from `affected`: red lines over its text box and an "Affected by" list.
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { Symbol } from "../components/ManaCost";
-import { type Gained, keywordIcon } from "./gained";
+import { type Affect, affectText, type Gained, keywordIcon } from "./gained";
 import { topLayerHost } from "./TopLayer";
 
 /** Keyword icons shown on a card before the rest become "+N". */
@@ -81,16 +82,19 @@ export function keywordRows(card: { gained?: Gained[]; keywords?: Gained[]; zone
  * On a card: its keywords down its right edge (its own with a white ring, gained ones amber), and
  * a gained ability's text over its text box.
  */
-export function GainedMarks({ gained, own, battlefield = true, textCovered }: {
+export function GainedMarks({ gained, own, affected, battlefield = true, textCovered }: {
   gained?: Gained[];
   own?: Gained[];
+  /** Other cards' rules on it: red lines under the gained abilities. */
+  affected?: Affect[];
   battlefield?: boolean;
   textCovered?: boolean;
 }) {
   const [tip, setTip] = useState<{ g: Gained; own: boolean; at: DOMRect } | null>(null);
   const { shown, more } = keywordMarks(gained, own, battlefield);
-  const abilities = (gained ?? []).filter((g) => !g.keyword);
-  if (!shown.length && !abilities.length) return null;
+  const abilities = textCovered ? [] : (gained ?? []).filter((g) => !g.keyword);
+  const fx = affected ?? [];
+  if (!shown.length && !abilities.length && !fx.length) return null;
   const hover = (m: Mark) => ({
     onPointerEnter: (e: React.PointerEvent<HTMLElement>) => setTip({ g: m.g, own: m.own, at: e.currentTarget.getBoundingClientRect() }),
     onPointerLeave: () => setTip(null),
@@ -115,15 +119,59 @@ export function GainedMarks({ gained, own, battlefield = true, textCovered }: {
           {shown.length + more > 2 && <span className="gk-more gk-cmore">+{shown.length + more - 1}</span>}
         </span>
       )}
-      {abilities.length > 0 && !textCovered && (
-        <span className="ga-text" aria-label={`Gained: ${abilities.map((a) => a.text).join(" ")}`}>
-          <span className="ga-line"><b>+</b> <SymText text={abilities[0].text} /></span>
-          {abilities.length > 1 && <span className="ga-more">+{abilities.length - 1} more</span>}
-          <span className="ga-count">+{abilities.length}</span>
+      {(abilities.length > 0 || fx.length > 0) && (
+        <span className="ga-stack">
+          {abilities.length > 0 && (
+            <span className="ga-text" aria-label={`Gained: ${abilities.map((a) => a.text).join(" ")}`}>
+              <span className="ga-line"><b>+</b> <SymText text={abilities[0].text} /></span>
+              {abilities.length > 1 && <span className="ga-more">+{abilities.length - 1} more</span>}
+              <span className="ga-count">+{abilities.length}</span>
+            </span>
+          )}
+          {fx.length > 0 && <AffectedLines affected={fx} />}
         </span>
       )}
       {tip && <KeywordTip g={tip.g} own={tip.own} at={tip.at} />}
     </>
+  );
+}
+
+/** Room for the source's name under a single effect's words, on a full-size card. */
+const NAMED_MAX = 44;
+
+/**
+ * Other cards' rules on a card, over its text box: one line each, and the card it's from when
+ * there's only one and it's short (the hover zoom always names them). A small card shows a ⊘ chip.
+ */
+function AffectedLines({ affected }: { affected: Affect[] }) {
+  const lines = affected.map((a) => affectText(a.text));
+  const named = affected.length === 1 && affected[0].source && lines[0].length <= NAMED_MAX ? affected[0].source : undefined;
+  return (
+    <span className="rx-text" aria-label={`Affected: ${affected.map((a, i) => `${lines[i]}${a.source ? ` (${a.source})` : ""}`).join("; ")}`}>
+      <span className="rx-lines">
+        {lines.map((l, i) => <span key={i} className="rx-line"><b>⊘</b> <SymText text={l} /></span>)}
+      </span>
+      {named && <small className="rx-src">{named}</small>}
+      <span className="rx-count">⊘{affected.length > 1 ? affected.length : ""}</span>
+    </span>
+  );
+}
+
+/** Other cards' rules on it, one per line with the card it's from: under the hover zoom and in card details. */
+export function AffectedList({ affected }: { affected?: Affect[] }) {
+  if (!affected?.length) return null;
+  return (
+    <section className="gained-box affected-box" aria-label="Affected by">
+      <header><b>Affected by</b><span>other cards' rules</span></header>
+      <ul>
+        {affected.map((a, i) => (
+          <li key={i}>
+            <span className="gl-text"><span className="gl-plus">⊘</span><SymText text={affectText(a.text)} /></span>
+            {a.source && <span className="gl-src">from {a.source}</span>}
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

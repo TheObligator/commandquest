@@ -132,6 +132,7 @@ public final class Recording {
             }
             ObjectNode seen = views.game(gv, it.next());
             Gained.annotate(game, seen, json);
+            Affected.annotate(game, seen, json);
             ExileStatus.annotate(game, seen, json);
             Changed.annotate(game, seen, json);
             ObjectNode now = normalize(seen);

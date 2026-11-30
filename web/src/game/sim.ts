@@ -267,6 +267,9 @@ export function midGame(names: string[], count: number): GameState {
   if (scythe && has("opp3")) put("opp3", "exile", [["Swamp", { types: ["Land"], exileStatus: [{ kind: "with", source: "Strata Scythe", sourceController: "opp3", sourceId: scythe.id }] }]]);
   put("opp1", "battlefield", ["Pacifism"]);
   attach(find("opp1", "Pacifism"), find(ME, "Evolution Sage"));
+  const sage = find(ME, "Evolution Sage");
+  const pacifism = find("opp1", "Pacifism");
+  if (sage && pacifism) sage.affected = [{ text: "Enchanted creature can't attack or block.", source: "Pacifism", sourceId: pacifism.id }];
   put("opp2", "battlefield", ["Oblivion Ring"]);
   const ring = find("opp2", "Oblivion Ring");
   if (ring && has("opp1")) put("opp1", "exile", [["Goblin Bombardment", { exileStatus: [{ kind: "with", source: "Oblivion Ring", sourceController: "opp2", sourceId: ring.id }] }]]);

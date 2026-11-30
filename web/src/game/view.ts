@@ -10,7 +10,7 @@ import type { CombosView } from "./combos";
 import type { LaterEntry } from "./later";
 import type { AbilitySettings, Decision } from "./abilities";
 import type { StepId } from "./phases";
-import type { Gained } from "./gained";
+import type { Affect, Gained } from "./gained";
 import type { ExileStatus } from "./exileStatus";
 
 export type ZoneId = "library" | "hand" | "stack" | "battlefield" | "graveyard" | "exile" | "command";
@@ -51,6 +51,8 @@ export interface CardState {
   blockingIds?: number[];
   /** Keywords and abilities other effects gave it, not printed on it (on the battlefield, in your hand, in graveyards…). */
   gained?: Gained[];
+  /** On the battlefield: other cards' rules on it (Pacifism, Moat…), which Forge keeps on those cards. */
+  affected?: Affect[];
   /** Its own keywords worth marking: all of them on the battlefield, elsewhere the ones that work from there (cycling, flashback…). */
   keywords?: Gained[];
   /** In exile: why it's there and what can be done with it (suspended, foretold, castable…), most important first. */
@@ -129,6 +131,8 @@ export interface CardView {
   sick?: boolean;
   /** Keywords and abilities other effects gave it, not printed on it (any zone where you can see it). */
   gained?: Gained[];
+  /** Other cards' rules on it (see the live view's). */
+  affected?: Affect[];
   /** Its own keywords worth marking (see the live view's). */
   keywords?: Gained[];
   /** In exile: why it's there and what can be done with it, most important first. */
@@ -411,7 +415,7 @@ export interface Pile {
 
 function pileKey(c: CardView): string {
   if (c.hidden || c.commander || c.tucked?.length) return `#${c.id}`;
-  return JSON.stringify([c.name, !!c.tapped, !!c.token, !!c.sick, c.power, c.toughness, c.counters ?? null, c.attacking ?? null, c.attackingCard ?? null, c.blocking ?? null, c.blockingIds ?? null, c.gained?.map((g) => g.text) ?? null, c.keywords?.map((g) => g.text) ?? null, !!c.undoMana]);
+  return JSON.stringify([c.name, !!c.tapped, !!c.token, !!c.sick, c.power, c.toughness, c.counters ?? null, c.attacking ?? null, c.attackingCard ?? null, c.blocking ?? null, c.blockingIds ?? null, c.gained?.map((g) => g.text) ?? null, c.affected?.map((a) => a.text) ?? null, c.keywords?.map((g) => g.text) ?? null, !!c.undoMana]);
 }
 
 /**

@@ -64,3 +64,25 @@ export function withoutGained(text: string, gained: readonly Gained[] | undefine
   }
   return out.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
+
+/** Another card's rule on a permanent (from the server's `affected`): Pacifism, Moat, Claustrophobia. */
+export interface Affect {
+  /** The rule as its card words it ("Enchanted creature can't attack or block."). */
+  text: string;
+  /** The card it comes from (for a spell's lasting effect, the spell). */
+  source?: string;
+  sourceId?: number;
+}
+
+/**
+ * An effect's words as said of the permanent it's on: "Enchanted creature can't attack or block."
+ * → "Can't attack or block". Rules about many cards ("Creatures without flying can't attack.") stay
+ * as they are, without the last full stop.
+ */
+export function affectText(text: string): string {
+  let t = text.trim().replace(/\.$/, "");
+  // "Enchanted creature's activated abilities…" → "Its activated abilities…".
+  const m = /^(?:enchanted|equipped|fortified|this) (?:creature|permanent|artifact|land|planeswalker|card)('s)? (.+)$/i.exec(t);
+  if (m) t = m[1] ? `its ${m[2]}` : m[2];
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}

@@ -13,7 +13,7 @@ import { CardBack, cardImage, tableCard, tokenImage, useCardLookup, type Preview
 import type { CardAbility } from "./abilities";
 import { AbilityMark } from "./AbilityMenu";
 import { withoutGained } from "./gained";
-import { GainedList } from "./GainedMarks";
+import { AffectedList, GainedList } from "./GainedMarks";
 import { ChangedBy, ChangedMarks } from "./ChangedMarks";
 import type { CardDetails } from "./useLiveGame";
 import { artOf, type CardView } from "./view";
@@ -171,6 +171,7 @@ export function HoverZoom({ preview }: { preview: Preview | null }) {
       {shown.note && <p className="hz-note">{shown.note}</p>}
       {shown.status?.map((t, i) => <p key={i} className="hz-note hz-status">{t}</p>)}
       <ChangedBy card={card} className="hz-note ct-by" />
+      <AffectedList affected={card.affected} />
       <GainedList gained={card.gained} />
     </div>
   );
@@ -319,6 +320,7 @@ export function CardInspect({ card, loadDetails, ownerName, onClose }: {
             <p className="muted">{shown.token ? "A token: it has what the card that made it gave it." : "No rules text found."}</p>
           )}
           <ChangedBy card={card} />
+          <AffectedList affected={card.affected} />
           <GainedList gained={card.gained} reminders />
           {(pt || (printed?.power !== undefined && !inPlay)) && (
             <div className="ci-pt-row">

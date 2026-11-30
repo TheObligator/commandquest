@@ -193,7 +193,7 @@ export function CardBadges({ card }: { card: CardView }) {
     <>
       <PTOverlay card={card} />
       <CounterBadges counters={card.counters} rightRows={keywordRows(card)} />
-      <GainedMarks gained={card.gained} own={card.keywords} battlefield={card.zone === "battlefield"} textCovered={card.abilityText !== undefined} />
+      <GainedMarks gained={card.gained} own={card.keywords} affected={card.affected} battlefield={card.zone === "battlefield"} textCovered={card.abilityText !== undefined} />
       <ChangedMarks card={card} />
       {card.undoMana && <span className="undo-mana" title="Click to untap it: its mana hasn't been spent">↺</span>}
       {card.commander && <span className="crown" title="Commander">♛</span>}

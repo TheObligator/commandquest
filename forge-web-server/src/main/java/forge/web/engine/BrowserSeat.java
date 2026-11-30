@@ -401,6 +401,7 @@ public final class BrowserSeat implements IRemote {
             }
             untapLocks(live, view);
             Gained.annotate(live, view, json);
+            Affected.annotate(live, view, json);
             ExileStatus.annotate(live, view, json);
             Changed.annotate(live, view, json);
             if (live != null) {

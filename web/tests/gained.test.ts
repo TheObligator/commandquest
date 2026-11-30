@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { keywordIcon, withoutGained } from "../src/game/gained.ts";
+import { affectText, keywordIcon, withoutGained } from "../src/game/gained.ts";
 import { manaSymbolClass } from "../src/manaSymbols.ts";
 
 test("keyword icons: plain, colored protection and landwalk; none for keywords the font lacks", () => {
@@ -34,4 +34,13 @@ test("mana symbols in the Mana font", () => {
   assert.equal(manaSymbolClass("12"), "ms ms-12 ms-cost");
   assert.equal(manaSymbolClass("T"), "ms ms-tap ms-cost");
   assert.equal(manaSymbolClass("H"), undefined);
+});
+
+test("affectText: an aura's rule as said of the permanent; rules about many cards stay whole", () => {
+  assert.equal(affectText("Enchanted creature can't attack or block."), "Can't attack or block");
+  assert.equal(affectText("Enchanted creature doesn't untap during its controller's untap step."), "Doesn't untap during its controller's untap step");
+  assert.equal(affectText("This creature can't block."), "Can't block");
+  assert.equal(affectText("All creatures able to block it do so."), "All creatures able to block it do so");
+  assert.equal(affectText("Creatures without flying can't attack."), "Creatures without flying can't attack");
+  assert.equal(affectText("Enchanted creature's activated abilities can't be activated."), "Its activated abilities can't be activated");
 });
