@@ -166,7 +166,7 @@ export function AffectedList({ affected }: { affected?: Affect[] }) {
       <ul>
         {affected.map((a, i) => (
           <li key={i}>
-            <span className="gl-text"><span className="gl-plus">⊘</span><SymText text={affectText(a.text)} /></span>
+            <span className="gl-text"><span className="gl-plus">⊘</span><SymText text={affectText(a.text)} />{a.rule && <span className="gl-rem">“<SymText text={a.rule} />”</span>}</span>
             {a.source && <span className="gl-src">from {a.source}</span>}
           </li>
         ))}

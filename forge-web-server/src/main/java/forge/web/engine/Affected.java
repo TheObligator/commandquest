@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import forge.game.Game;
 import forge.game.ability.AbilityUtils;
 import forge.game.card.Card;
+import forge.game.player.Player;
 import forge.game.replacement.ReplacementEffect;
 import forge.game.replacement.ReplacementType;
 import forge.game.staticability.StaticAbility;
@@ -57,7 +58,10 @@ final class Affected {
     }
 
     /** One rule in play and which permanents it applies to. */
-    private record Rule(Card host, String text, Predicate<Card> applies) {
+    private record Rule(Card host, String text, Predicate<Card> applies, StaticAbility st) {
+        Rule(Card host, String text, Predicate<Card> applies) {
+            this(host, text, applies, null);
+        }
     }
 
     static void annotate(Game g, ObjectNode view, ObjectMapper json) {
@@ -65,6 +69,8 @@ final class Affected {
             return;
         }
         List<Rule> rules = null;
+        String viewerId = view.path("viewer").asText("");
+        Player viewer = g.getPlayers().stream().filter(p -> String.valueOf(p.getId()).equals(viewerId)).findFirst().orElse(null);
         for (JsonNode p : view.path("players")) {
             for (JsonNode c : p.path("battlefield")) {
                 if (c.path("hidden").asBoolean()) {
@@ -77,7 +83,7 @@ final class Affected {
                 if (rules == null) {
                     rules = rules(g);
                 }
-                ArrayNode list = of(card, rules, json);
+                ArrayNode list = of(card, rules, json, viewer);
                 if (!list.isEmpty()) {
                     ((ObjectNode) c).set("affected", list);
                 }
@@ -86,6 +92,15 @@ final class Affected {
     }
 
     static ArrayNode of(Card card, List<Rule> rules, ObjectMapper json) {
+        return of(card, rules, json, null);
+    }
+
+    /**
+     * {@code viewer} reads it: a rule about whom it can't attack is said of this creature, naming
+     * the players ("Can't attack you or your planeswalkers until your next turn"), with the card's
+     * own words in {@code rule}.
+     */
+    static ArrayNode of(Card card, List<Rule> rules, ObjectMapper json, Player viewer) {
         ArrayNode out = json.createArrayNode();
         Set<String> seen = new LinkedHashSet<>();
         for (Rule r : rules) {
@@ -96,7 +111,14 @@ final class Affected {
             if (from == card || !seen.add(r.text + "\u0000" + from.getId())) {
                 continue;
             }
-            out.addObject().put("text", r.text).put("source", from.getName()).put("sourceId", from.getId());
+            ObjectNode o = out.addObject();
+            String said = r.st == null ? null : cantAttack(r.st, card, viewer);
+            if (said != null) {
+                o.put("text", said).put("rule", r.text);
+            } else {
+                o.put("text", r.text);
+            }
+            o.put("source", from.getName()).put("sourceId", from.getId());
         }
         return out;
     }
@@ -150,7 +172,7 @@ final class Affected {
                             }
                         }
                         return false;
-                    }));
+                    }, st));
                     break;
                 }
             }
@@ -169,6 +191,62 @@ final class Affected {
             }
         }
         return out;
+    }
+
+    /** How long a "can't attack" rule lasts, from its card's words: "until your next turn", "this turn". */
+    private static final java.util.regex.Pattern UNTIL = java.util.regex.Pattern.compile(
+            "(?i)\\b(until (?:your|its controller's|their) next turn|until end of turn|this turn|this combat|that combat|during your next turn"
+            + "|for as long as [^.]*|as long as [^.]*)\\.?\\s*$");
+
+    /**
+     * A "can't attack" rule that names whom (Orzhov Advokist's "creatures that player controls
+     * can't attack you or planeswalkers you control until your next turn"), said of the creature
+     * it's on, to {@code viewer}: "Can't attack you or your planeswalkers until your next turn", or
+     * "Can't attack AI 3 or their planeswalkers until AI 3's next turn". Null for any other rule.
+     */
+    static String cantAttack(StaticAbility st, Card card, Player viewer) {
+        if (!st.checkMode(StaticAbilityMode.CantAttack) || !st.hasParam("Target") || !card.isCreature()) {
+            return null;
+        }
+        List<Player> who = new ArrayList<>();
+        for (Player p : card.getGame().getPlayers()) {
+            try {
+                if (p != card.getController() && st.matchesValidParam("Target", p)) {
+                    who.add(p);
+                }
+            } catch (RuntimeException e) {
+                return null;
+            }
+        }
+        if (who.isEmpty()) {
+            return null;
+        }
+        boolean you = who.contains(viewer);
+        List<String> names = new ArrayList<>();
+        if (you) {
+            names.add("you");
+        }
+        for (Player p : who) {
+            if (p != viewer) {
+                names.add(p.getName());
+            }
+        }
+        String players = names.size() == 1 ? names.get(0)
+                : String.join(", ", names.subList(0, names.size() - 1)) + " or " + names.get(names.size() - 1);
+        String target = st.getParam("Target");
+        String things = target.contains("Planeswalker") ? "planeswalkers" : target.contains("Permanent") ? "permanents" : null;
+        StringBuilder out = new StringBuilder("Can't attack ").append(players);
+        if (things != null) {
+            out.append(" or ").append(who.size() == 1 && you ? "your" : "their").append(' ').append(things);
+        }
+        java.util.regex.Matcher m = UNTIL.matcher(text(st) == null ? "" : text(st));
+        if (m.find()) {
+            Player owner = st.getHostCard().getController();
+            String whose = owner == viewer ? "your" : owner.getName() + "'s";
+            out.append(' ').append(m.group(1).replaceFirst("(?i)^until (?:your|its controller's|their) next turn", "until " + whose + " next turn")
+                    .replaceFirst("(?i)^during your next turn", "during " + whose + " next turn"));
+        }
+        return out.append('.').toString();
     }
 
     private static final java.util.regex.Pattern ATTACHED = java.util.regex.Pattern.compile("Enchanted|Equipped|Attached|Fortified");

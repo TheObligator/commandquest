@@ -15,6 +15,7 @@ import { AbilityMark } from "./AbilityMenu";
 import { withoutGained } from "./gained";
 import { AffectedList, GainedList } from "./GainedMarks";
 import { ChangedBy, ChangedMarks } from "./ChangedMarks";
+import { OriginalCard, copyTitle } from "./CopyMark";
 import type { CardDetails } from "./useLiveGame";
 import { artOf, type CardView } from "./view";
 
@@ -168,6 +169,7 @@ export function HoverZoom({ preview }: { preview: Preview | null }) {
           {card.power !== undefined && <b>{card.power}/{card.toughness}</b>}
         </div>
       )}
+      <OriginalCard card={card} />
       {shown.note && <p className="hz-note">{shown.note}</p>}
       {shown.status?.map((t, i) => <p key={i} className="hz-note hz-status">{t}</p>)}
       <ChangedBy card={card} className="hz-note ct-by" />
@@ -291,12 +293,16 @@ export function CardInspect({ card, loadDetails, ownerName, onClose }: {
     >
       <button className="dialog-close" aria-label="Close" onClick={() => ref.current?.close()}>×</button>
       <div className="ci-grid">
-        <div className="ci-image">{src ? <Turned on={sideways(card)}><BigImage src={src} small={smallImage(card)} alt={card.name ?? ""} /></Turned> : card.hidden ? <CardBack /> : <div className="hz-tile"><strong>{card.name}</strong><ImageWait card={card} /></div>}</div>
+        <div className="ci-image">
+          {src ? <Turned on={sideways(card)}><BigImage src={src} small={smallImage(card)} alt={card.name ?? ""} /></Turned> : card.hidden ? <CardBack /> : <div className="hz-tile"><strong>{card.name}</strong><ImageWait card={card} /></div>}
+          {card.original && <OriginalCard card={card} large />}
+        </div>
         <div className="ci-text">
           <div className="ci-head">
             <h2>{card.hidden ? "Face-down card" : card.name}</h2>
             <Cost cost={printed?.mana_cost} />
           </div>
+          {!card.hidden && (card.original || (card.token && card.copyOf)) ? <p className="ci-copy"><i className={`ms ${card.token ? "ms-token" : "ms-ability-copy"}`} /> {copyTitle(card)}</p> : null}
           {card.typeLine !== undefined && !card.hidden ? (
             <p className="ci-type changed">{card.token ? "Token " : ""}{card.typeLine}</p>
           ) : (

@@ -6,6 +6,7 @@ import { CardImg, CardNone, CardWait } from "../components/CardImg";
 import { ManaCost } from "../components/ManaCost";
 import { cached, cachedPrintingOf, cachedTokenArt, cardLookup, imageUrl, lookupVersion, onLookup, printingPending, resolve, tokenArt, wantCard, wantPrinting, type CardLookup, type ScryCard } from "../scryfall";
 import { CounterBadges } from "./Counters";
+import { CopyMark } from "./CopyMark";
 import { ChangedMarks } from "./ChangedMarks";
 import { GainedMarks, keywordRows } from "./GainedMarks";
 import { artOf, type CardView } from "./view";
@@ -199,6 +200,7 @@ export function CardBadges({ card }: { card: CardView }) {
       {card.commander && <span className="crown" title="Commander">♛</span>}
       {card.faceDown && !card.hidden && <span className="fd-eye" title="Face down. You can see it.">👁</span>}
       <ExileRibbon card={card} />
+      <CopyMark card={card} />
     </>
   );
 }

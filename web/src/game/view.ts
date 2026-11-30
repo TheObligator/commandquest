@@ -32,6 +32,8 @@ export interface CardState {
   tokenNumber?: string;
   /** A copy (a token copy, a clone): the card it copies, whose art it shows, e.g. Mishra's Warform's artifact. */
   copyOf?: string;
+  /** A nontoken copy (Clone as Caller of the Pack): the card it really is, and its printing. */
+  original?: { name: string; art?: string };
   faceDown?: boolean;
   /** Players allowed to look at this card while it's face down or in a hidden zone, besides the zone's normal rules. */
   visibleTo?: string[];
@@ -117,6 +119,8 @@ export interface CardView {
   tokenSet?: string;
   tokenNumber?: string;
   copyOf?: string;
+  /** A nontoken copy (Clone as Caller of the Pack): the card it really is, and its printing. */
+  original?: { name: string; art?: string };
   /** For a token: the printing its owner picked for their deck (Scryfall id). */
   tokenArt?: string;
   /**
@@ -415,7 +419,7 @@ export interface Pile {
 
 function pileKey(c: CardView): string {
   if (c.hidden || c.commander || c.tucked?.length) return `#${c.id}`;
-  return JSON.stringify([c.name, !!c.tapped, !!c.token, !!c.sick, c.power, c.toughness, c.counters ?? null, c.attacking ?? null, c.attackingCard ?? null, c.blocking ?? null, c.blockingIds ?? null, c.gained?.map((g) => g.text) ?? null, c.affected?.map((a) => a.text) ?? null, c.keywords?.map((g) => g.text) ?? null, !!c.undoMana]);
+  return JSON.stringify([c.name, !!c.tapped, !!c.token, c.copyOf ?? null, c.original?.name ?? null, !!c.sick, c.power, c.toughness, c.counters ?? null, c.attacking ?? null, c.attackingCard ?? null, c.blocking ?? null, c.blockingIds ?? null, c.gained?.map((g) => g.text) ?? null, c.affected?.map((a) => a.text) ?? null, c.keywords?.map((g) => g.text) ?? null, !!c.undoMana]);
 }
 
 /**

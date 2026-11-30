@@ -69,6 +69,8 @@ export function withoutGained(text: string, gained: readonly Gained[] | undefine
 export interface Affect {
   /** The rule as its card words it ("Enchanted creature can't attack or block."). */
   text: string;
+  /** When `text` is said of this permanent ("Can't attack you … until your next turn"), the rule as its card words it. */
+  rule?: string;
   /** The card it comes from (for a spell's lasting effect, the spell). */
   source?: string;
   sourceId?: number;

@@ -85,6 +85,18 @@ public class CopyArtTest {
             Assert.assertEquals(w.path("name").asText(), "Mishra's Warform");
             Assert.assertEquals(w.path("copyOf").asText(), "Sol Ring", "shows Sol Ring's art");
             Assert.assertFalse(w.has("tokenKey"), "not looked up as a token printing: " + w);
+
+            // Clone as Caller of the Pack: a copy, and the card it really is.
+            Card clone = CardFactory.getCard(StaticData.instance().getCommonCards().getCard("Clone"), me, g);
+            SpellAbility cloning = AbilityFactory.getAbility("DB$ Clone | Defined$ Self", clone);
+            cloning.setActivatingPlayer(me);
+            clone.addCloneState(CardFactory.getCloneStates(caller, clone, cloning), g.getNextTimestamp());
+            clone.updateStateForView();
+            ObjectNode c = views.card(g.getView(), clone.getView(), meView, true);
+            Assert.assertEquals(c.path("name").asText(), "Caller of the Pack");
+            Assert.assertFalse(c.path("token").asBoolean());
+            Assert.assertEquals(c.path("original").path("name").asText(), "Clone", "the card it really is: " + c);
+            Assert.assertFalse(o.has("original"), "a token copy has no card under it");
         } finally {
             session.abort();
         }

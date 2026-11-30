@@ -235,6 +235,18 @@ public final class ViewJson {
             if (c.isToken()) {
                 o.put("token", true);
             }
+            // A card that's a copy of another (Clone as Caller of the Pack): the card it really is,
+            // to show beside the one it copies.
+            CardView real = c.isCloned() && !c.isToken() ? c.getBackup() : null;
+            if (real != null && real.getCurrentState() != null) {
+                CardStateView rs = real.getCurrentState();
+                ObjectNode orig = o.putObject("original");
+                orig.put("name", rs.getOracleName());
+                String art = cardArt(tokenArt.apply(c.getOwner()), rs.getOracleName(), rs.getSetCode());
+                if (art != null) {
+                    orig.put("art", art);
+                }
+            }
             if (copied == null && (c.isToken() || key != null && key.startsWith(ImageKeys.TOKEN_PREFIX))) {
                 // Forge's token image key, e.g. "t:r_1_1_goblin|M19|12": the token script (colors,
                 // base P/T, name) and, when known, the printing. The client finds its Scryfall art.
