@@ -347,6 +347,8 @@ dialog.zone-viewer { width: min(980px, calc(100vw - 32px)); max-height: 86vh; ba
 /* A land you tapped for mana that's still unspent: click to take it back. */
 .undo-mana { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: grid; place-items: center; width: max(16px, calc(var(--cw) * .3)); aspect-ratio: 1; border-radius: 50%; background: rgb(20 16 8 / 85%); border: 1.5px solid #e0a84f; color: #ffd48a; font-weight: 800; font-size: max(10px, calc(var(--cw) * .2)); box-shadow: 0 1px 5px rgb(0 0 0 / 60%); pointer-events: none; }
 .pt-ov.down { color: #ff8f8f; border-color: rgb(255 143 143 / 55%); }
+/* Toughness left after the damage marked on it this turn. */
+.pt-ov .pt-hurt { color: #ff6b6b; }
 
 /* What a permanent gained that isn't printed on it: keyword icons (Mana font) down the right edge,
    a keyword without an icon as a "+Name" pill, and a gained ability's text over the text box. */

@@ -294,6 +294,10 @@ public final class ViewJson {
         if (state.getType().isCreature() || c.isFaceDown()) {
             o.put("power", state.getPower());
             o.put("toughness", state.getToughness());
+            // Damage marked on it this turn (cleared in cleanup).
+            if (c.getDamage() > 0) {
+                o.put("damage", c.getDamage());
+            }
         }
         if (c.isSick() && state.getType().isCreature()) {
             o.put("sick", true);

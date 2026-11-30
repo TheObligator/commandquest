@@ -39,6 +39,8 @@ export interface CardState {
   visibleTo?: string[];
   power?: number;
   toughness?: number;
+  /** Damage marked on it this turn (a creature on the battlefield); gone at cleanup. */
+  damage?: number;
   counters?: Record<string, number>;
   commander?: boolean;
   /** Came under its controller's control this turn. */
@@ -130,6 +132,8 @@ export interface CardView {
   art?: string;
   power?: number;
   toughness?: number;
+  /** Damage marked on it this turn (a creature on the battlefield); gone at cleanup. */
+  damage?: number;
   counters?: Record<string, number>;
   commander?: boolean;
   sick?: boolean;
@@ -419,7 +423,7 @@ export interface Pile {
 
 function pileKey(c: CardView): string {
   if (c.hidden || c.commander || c.tucked?.length) return `#${c.id}`;
-  return JSON.stringify([c.name, !!c.tapped, !!c.token, c.copyOf ?? null, c.original?.name ?? null, !!c.sick, c.power, c.toughness, c.counters ?? null, c.attacking ?? null, c.attackingCard ?? null, c.blocking ?? null, c.blockingIds ?? null, c.gained?.map((g) => g.text) ?? null, c.affected?.map((a) => a.text) ?? null, c.keywords?.map((g) => g.text) ?? null, !!c.undoMana]);
+  return JSON.stringify([c.name, !!c.tapped, !!c.token, c.copyOf ?? null, c.original?.name ?? null, !!c.sick, c.power, c.toughness, c.damage ?? 0, c.counters ?? null, c.attacking ?? null, c.attackingCard ?? null, c.blocking ?? null, c.blockingIds ?? null, c.gained?.map((g) => g.text) ?? null, c.affected?.map((a) => a.text) ?? null, c.keywords?.map((g) => g.text) ?? null, !!c.undoMana]);
 }
 
 /**

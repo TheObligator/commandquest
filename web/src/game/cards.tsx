@@ -182,9 +182,15 @@ export function PTOverlay({ card }: { card: CardView }) {
   const cmp = (now: number | string, was: number | undefined) =>
     typeof now !== "number" || was === undefined || card.hidden ? "" : now > was ? " up" : now < was ? " down" : "";
   const flag = inPlay ? cmp(power, base(p?.power)) || cmp(toughness, base(p?.toughness)) : "";
+  // Damaged: the toughness it has left, in red (a 3/3 with 2 damage shows 3/1).
+  const damage = inPlay && typeof toughness === "number" ? card.damage ?? 0 : 0;
+  const title = [
+    damage > 0 && `${toughness} toughness, ${damage} damage marked: ${toughness as number - damage} left this turn`,
+    inPlay && p?.power !== undefined && `Printed ${p.power}/${p.toughness}`,
+  ].filter(Boolean).join(". ");
   return (
-    <span className={`pt-ov${flag}${shown.token || card.hidden ? " tile" : ""}`} title={inPlay && p?.power !== undefined ? `Printed ${p.power}/${p.toughness}` : undefined}>
-      {power}/{toughness}
+    <span className={`pt-ov${flag}${shown.token || card.hidden ? " tile" : ""}`} title={title || undefined}>
+      {power}/{damage > 0 ? <span className="pt-hurt">{(toughness as number) - damage}</span> : toughness}
     </span>
   );
 }

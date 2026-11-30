@@ -236,7 +236,7 @@ export function CardInspect({ card, loadDetails, ownerName, onClose }: {
     ref.current?.showModal();
   }, []);
   // Ask again when what's on the card changes (counters, tapped, zone…).
-  const stateKey = JSON.stringify([card.zone, card.counters, card.tapped, card.power, card.toughness, card.untapLock]);
+  const stateKey = JSON.stringify([card.zone, card.counters, card.tapped, card.power, card.toughness, card.damage, card.untapLock]);
   useEffect(() => {
     let live = true;
     void loadDetails?.(card.id).then((d) => live && setDetails(d));
@@ -278,6 +278,7 @@ export function CardInspect({ card, loadDetails, ownerName, onClose }: {
   const facts: string[] = [];
   if (details?.sick ?? card.sick) facts.push("Summoning sick");
   if (card.tapped) facts.push("Tapped");
+  if (inPlay && card.damage) facts.push(`${card.damage} damage marked this turn`);
   if (card.untapLock === "never") facts.push("Never untaps by itself");
   else if (card.untapLock === "next") facts.push("Doesn't untap during its next untap step");
   if (card.faceDown) facts.push("Face down");
