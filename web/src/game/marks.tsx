@@ -3,7 +3,8 @@
 // Drag a box over empty board space (or in a card viewer) to select the cards it touches, or
 // Shift/Ctrl/⌘-click cards to add or take them out. Esc or a click on empty space clears it.
 // While a prompt takes several cards (targets, discards, sacrifices), the same box picks the
-// choosable cards it touches instead.
+// choosable cards it touches instead. A box that first touches cards that are all picked (or, with
+// Shift/Ctrl/⌘, all selected) takes cards out instead of adding them.
 import { createContext, useContext, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { topLayerHost } from "./TopLayer";
@@ -52,8 +53,12 @@ export function useMarquee() {
     const container = e.currentTarget;
     const add = isMarkClick(e);
     const base = add ? new Set(live.current) : new Set<number>();
-    // Picking: the box adds what it touches to what's picked already, and never clears it.
+    // Picking: the box adds to what's picked already. Shift/Ctrl/⌘: to what's selected.
     const pick = livePick.current;
+    const start = pick ? pick.picked : [...base];
+    const had = new Set(start);
+    // Decided when the box first touches cards: all of them already in → it takes cards out.
+    let remove: boolean | null = null;
     const x0 = e.clientX, y0 = e.clientY;
     let moved = false;
     const move = (ev: MouseEvent) => {
@@ -62,15 +67,17 @@ export function useMarquee() {
       ev.preventDefault();
       const r = { left: Math.min(x0, ev.clientX), top: Math.min(y0, ev.clientY), right: Math.max(x0, ev.clientX), bottom: Math.max(y0, ev.clientY) };
       setBox({ x: r.left, y: r.top, w: r.right - r.left, h: r.bottom - r.top });
-      const hit = new Set(pick ? pick.picked : base);
+      const touched = new Set<number>();
       for (const el of container.querySelectorAll("[data-card-ids]")) {
         const b = el.getBoundingClientRect();
         if (b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom) {
-          idsOf(el).forEach((id) => (!pick || pick.canPick(id)) && hit.add(id));
+          idsOf(el).forEach((id) => (!pick || pick.canPick(id)) && touched.add(id));
         }
       }
-      if (pick) pick.set([...hit]);
-      else set(hit);
+      if (remove === null && touched.size) remove = had.size > 0 && [...touched].every((id) => had.has(id));
+      const next = remove ? start.filter((id) => !touched.has(id)) : [...new Set([...start, ...touched])];
+      if (pick) pick.set(next);
+      else set(next);
     };
     const up = () => {
       window.removeEventListener("mousemove", move);
