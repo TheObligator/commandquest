@@ -6,12 +6,12 @@
 // and (live games) its auto-yield settings. Lines run from each item to what it targets.
 // While you're choosing targets (a counterspell), spells you can target glow, and clicking one
 // targets it; "⋯" and right-click still open it.
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type Area, type Box, useFloatingBox } from "./floatingBox";
 import type { MenuSection } from "../components/CardMenu";
 import { CardImg } from "../components/CardImg";
-import { cached, imageUrl } from "../scryfall";
-import { tokenImage, usePreview } from "./cards";
+import { imageUrl, lookupVersion, onLookup, type ScryCard, wantPrinting } from "../scryfall";
+import { tableCard, tokenImage, usePreview } from "./cards";
 import { AbilityMarks } from "./AbilityMenu";
 import { stackText } from "./stackText";
 import { awayLabel, findCardEl, findPlayerEl, type Spot, spotOf } from "./locate";
@@ -25,20 +25,33 @@ const defaultBox = (area: Area): Box => {
   return { x: Math.max(8, Math.round((area.w - w) / 2)), y: Math.max(8, Math.round((area.h - h) / 2)), w, h };
 };
 
+/** The Scryfall card for an item's source: its owner's printing (as on the table), else by name. */
+function printing(s: StackItemView): ScryCard | undefined {
+  if (!s.card || s.card.hidden) return undefined;
+  const card = artOf(s.card);
+  return card.token || !card.name ? undefined : tableCard(card.name, card.art);
+}
+
 function art(s: StackItemView): string | undefined {
   if (!s.card || s.card.hidden) return undefined;
   const card = artOf(s.card);
   if (card.token) return tokenImage(card);
-  const sc = card.name ? cached({ name: card.name, quantity: 1, board: "main" }) : undefined;
+  const sc = printing(s);
   return sc && imageUrl(sc, "art_crop");
 }
 
 /** A spell (not an ability) shows its whole card: the image for that, or undefined to show the art and text. */
 function fullCard(s: StackItemView, size: "normal" | "large"): string | undefined {
   if (s.kind !== "Spell" || !s.card || s.card.hidden || s.card.token) return undefined;
-  const sc = s.card.name ? cached({ name: s.card.name, quantity: 1, board: "main" }) : undefined;
+  const sc = printing(s);
   return sc && imageUrl(sc, size);
 }
+
+/** The item's name as its printing has it: "Sonya Gomez, Learning Together" for that Loran of the Third Path. */
+const nameOfItem = (s: StackItemView) => (!s.card?.copyOf && printing(s)?.flavor_name) || s.name;
+
+/** Names the item's own card goes by in its text (its card name and its printing's). */
+const ownNames = (s: StackItemView) => [...new Set([s.card?.name ?? s.name, s.name, nameOfItem(s)])];
 
 /** Stack positions are numbered from the bottom: 1 resolves last. */
 const numberOf = (view: GameView, s: StackItemView) => view.stack.indexOf(s) + 1;
@@ -68,6 +81,13 @@ export function StackWindow(props: {
   const pickStack = (s: StackItemView) => !!onPickStack && !!(stackSelectable?.has(s.id) || stackChosen?.has(s.id));
   const pickCard = (s: StackItemView) => s.cardId !== undefined && !!onPick && !!(selectable?.has(s.cardId) || chosen?.has(s.cardId));
   const { box, ref, startDrag, onResizeEnd } = useFloatingBox(KEY, defaultBox);
+  // Re-render when a source's printing comes in from Scryfall.
+  useSyncExternalStore(onLookup, lookupVersion);
+  const printingKey = view.stack.map((s) => `${s.card?.name}|${s.card?.art ?? ""}`).join(",");
+  useEffect(() => {
+    for (const s of view.stack) if (s.card?.name && s.card.art && !s.card.hidden && !s.card.copyOf) wantPrinting(s.card.name, s.card.art);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [printingKey]);
   const listRef = useRef<HTMLOListElement>(null);
   const [open, setOpen] = useState<{ id: number; x: number; y: number } | null>(null);
   const setPreview = usePreview();
@@ -123,6 +143,7 @@ export function StackWindow(props: {
             const src = art(s);
             const whole = fullCard(s, "normal");
             const n = numberOf(view, s);
+            const name = nameOfItem(s);
             const targets = s.targets ?? [];
             const viaStack = pickStack(s);
             const pick = viaStack || pickCard(s);
@@ -133,7 +154,7 @@ export function StackWindow(props: {
                 className={`stk-item${open?.id === s.id ? " open" : ""}${pick && !picked ? " selectable" : ""}${picked ? " chosen" : ""}`}
                 data-stack-id={s.id}
                 style={{ "--seat": colorOf(s.controller) } as React.CSSProperties}
-                title={pick ? (picked ? `Untarget ${s.name}` : `Target ${s.name}`) : undefined}
+                title={pick ? (picked ? `Untarget ${name}` : `Target ${name}`) : undefined}
                 onClick={(e) => {
                   if (!pick) return openItem(e, s);
                   e.stopPropagation();
@@ -146,11 +167,11 @@ export function StackWindow(props: {
                 onMouseLeave={() => setPreview(null)}
               >
                 <span className="stk-num" aria-label={`Stack position ${n}`}>{n}</span>
-                <div className="stk-name">{s.name}</div>
+                <div className="stk-name">{name}</div>
                 {whole ? (
-                  <CardImg className="stk-card" src={whole} name={s.name} alt={s.name} draggable={false} />
+                  <CardImg className="stk-card" src={whole} name={name} alt={name} draggable={false} />
                 ) : src ? (
-                  <CardImg tiny className="stk-art" src={src} name={s.name} alt="" draggable={false} />
+                  <CardImg tiny className="stk-art" src={src} name={name} alt="" draggable={false} />
                 ) : (
                   <div className="stk-art none" />
                 )}
@@ -159,10 +180,10 @@ export function StackWindow(props: {
                   <span> · {s.controller === view.viewer ? "you" : nameOf(s.controller)}</span>
                   <AbilityMarks setting={s} />
                 </div>
-                {s.text && !whole && <p className="stk-text">{stackText(s.text, s.card?.name ?? s.name).text}</p>}
+                {s.text && !whole && <p className="stk-text">{stackText(s.text, ownNames(s)).text}</p>}
                 <footer className="stk-foot">
                   <span className="stk-targets">{targets.length ? `→ ${targets.map((t) => t.label).join(", ")}` : ""}</span>
-                  <button className="stk-more" aria-label={`More about ${s.name}`} onClick={(e) => openItem(e, s)}>
+                  <button className="stk-more" aria-label={`More about ${name}`} onClick={(e) => openItem(e, s)}>
                     ⋯
                   </button>
                 </footer>
@@ -229,29 +250,30 @@ function StackDetail(props: { item: StackItemView; number: number; x: number; y:
   }, [onClose]);
 
   const sections = menu.filter((s) => s.items.length);
-  const text = stackText(item.text ?? "", item.card?.name ?? item.name);
+  const text = stackText(item.text ?? "", ownNames(item));
   const whole = fullCard(item, "large");
+  const name = nameOfItem(item);
   return (
     <div ref={ref} className="stk-detail-wrap" style={pos} onContextMenu={(e) => (e.preventDefault(), e.stopPropagation())}>
       <article className="stk-detail" style={{ "--seat": "var(--accent)" } as React.CSSProperties}>
         <header>
           <h4>
-            <span className="stk-num inline">{props.number}</span> {item.name}
+            <span className="stk-num inline">{props.number}</span> {name}
           </h4>
           <button className="dialog-close" aria-label="Close" onClick={onClose}>×</button>
         </header>
         {whole ? (
-          <CardImg className="stk-card" src={whole} name={item.name} alt={item.name} draggable={false} />
+          <CardImg className="stk-card" src={whole} name={name} alt={name} draggable={false} />
         ) : (
-          props.src && <CardImg tiny className="stk-art" src={props.src} name={item.name} alt="" draggable={false} />
+          props.src && <CardImg tiny className="stk-art" src={props.src} name={name} alt="" draggable={false} />
         )}
         <div className="stk-kind">{item.kind}</div>
-        <p className="stk-full">{text.text || item.name}</p>
+        <p className="stk-full">{text.text || name}</p>
         {text.info.length > 0 && <p className="stk-full-info">{text.info.join(" · ")}</p>}
         {item.targets?.length ? <p className="stk-full-targets">Targets: {item.targets.map((t) => t.label).join(", ")}</p> : null}
         {/* Its settings go under the text, so they never cover the name or the art. */}
         {sections.length > 0 && (
-          <div className="card-menu stk-menu" role="menu" aria-label={`${item.name} settings`}>
+          <div className="card-menu stk-menu" role="menu" aria-label={`${name} settings`}>
             {sections.map((s, i) => (
               <div key={i} className="card-menu-section">
                 {s.title && <div className="card-menu-title">{s.title}</div>}

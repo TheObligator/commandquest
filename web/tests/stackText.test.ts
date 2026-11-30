@@ -27,3 +27,11 @@ test("stackText: drops an ability's lead-in naming its own card, and card ids an
     info: [],
   });
 });
+
+test("stackText: knows the card by its printing's name too", () => {
+  const raw = "Sonya Gomez, Learning Together (402) - Destroy up to one target artifact or enchantment.";
+  assert.deepEqual(stackText(raw, ["Loran of the Third Path", "Sonya Gomez, Learning Together"]), {
+    text: "Destroy up to one target artifact or enchantment.",
+    info: [],
+  });
+});

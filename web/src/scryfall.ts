@@ -40,6 +40,8 @@ export interface CardFace {
   type_line?: string;
   oracle_text?: string;
   flavor_text?: string;
+  /** A printing's own name for the card, e.g. a Universes Within or Star Trek printing's. */
+  flavor_name?: string;
   power?: string;
   toughness?: string;
   loyalty?: string;
@@ -71,6 +73,8 @@ export interface ScryCard {
   type_line: string;
   oracle_text?: string;
   flavor_text?: string;
+  /** A printing's own name for the card, e.g. a Universes Within or Star Trek printing's. */
+  flavor_name?: string;
   power?: string;
   toughness?: string;
   loyalty?: string;

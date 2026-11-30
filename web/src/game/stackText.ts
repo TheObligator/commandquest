@@ -15,11 +15,12 @@ export interface StackText {
 // The ids go, and so does that lead-in when it's the item's own card (the tile already says it).
 const ids = (s: string) => s.replace(/(?<=\S)\s*\(\d+\)/g, "");
 
-export function stackText(raw: string, source?: string): StackText {
+export function stackText(raw: string, source?: string | string[]): StackText {
+  const own = source === undefined ? undefined : Array.isArray(source) ? source : [source];
   const m = /\s*\[([^\[\]]*)\]\s*$/.exec(raw);
   let text = m ? raw.slice(0, m.index) : raw;
   const lead = /^(.+?) \(\d+\) - /.exec(text);
-  if (lead && (!source || lead[1] === source)) text = text.slice(lead[0].length);
+  if (lead && (!own || own.includes(lead[1]))) text = text.slice(lead[0].length);
   text = ids(text);
   if (!m) return { text, info: [] };
   const entries = m[1]
@@ -29,7 +30,7 @@ export function stackText(raw: string, source?: string): StackText {
     .filter(Boolean);
   const info = entries.filter((e) => {
     const value = e.slice(e.indexOf(":") + 1).trim();
-    return !source || value !== source;
+    return !own || !own.includes(value);
   });
   return { text, info };
 }
