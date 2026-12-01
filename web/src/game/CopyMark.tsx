@@ -1,5 +1,5 @@
-// The top-left marker on a copy, which can look just like the real card: a dashed blue pill with the
-// copy symbol (a clone: COPY), or the token and copy symbols (a token copy). A plain token gets none:
+// The top-left marker on a card that looks just like a real card but isn't: a dashed blue pill with
+// the token symbol (a token copy: TOKEN) or the copy symbol (a clone: COPY). A plain token gets none:
 // its token art already says it's a token. Hovering it says what it copies; a small card shows just
 // the symbol.
 import { useState } from "react";
@@ -30,18 +30,17 @@ export function CopyMark({ card }: { card: CardView }) {
   return (
     <>
       <span
-        className={`copy-mark${k.copy ? " is-copy" : ""}`}
+        className="copy-mark"
         aria-label={title}
         onPointerEnter={(e) => setAt(e.currentTarget.getBoundingClientRect())}
         onPointerLeave={() => setAt(null)}
       >
-        {k.token && <i className="ms ms-token cm-token" />}
-        {k.copy && <i className="ms ms-ability-copy cm-copy" />}
-        <b>COPY</b>
+        <i className={`ms ${k.token ? "ms-token" : "ms-ability-copy"}`} />
+        <b>{k.token ? "TOKEN" : "COPY"}</b>
       </span>
       {at && (
         <HoverTip at={at} className="copy">
-          <strong><i className="ms ms-ability-copy" />{title}</strong>
+          <strong><i className={`ms ${k.token ? "ms-token" : "ms-ability-copy"}`} />{title}</strong>
           <p>
             {k.token
               ? "Not a card. If it leaves the battlefield, it stops existing."
