@@ -172,6 +172,17 @@ test("tuckedUnder: auras and equipment go under their permanent, whoever control
   assert.equal(piles.flat().length, 2);
 });
 
+test("a face-down permanent you can see has its hidden face tucked right under its token", () => {
+  const v = (id: number, extra: Partial<CardView> = {}): CardView => ({ id, owner: "me", controller: "me", zone: "battlefield", ...extra });
+  const bf = [v(1, { name: "Exalted Angel", faceDown: true, types: ["Creature"] }), v(2, { name: "Rancor", attachedTo: 1 }), v(3, { hidden: true, faceDown: true })];
+  const [angel, theirs] = boardCards(bf, tuckedUnder([{ battlefield: bf, exile: [] }]));
+  // The aura first, the hidden face last: nearest the token.
+  assert.deepEqual(angel.tucked?.map((c) => [c.id, !!c.faceShown]), [[2, false], [1, true]]);
+  assert.equal(angel.faceShown, undefined, "the permanent itself shows its token");
+  // One nobody here can see: nothing tucked under it.
+  assert.equal(theirs.tucked, undefined);
+});
+
 test("dragging selected cards together keeps their shape; cards in the way move aside", async () => {
   const { moveGroup } = await import("../src/game/view.ts");
   const at = (arr: Record<number, { row: number; col: number }>, id: number) => [arr[id].row, arr[id].col];

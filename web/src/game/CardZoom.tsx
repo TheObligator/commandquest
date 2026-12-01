@@ -9,7 +9,7 @@ import { retryDelay, retryUrl } from "../retry";
 import { cached, imageUrl, isSideways, rulings, type CardFace, type Ruling } from "../scryfall";
 import { NoPicture } from "../components/CardImg";
 import { Spinner, Waiting } from "../components/Spinner";
-import { CardBack, cardImage, tableCard, tokenImage, useCardLookup, type Preview } from "./cards";
+import { CardBack, cardImage, tableCard, tokenImage, useCardLookup, useTableCards, type Preview } from "./cards";
 import type { CardAbility } from "./abilities";
 import { AbilityMark } from "./AbilityMenu";
 import { withoutGained } from "./gained";
@@ -17,13 +17,13 @@ import { AffectedList, GainedList } from "./GainedMarks";
 import { ChangedBy, ChangedMarks } from "./ChangedMarks";
 import { OriginalCard, copyTitle } from "./CopyMark";
 import type { CardDetails } from "./useLiveGame";
-import { artOf, type CardView } from "./view";
+import { artOf, isFaceDownPermanent, type CardView } from "./view";
 
 /** How long the pointer rests on a card before it's shown large. */
 export const HOVER_ZOOM_MS = 350;
 
 function bigImage(card: CardView): string | undefined {
-  if (card.hidden) return tokenImage(card); // a face-down permanent's Morph or Manifest token
+  if (card.hidden || isFaceDownPermanent(card)) return tokenImage(card); // a face-down permanent's Morph or Manifest token
   card = artOf(card);
   if (card.token) return tokenImage(card);
   const sc = card.name ? tableCard(card.name, card.art) : undefined;
@@ -33,7 +33,7 @@ function bigImage(card: CardView): string | undefined {
 /** Printed sideways (a battle, a split card): shown turned so it reads like a normal card. */
 function sideways(card: CardView): boolean {
   card = artOf(card);
-  if (card.hidden || card.token || !card.name) return false;
+  if (card.hidden || isFaceDownPermanent(card) || card.token || !card.name) return false;
   const sc = cached({ name: card.name, quantity: 1, board: "main" });
   return !!sc && isSideways(sc);
 }
@@ -69,7 +69,7 @@ export function usePreloadZoom(cards: CardView[]) {
 /** The small image the table already has, shown enlarged until the large one is here. */
 function smallImage(card: CardView): string | undefined {
   card = artOf(card);
-  return card.hidden ? undefined : card.token ? tokenImage(card) : cardImage(card.name, "normal", card.art);
+  return card.hidden || isFaceDownPermanent(card) ? tokenImage(card) : card.token ? tokenImage(card) : cardImage(card.name, "normal", card.art);
 }
 
 /** The large image, over the small one (enlarged, with a spinner) until it arrives. */
@@ -152,7 +152,7 @@ export function HoverZoom({ preview }: { preview: Preview | null }) {
   const src = bigImage(card);
   return (
     <div ref={ref} className={`hover-zoom${src && sideways(card) ? " is-sideways" : ""}`} style={pos ?? { left: -9999, top: 0 }} aria-hidden>
-      {card.hidden ? (
+      {(card.hidden || isFaceDownPermanent(card)) && !src ? (
         <CardBack />
       ) : src ? (
         <Turned on={sideways(card)}>
@@ -170,11 +170,30 @@ export function HoverZoom({ preview }: { preview: Preview | null }) {
         </div>
       )}
       <OriginalCard card={card} />
+      <HiddenFace card={card} />
       {shown.note && <p className="hz-note">{shown.note}</p>}
       {shown.status?.map((t, i) => <p key={i} className="hz-note hz-status">{t}</p>)}
       <ChangedBy card={card} className="hz-note ct-by" />
       <AffectedList affected={card.affected} />
       <GainedList gained={card.gained} />
+    </div>
+  );
+}
+
+/** Under a face-down permanent's token, for those who may look at it: the card it really is. */
+function HiddenFace({ card, large }: { card: CardView; large?: boolean }) {
+  useTableCards();
+  const mine = !card.hidden && isFaceDownPermanent(card) && !!card.name;
+  useCardLookup(mine ? card.name : undefined, mine ? card.art : undefined);
+  if (!mine) return null;
+  const src = cardImage(card.name, "normal", card.art);
+  return (
+    <div className={`copy-original face-down-face${large ? " large" : ""}`}>
+      {src ? <img src={src} alt={card.name} /> : <span className="co-blank">{card.name}</span>}
+      <span>
+        <small>Face down</small>
+        <b>{card.name}</b>
+      </span>
     </div>
   );
 }
@@ -295,8 +314,9 @@ export function CardInspect({ card, loadDetails, ownerName, onClose }: {
       <button className="dialog-close" aria-label="Close" onClick={() => ref.current?.close()}>×</button>
       <div className="ci-grid">
         <div className="ci-image">
-          {src ? <Turned on={sideways(card)}><BigImage src={src} small={smallImage(card)} alt={card.name ?? ""} /></Turned> : card.hidden ? <CardBack /> : <div className="hz-tile"><strong>{card.name}</strong><ImageWait card={card} /></div>}
+          {src ? <Turned on={sideways(card)}><BigImage src={src} small={smallImage(card)} alt={card.name ?? ""} /></Turned> : card.hidden || isFaceDownPermanent(card) ? <CardBack /> : <div className="hz-tile"><strong>{card.name}</strong><ImageWait card={card} /></div>}
           {card.original && <OriginalCard card={card} large />}
+          <HiddenFace card={card} large />
         </div>
         <div className="ci-text">
           <div className="ci-head">

@@ -35,6 +35,10 @@ export interface CardState {
   /** A nontoken copy (Clone as Caller of the Pack): the card it really is, and its printing. */
   original?: { name: string; art?: string };
   faceDown?: boolean;
+  /** A face-down permanent: the token it's pictured as (see `CardView`). */
+  faceDownKey?: string;
+  faceDownSet?: string;
+  faceDownNumber?: string;
   /** Players allowed to look at this card while it's face down or in a hidden zone, besides the zone's normal rules. */
   visibleTo?: string[];
   power?: number;
@@ -161,6 +165,11 @@ export interface CardView {
   faceDownKey?: string;
   faceDownSet?: string;
   faceDownNumber?: string;
+  /**
+   * Client only: the stand-in tucked under a face-down permanent you can see, showing its hidden
+   * face (the permanent itself shows its Morph or Manifest token).
+   */
+  faceShown?: boolean;
   name?: string;
   types?: string[];
   tapped?: boolean;
@@ -392,6 +401,7 @@ function redactFace(card: CardState, viewer: string): CardView {
   if (card.zone === "battlefield") {
     // Face-down permanents are 2/2 creatures with no name (CR 708.2); tapped and counters are public.
     v.types = ["Creature"];
+    if (card.faceDownKey) Object.assign(v, { faceDownKey: card.faceDownKey, faceDownSet: card.faceDownSet, faceDownNumber: card.faceDownNumber });
     v.power = card.power ?? 2;
     v.toughness = card.toughness ?? 2;
     if (card.tapped) v.tapped = true;
@@ -730,8 +740,16 @@ export function tuckedUnder(players: { battlefield: CardView[]; exile: CardView[
 export function boardCards(battlefield: CardView[], tucked: Map<number, CardView[]>): CardView[] {
   const away = new Set<number>();
   for (const list of tucked.values()) for (const c of list) away.add(c.id);
-  return battlefield.filter((c) => !away.has(c.id)).map((c) => (tucked.has(c.id) ? { ...c, tucked: tucked.get(c.id) } : c));
+  return battlefield.filter((c) => !away.has(c.id)).map((c) => {
+    const under = tucked.get(c.id) ?? [];
+    // A face-down permanent you can see: its token on top, its hidden face tucked right under it.
+    const face = c.faceDown && !c.hidden ? [{ ...c, faceShown: true, tucked: undefined }] : [];
+    return under.length || face.length ? { ...c, tucked: [...under, ...face] } : c;
+  });
 }
+
+/** A face-down permanent as itself (not its tucked hidden face): shown as its token, or the card back. */
+export const isFaceDownPermanent = (c: CardView) => !!c.faceDown && c.zone === "battlefield" && !c.faceShown;
 
 export const commanderTax = (p: PlayerState) => 2 * p.commanderCasts;
 

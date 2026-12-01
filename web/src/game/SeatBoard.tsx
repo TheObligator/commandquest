@@ -472,7 +472,7 @@ function Battlefield(props: Parameters<typeof SeatBoard>[0] & { isMe: boolean; h
             {previewing
               ? ghosts[r].map(({ pile: g, bumped }) => (
                   <div key={`ghost-${g.key}`} className={["slot", "bf-preview", g.cards[0].tapped && "tapped", bumped && "bumped"].filter(Boolean).join(" ")} style={{ gridColumn: g.col + 1 }} aria-hidden>
-                    <div className="bf-card"><CardFace card={g.cards[0]} knownFaceDown={g.cards[0].faceDown && !g.cards[0].hidden} /></div>
+                    <div className="bf-card"><CardFace card={g.cards[0]} asToken /></div>
                   </div>
                 ))
               : dropAt?.row === r && <div className="bf-ghost" style={{ gridColumn: dropAt.col + 1 }} aria-hidden />}
@@ -530,7 +530,7 @@ function Battlefield(props: Parameters<typeof SeatBoard>[0] & { isMe: boolean; h
                     className={["bf-card", n > 1 && "pile", c.sick && "sick", c.attacking && "attacking", c.blocking && "blocking"].filter(Boolean).join(" ")}
                     style={{ "--n": Math.min(n, 4) } as React.CSSProperties}
                   >
-                    <CardFace card={c} knownFaceDown={c.faceDown && !c.hidden} />
+                    <CardFace card={c} asToken />
                     <CardBadges card={c} />
                     {n > 1 && <span className="pile-count" title={`${n} cards in this pile`}><small>×</small>{n}</span>}
                   </div>
@@ -561,7 +561,7 @@ function Tucked(props: Parameters<typeof SeatBoard>[0] & { card: CardView; host:
   const marks = useMarks();
   const exiled = t.zone === "exile";
   // Someone else's aura on this permanent (Pacifism on your creature): whose it is, in their colour.
-  const other = !exiled && t.controller !== host.controller;
+  const other = !exiled && !t.faceShown && t.controller !== host.controller;
   const tag = exiled ? "Exiled" : other ? (t.controller === viewer ? "You" : nameOf(t.controller)) : null;
   // What it's actually under: the pile is keyed by the bottom permanent, but a card can be held by
   // (or attached to) another card in the pile (the land under Strata Scythe, on a creature).
@@ -584,9 +584,9 @@ function Tucked(props: Parameters<typeof SeatBoard>[0] & { card: CardView; host:
         else if (!exiled && t.controller === viewer) props.onTap?.(id);
       }}
       onContextMenu={props.onMenu && ((e) => props.onMenu!(e, { kind: "card", card: t, where: exiled ? "zone" : "battlefield" }))}
-      aria-label={`${t.name ?? "Face-down card"}, ${exiled ? `exiled with ${heldBy ?? host.name ?? "a face-down card"}` : `attached to ${attachedTo ?? host.name ?? "a face-down card"}`}`}
+      aria-label={t.faceShown ? `${t.name}, face down under its token` : `${t.name ?? "Face-down card"}, ${exiled ? `exiled with ${heldBy ?? host.name ?? "a face-down card"}` : `attached to ${attachedTo ?? host.name ?? "a face-down card"}`}`}
     >
-      <CardFace card={t} knownFaceDown={t.faceDown && !t.hidden} />
+      <CardFace card={t} knownFaceDown={t.faceDown && !t.hidden && !t.faceShown} />
       {tag && <span className="tucked-tag">{tag}</span>}
     </div>
   );

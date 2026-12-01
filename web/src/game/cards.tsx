@@ -9,7 +9,7 @@ import { CounterBadges } from "./Counters";
 import { CopyMark } from "./CopyMark";
 import { ChangedMarks } from "./ChangedMarks";
 import { GainedMarks, keywordRows } from "./GainedMarks";
-import { artOf, type CardView } from "./view";
+import { artOf, isFaceDownPermanent, type CardView } from "./view";
 
 /** Loads Scryfall data for these card names once; re-renders when it arrives. */
 export function useCardData(names: string[]) {
@@ -102,8 +102,9 @@ export function CardBack({ label }: { label?: string }) {
 }
 
 /** The face of a card at any size. Width comes from the parent (`--cw`). */
-export function CardFace({ card, size = "normal", knownFaceDown }: { card: CardView; size?: "small" | "normal"; knownFaceDown?: boolean }) {
-  if (card.hidden) {
+export function CardFace({ card, size = "normal", knownFaceDown, asToken }: { card: CardView; size?: "small" | "normal"; knownFaceDown?: boolean; asToken?: boolean }) {
+  // On the table a face-down permanent shows its token even to those who can see it (its face is tucked under it).
+  if (card.hidden || (asToken && isFaceDownPermanent(card))) {
     const spec = faceDownSpec(card);
     return spec ? <FaceDownFace spec={spec} /> : <CardBack />;
   }
@@ -161,11 +162,11 @@ function useTokenArt(spec: ReturnType<typeof tokenSpec>) {
 const FACE_DOWN_TOKENS: Record<string, string> = { morph: "Morph", manifest: "Manifest", cloaked: "A Mysterious Creature" };
 
 /**
- * A face-down permanent you can't see: the Morph, Manifest or disguise/cloak token it's pictured
+ * A face-down permanent: the Morph, Manifest or disguise/cloak token it's pictured
  * as, from the set that turned it face down.
  */
 export function faceDownSpec(card: CardView) {
-  if (!card.hidden || !card.faceDown || card.zone !== "battlefield" || !card.faceDownKey) return undefined;
+  if (!isFaceDownPermanent(card) || !card.faceDownKey) return undefined;
   const kind = /^t:([a-z]+)\|/.exec(card.faceDownKey)?.[1];
   const name = kind && FACE_DOWN_TOKENS[kind];
   return name ? { name, key: card.faceDownKey, set: card.faceDownSet, number: card.faceDownNumber, art: undefined } : undefined;

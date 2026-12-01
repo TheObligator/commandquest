@@ -209,7 +209,8 @@ export function midGame(names: string[], count: number): GameState {
   put(ME, "command", [["Atraxa, Praetors' Voice", { commander: true }]]);
   put(ME, "battlefield", ["Command Tower", "Forest", "Forest", "Forest", "Island", "Island", "Plains", "Swamp", "Breeding Pool", "Hallowed Fountain",
     "Mosswort Bridge", "Sol Ring", "Arcane Signet", "Birds of Paradise", ["Deepglow Skate", { counters: { "+1/+1": 2 } }], "Evolution Sage",
-    "Hardened Scales", "Doubling Season"]);
+    "Hardened Scales", "Doubling Season",
+    ["Exalted Angel", { faceDown: true, visibleTo: [ME], types: ["Creature"], power: 2, toughness: 2, faceDownKey: "t:morph|KTK|11", faceDownSet: "tktk", faceDownNumber: "11" }]]);
   put(ME, "graveyard", ["Cultivate", "Counterspell", "Swords to Plowshares"]);
   put(ME, "exile", [["Craterhoof Behemoth", { faceDown: true, visibleTo: [ME], exileStatus: [{ kind: "with", source: "Mosswort Bridge", sourceController: ME }] }], // its hideaway
     ["Ancestral Vision", { counters: { Time: 2 }, exileStatus: [{ kind: "suspended", time: 2 }] }]]);
@@ -229,7 +230,8 @@ export function midGame(names: string[], count: number): GameState {
   lib("opp2", 2, 58);
   put("opp2", "command", [["The Ur-Dragon", { commander: true }]]);
   put("opp2", "battlefield", ["Miirym, Sentinel Wyrm", "Old Gnawbone", "Dragonlord's Servant", ["Dragon", { token: true }], "Command Tower", "Jungle Shrine",
-    "Savage Lands", "Forest", "Forest", "Mountain", "Island", "Swamp", "Plains", "Dragon's Hoard", "Herald's Horn", "Arcane Signet"]);
+    "Savage Lands", "Forest", "Forest", "Mountain", "Island", "Swamp", "Plains", "Dragon's Hoard", "Herald's Horn", "Arcane Signet",
+    ["Lightning Greaves", { faceDown: true, types: ["Creature"], power: 2, toughness: 2, faceDownKey: "t:manifest|FRF|4", faceDownSet: "tfrf", faceDownNumber: "4" }]]);
   put("opp2", "graveyard", ["Beast Within", "Cultivate", "Sol Ring"]);
   put("opp2", "exile", ["Scion of the Ur-Dragon"]);
   put("opp2", "hand", ["Forest", "Scion of the Ur-Dragon", "Chaos Warp"]);
