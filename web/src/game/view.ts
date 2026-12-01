@@ -63,6 +63,8 @@ export interface CardState {
   exileStatus?: ExileStatus[];
   /** An aura, equipment or fortification: the permanent it's attached to (any player's). */
   attachedTo?: number;
+  /** Its controller's Ring-bearer. */
+  ringBearer?: boolean;
 }
 
 /**
@@ -89,6 +91,34 @@ export interface PlayerState {
   commanderDamage: Record<string, number>;
   /** Times the commander has been cast from the command zone (tax is 2 per cast). */
   commanderCasts: number;
+  /** Live games: the same per commander (partners each count to 21 on their own), with its name. */
+  commanderDamageFrom?: { owner: string; card: number; name: string; damage: number }[];
+  /** Live games: what the player is or has besides cards (the initiative, the Ring, their dungeon…). */
+  designations?: Designations;
+}
+
+/** A dungeon's room: what it does and the rooms it leads to (by name). */
+export interface DungeonRoom {
+  name: string;
+  text?: string;
+  next: string[];
+}
+
+export interface Designations {
+  initiative?: boolean;
+  monarch?: boolean;
+  /** The city's blessing (ascend). */
+  blessing?: boolean;
+  /** 1 to 4 (4 is max speed). */
+  speed?: number;
+  /** The Ring: how many times it has tempted them, and their Ring-bearer (a card id) if they have one. */
+  ring?: { level: number; bearer?: number; bearerName?: string };
+  /** The dungeon they're in: `room` is the room they're in, `visited` every room so far (`room` last). */
+  dungeon?: { id: number; name: string; room?: string; rooms: DungeonRoom[]; visited: string[] };
+  /** Names of the dungeons they've completed. */
+  completed?: string[];
+  /** Their emblems (card ids in their command zone). */
+  emblems?: number[];
 }
 
 export interface StackItem {
@@ -115,6 +145,8 @@ export interface GameState {
   active: string;
   step: StepId;
   log: string[];
+  /** Day or night, once a card has made it one. */
+  dayNight?: "day" | "night";
 }
 
 /** A card as one player sees it. `hidden` means its face is unknown to that player. */
@@ -190,6 +222,8 @@ export interface CardView {
   untapLock?: "next" | "never";
   /** Live games: a double-faced permanent that can transform (by hand). */
   transformable?: boolean;
+  /** Live games: its controller's Ring-bearer. */
+  ringBearer?: boolean;
 }
 
 export interface PlayerView extends PlayerState {
@@ -263,6 +297,8 @@ export interface GameView {
   freePlay?: boolean;
   /** Live games: rewinding (docs/rewind.md). Missing when the game doesn't allow it. */
   rewind?: RewindView;
+  /** Live games: day or night, once a card has made it one. */
+  dayNight?: "day" | "night";
   /** Players (ids) who let you search their library right now. */
   searching?: string[];
   /** Live games: your cards you can use right now (cast, play or activate). */
@@ -398,6 +434,7 @@ export function viewFor(state: GameState, viewer: string): GameView {
     active: state.active,
     step: state.step,
     log: state.log,
+    dayNight: state.dayNight,
   };
 }
 

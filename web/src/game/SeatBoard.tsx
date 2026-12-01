@@ -11,6 +11,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { ManaCost } from "../components/ManaCost";
 import { CardBack, CardBadges, CardFace, CostOverlay, previewFor, usePreview } from "./cards";
 import type { AttackHover, CombatDragMode } from "./AttackArrows";
+import { DesignationChips, type PieceWindowKind } from "./Designations";
 import { idsOf, isMarkClick, useMarks, useMarquee } from "./marks";
 import type { OpenMenu } from "./TableBoard";
 import { arrange, boardCards, dropRow, isPermanentCard, moveCards, moveGroup, shownRows, usedCols, type Arrangement, type CardView, type Pile, type PlayerView, type Row } from "./view";
@@ -89,6 +90,10 @@ export function SeatBoard(props: {
   onPayPool?: (color: string) => void;
   /** Which colors in the pool can pay it; all of them when missing. */
   payPool?: string[];
+  /** Open a player's dungeon map or Ring window (from their header chips). */
+  onOpenPiece?: (owner: string, kind: PieceWindowKind) => void;
+  /** Show a player's emblems. */
+  onEmblems?: (owner: string) => void;
   /** Cast one of your commanders (partners are two cards). */
   onCastCommander?: (id: number) => void;
   onFocus?: () => void;
@@ -163,10 +168,11 @@ export function SeatBoard(props: {
         <span className="sb-life" title="Life">{p.life}</span>
         {p.poison > 0 && <span className="sb-poison" title="Poison counters">☠ {p.poison}</span>}
         {Object.entries(p.counters ?? {}).map(([kind, n]) => (
-          <span key={kind} className="sb-pcounter" title={`${n} ${kind.toLowerCase()} counter${n === 1 ? "" : "s"}`}>
-            {PLAYER_COUNTER_ICON[kind.toLowerCase()] ?? "●"} {n} <small>{kind}</small>
+          <span key={kind} className={`sb-pcounter pc-${kind.toLowerCase()}`} title={counterHint(kind, n, isMe ? "your" : "their")}>
+            {PLAYER_COUNTER_ICON[kind.toLowerCase()] ?? "●"} {n} <small>{kind.toLowerCase()}</small>
           </span>
         ))}
+        {props.onOpenPiece && props.onEmblems && <DesignationChips p={p} viewer={viewer} onOpen={props.onOpenPiece} onEmblems={props.onEmblems} />}
         {Object.entries(p.mana ?? {}).filter(([, n]) => n > 0).length > 0 && (
           <span className="sb-pool" title="Mana pool: floating mana, gone at the end of the step">
             {Object.entries(p.mana ?? {}).filter(([, n]) => n > 0).map(([x, n]) => (
@@ -180,11 +186,22 @@ export function SeatBoard(props: {
             ))}
           </span>
         )}
-        {cmdDmg.map(([from, n]) => (
-          <span key={from} className="sb-cmd" style={{ "--from": colorOf(from) } as React.CSSProperties} title={`${n} commander damage from ${nameOf(from)}'s commander (21 loses)`}>
-            ♛ {n}
-          </span>
-        ))}
+        {p.commanderDamageFrom
+          ? p.commanderDamageFrom.map((c) => (
+              <span
+                key={c.card}
+                className={`sb-cmd${cmdLevel(c.damage)}`}
+                style={{ "--from": colorOf(c.owner) } as React.CSSProperties}
+                title={`${isMe ? "You've" : `${p.name} has`} taken ${c.damage} combat damage from ${c.name} (${c.owner === p.id ? (isMe ? "your own" : "their own") : `${nameOf(c.owner)}'s`} commander). 21 from one commander loses the game: ${Math.max(0, 21 - c.damage)} more.`}
+              >
+                ♛ <small>{shortName(c.name)}</small> {c.damage}<small>/21</small>
+              </span>
+            ))
+          : cmdDmg.map(([from, n]) => (
+              <span key={from} className={`sb-cmd${cmdLevel(n)}`} style={{ "--from": colorOf(from) } as React.CSSProperties} title={`${n} commander damage from ${nameOf(from)}'s commander (21 loses)`}>
+                ♛ {n}<small>/21</small>
+              </span>
+            ))}
         <span className="sb-spacer" />
         {props.onFocus && (
           <button className="sb-focus" onClick={props.onFocus} title={props.focused ? "Back to the table (Esc, or double-click the board)" : "Enlarge this board (or double-click it)"} aria-pressed={props.focused}>
@@ -585,6 +602,27 @@ function attackClass(atk: Parameters<typeof SeatBoard>[0]["attack"], seat: strin
 
 /** Icons for common player counters (anything else gets a dot and its name). */
 const PLAYER_COUNTER_ICON: Record<string, string> = { energy: "⚡", experience: "★", rad: "☢", ticket: "🎟" };
+
+/** What a player counter does, for its tooltip. */
+function counterHint(kind: string, n: number, whose: string): string {
+  const s = n === 1 ? "" : "s";
+  switch (kind.toLowerCase()) {
+    case "rad":
+      return `${n} rad counter${s}. At the beginning of ${whose} precombat main phase: mill ${n} card${s}, then for each nonland card milled lose 1 life and remove a rad counter.`;
+    case "energy":
+      return `${n} energy (${whose} to pay {E} costs with).`;
+    case "experience":
+      return `${n} experience counter${s}.`;
+    case "ticket":
+      return `${n} ticket counter${s}.`;
+    default:
+      return `${n} ${kind.toLowerCase()} counter${s}.`;
+  }
+}
+
+/** Commander damage close to 21: a warning (15+), then danger (18+). */
+const cmdLevel = (n: number) => (n >= 18 ? " danger" : n >= 15 ? " warn" : "");
+const shortName = (n: string) => n.split(",")[0];
 
 /** The drag picture for several cards off a board: the grabbed card on a stack of the others. */
 function groupDragImage(e: React.DragEvent<HTMLElement>, board: HTMLElement, ids: number[]) {

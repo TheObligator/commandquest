@@ -276,6 +276,41 @@ export function midGame(names: string[], count: number): GameState {
   put("opp2", "battlefield", ["Oblivion Ring"]);
   const ring = find("opp2", "Oblivion Ring");
   if (ring && has("opp1")) put("opp1", "exile", [["Goblin Bombardment", { exileStatus: [{ kind: "with", source: "Oblivion Ring", sourceController: "opp2", sourceId: ring.id }] }]]);
+  // What players are or have besides cards: the initiative and Undercity, the monarch and rad
+  // counters, the Ring and its bearer, speed, and commander damage close to lethal.
+  s.dayNight = "day";
+  const room = (name: string, text: string, ...next: string[]) => ({ name, text, next });
+  s.players[0].designations = {
+    initiative: true,
+    dungeon: {
+      id: -1, name: "Undercity", room: "Lost Well", visited: ["Secret Entrance", "Lost Well"],
+      rooms: [
+        room("Secret Entrance", "Search your library for a basic land card, reveal it, put it into your hand, then shuffle.", "Forge", "Lost Well"),
+        room("Forge", "Put two +1/+1 counters on target creature.", "Trap!", "Arena"),
+        room("Lost Well", "Scry 2.", "Arena", "Stash"),
+        room("Trap!", "Target player loses 5 life.", "Archive"),
+        room("Arena", "Goad target creature.", "Archive", "Catacombs"),
+        room("Stash", "Create a Treasure token.", "Catacombs"),
+        room("Archive", "Draw a card.", "Throne of the Dead Three"),
+        room("Catacombs", "Create a 4/1 black Skeleton creature token with menace.", "Throne of the Dead Three"),
+        room("Throne of the Dead Three", "Reveal the top ten cards of your library. Put a creature card from among them onto the battlefield with three +1/+1 counters on it. It gains hexproof until your next turn. Then shuffle."),
+      ],
+    },
+  };
+  if (has("opp1")) {
+    s.players[1].designations = { monarch: true };
+    s.players[1].counters = { Rad: 3 };
+  }
+  const miirym = find("opp2", "Miirym, Sentinel Wyrm");
+  if (miirym) {
+    miirym.ringBearer = true;
+    s.players[2].designations = { ring: { level: 2, bearer: miirym.id, bearerName: miirym.name }, speed: 3 };
+  }
+  const yuriko = find("opp3", "Yuriko, the Tiger's Shadow");
+  if (yuriko) {
+    s.players[0].commanderDamage = { opp3: 16 };
+    s.players[0].commanderDamageFrom = [{ owner: "opp3", card: yuriko.id, name: yuriko.name, damage: 16 }];
+  }
   log(s, "Turn 9 · your turn.");
   return s;
 }

@@ -820,7 +820,7 @@ export interface TokenSpec {
   art?: string;
 }
 
-const TOKEN_STORE = "cq.scryfall.tokens.v3"; // v3: the right side of two-role token printings
+const TOKEN_STORE = "cq.scryfall.tokens.v4"; // v4: dungeons, The Initiative, The Ring… (v3: two-role token printings)
 const tokenArtMem = new Map<string, { url: string | null; at: number }>();
 const tokenArtInflight = new Map<string, Promise<string | undefined>>();
 let tokenStoreLoaded = false;
@@ -894,6 +894,16 @@ async function regularPrint(c: ScryCard, face = 0): Promise<string | undefined> 
   }
 }
 
+/**
+ * A token printing, or another game piece that isn't a card in a deck: a dungeon ("Dungeon"), The
+ * Ring ("Emblem"), The Monarch or Speed (type "Card", printed as tokens). Not a real card that a
+ * collector number of a token set happens to hit.
+ */
+function isGamePiece(c: ScryCard): boolean {
+  const types = [c.type_line, ...(c.card_faces ?? []).map((f) => f.type_line)].join(" ");
+  return /token|dungeon|emblem/i.test(types) || /token/.test(c.layout ?? "");
+}
+
 /** The URL marked to show upside down (see `UPSIDE_DOWN`). */
 const sideUp = (url: string | undefined, upsideDown: boolean) => (url && upsideDown ? url + UPSIDE_DOWN : url);
 
@@ -913,7 +923,7 @@ async function findTokenArt(spec: TokenSpec): Promise<string | undefined> {
       const c = await getJson<ScryCard>(`${API}/cards/${encodeURIComponent(set)}/${encodeURIComponent(number)}`);
       const { face, upsideDown } = tokenFace(c, spec.name);
       const url = imageUrl(c, "normal", face);
-      if (url && /token/i.test(c.type_line ?? c.card_faces?.[0]?.type_line ?? "")) return sideUp((await regularPrint(c, face)) ?? url, upsideDown);
+      if (url && isGamePiece(c)) return sideUp((await regularPrint(c, face)) ?? url, upsideDown);
     } catch {
       // not on Scryfall under that number: try the next, then search
     }
@@ -927,6 +937,8 @@ async function findTokenArt(spec: TokenSpec): Promise<string | undefined> {
     tries.push(`t:token !"${name}" c=${colors}${pt}`);
   }
   tries.push(`t:token !"${name}"`);
+  // Not tokens to Scryfall: dungeons, The Initiative, The Monarch, The Ring, City's Blessing, Speed.
+  tries.push(`!"${name}" (t:dungeon or t:emblem or layout:token or layout:double_faced_token) include:extras`);
   // Role tokens are named by their role on Scryfall's two-role printings ("Royal // Virtuous").
   if (/ role$/i.test(name)) tries.push(`t:token t:role !"${name.replace(/ role$/i, "")}"`);
   for (const q of tries) {

@@ -48,7 +48,68 @@ body.in-game .game { height: calc(100dvh - 16px); }
 .seat-board.out { opacity: .55; }
 .sb-pcounter { font-size: .74rem; font-weight: 700; color: var(--text); padding: 1px 6px; border-radius: 999px; background: rgb(255 255 255 / 8%); white-space: nowrap; }
 .sb-pcounter small { font-weight: 500; color: var(--muted); }
-.sb-cmd { font-size: .72rem; padding: 1px 7px; border-radius: 99px; font-weight: 700; color: var(--from); background: color-mix(in srgb, var(--from) 20%, transparent); border: 1px solid color-mix(in srgb, var(--from) 45%, transparent); }
+.sb-cmd { font-size: .72rem; padding: 1px 7px; border-radius: 99px; font-weight: 700; color: var(--from); background: color-mix(in srgb, var(--from) 20%, transparent); border: 1px solid color-mix(in srgb, var(--from) 45%, transparent); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sb-cmd small { font-weight: 500; opacity: .75; }
+/* Commander damage near 21: amber from 15, red and pulsing from 18. */
+.sb-cmd.warn { box-shadow: 0 0 0 1px #e0a84f; }
+.sb-cmd.warn::after { content: " ⚠"; color: #e0a84f; }
+.sb-cmd.danger { color: #ffd0d0; background: rgb(200 50 50 / 35%); border-color: #e06a6a; animation: cmd-danger 1.6s ease-in-out infinite; }
+.sb-cmd.danger::after { content: " ⚠"; color: #ff8a8a; }
+@keyframes cmd-danger { 50% { box-shadow: 0 0 10px 1px rgb(224 106 106 / 60%); } }
+.sb-pcounter.pc-rad { color: #c9f27a; background: rgb(140 200 40 / 16%); border: 1px solid rgb(160 220 60 / 45%); }
+.sb-pcounter.pc-rad small { color: #a7c96a; }
+.sb-pcounter.pc-energy { color: #ffe27a; }
+
+/* A player's designations (initiative, monarch, Ring, dungeon…): chips with the game piece's art. */
+.sb-head { flex-wrap: wrap; row-gap: 3px; container-type: inline-size; }
+.dz-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px 1px 2px; border-radius: 999px; font: 600 .72rem/1.4 inherit; white-space: nowrap; border: 1px solid; cursor: default; }
+button.dz-chip { cursor: pointer; }
+.dz-chip b { color: var(--accent); font-weight: 700; }
+.dz-chip small { font-weight: 500; opacity: .8; }
+.dz-icon { width: 18px; height: 18px; border-radius: 50%; object-fit: cover; object-position: 50% 24%; flex: none; display: inline-grid; place-items: center; font-style: normal; font-size: .7rem; background: #2a2f37; }
+.dz-gold { color: #f6d488; background: #2b2210; border-color: #c99a3c; }
+.dz-stone { color: #d8dee9; background: #1c212a; border-color: #5f6b80; }
+.dz-ring { color: #f0d89a; background: #241d0e; border-color: #b8913a; }
+.dz-blue { color: #cfdcf5; background: #1a2130; border-color: #7a8fb3; }
+.dz-red { color: #f3c3b4; background: #2a1712; border-color: #b0563f; }
+button.dz-chip:hover { filter: brightness(1.2); }
+/* Narrow boards: just the art, the words on hover. */
+@container (max-width: 420px) {
+  .dz-chip { font-size: 0; gap: 0; padding: 1px; }
+  .dz-chip b, .dz-chip small { font-size: .7rem; padding: 0 4px 0 2px; }
+}
+.ring-bearer { position: absolute; top: -7px; right: -5px; font-size: max(11px, calc(var(--cw) * .16)); filter: drop-shadow(0 1px 2px #000); }
+.slot:has(.ring-bearer) .bf-card { box-shadow: 0 0 0 2px #d8b04a, 0 0 10px rgb(216 176 74 / 45%); border-radius: 6px; }
+
+/* A dungeon's map, or the Ring's abilities: a floating window like the revealed cards'. */
+.piece-window .pw-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--seat); flex: none; }
+.pw-body { display: flex; gap: 14px; align-items: flex-start; }
+.pw-card { flex: 0 0 min(190px, 34%); }
+.pw-card img { width: 100%; border-radius: 9px; display: block; }
+.pw-card-none { aspect-ratio: 488 / 680; border-radius: 9px; background: #1d222a; display: grid; place-items: center; color: var(--muted); font-size: .8rem; text-align: center; padding: 8px; }
+.pw-none { color: var(--muted); }
+.dg-map { flex: 1; min-width: 0; position: relative; display: flex; flex-direction: column; gap: 16px; }
+.dg-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.dg-lines line { stroke: #4b5563; stroke-width: 1.5; }
+.dg-lines line.on { stroke: var(--seat); stroke-width: 2; }
+.dg-level { display: flex; gap: 7px; justify-content: center; position: relative; }
+.dg-room { flex: 1; max-width: 170px; background: #1d222a; border: 1px solid #333b47; border-radius: 7px; padding: 5px 7px; font-size: .72rem; line-height: 1.3; color: #aab3c0; position: relative; }
+.dg-room b { display: block; font-size: .78rem; color: #e6ebf2; }
+.dg-room.done { opacity: .6; }
+.dg-room.here { border: 2px solid var(--seat); background: color-mix(in srgb, var(--seat) 14%, #161a20); color: #e6ebf2; box-shadow: 0 0 0 3px color-mix(in srgb, var(--seat) 25%, transparent); }
+.dg-room.next { border: 1px dashed var(--accent); }
+.dg-tag { position: absolute; top: -9px; right: 6px; font-size: .62rem; font-weight: 700; background: var(--seat); color: #0b0d12; border-radius: 4px; padding: 0 5px; white-space: nowrap; }
+.dg-tag.dg-next { background: #3a2f17; color: #f6d488; font-weight: 600; }
+.dg-legend { font-size: .72rem; color: var(--muted); margin: 2px 0 0 !important; }
+.rg-panel { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.rg-head { font-size: .82rem; }
+.rg-bearer { color: #f0d89a; cursor: help; }
+.rg-level { display: flex; gap: 8px; align-items: flex-start; font-size: .78rem; line-height: 1.35; padding: 6px 8px; border-radius: 7px; border: 1px solid #333b47; background: #1d222a; color: #8893a3; }
+.rg-level i { font-style: normal; font-weight: 700; }
+.rg-level.lit { border: 2px solid #d8b04a; background: #241d0e; color: #f6e2a8; }
+.ps-daynight { text-align: center; font-size: .72rem; font-weight: 700; padding: 2px 4px; border-radius: 6px; cursor: help; }
+.ps-daynight.day { color: #ffd77a; background: rgb(255 200 80 / 12%); border: 1px solid rgb(255 200 80 / 40%); }
+.ps-daynight.night { color: #b8c8ff; background: rgb(110 130 230 / 14%); border: 1px solid rgb(130 150 240 / 40%); }
 .sb-count { font-size: .8rem; color: var(--muted); white-space: nowrap; }
 .sb-focus { background: none; border: 1px solid var(--line); color: var(--muted); border-radius: 6px; width: 24px; height: 24px; cursor: pointer; padding: 0; line-height: 1; }
 .sb-focus:hover { color: var(--text); border-color: var(--seat); }

@@ -7,6 +7,8 @@
 import { Fragment } from "react";
 import { STEPS, removesVitalStop, toggleForAll, toggleStop, type StepId, type TableStops } from "./phases";
 import { confirmVitalStop } from "./useLandCheck";
+import { usePreview } from "./cards";
+import { pieceCard } from "./Designations";
 
 export interface StepPick {
   title: string;
@@ -29,6 +31,11 @@ const SHORT: Record<StepId, string> = {
   MAIN2: "Main 2", END_OF_TURN: "End", CLEANUP: "Clean",
 };
 
+const DAY_NIGHT = {
+  day: "It's day. If the active player casts no spells during their turn, it becomes night next turn.",
+  night: "It's night. If the active player casts two or more spells during their turn, it becomes day next turn.",
+};
+
 /** Divider shown above the first step of these phases. */
 const DIVIDERS: Partial<Record<string, string>> = { Combat: "combat", "Postcombat main": "main", Ending: "ending" };
 
@@ -48,7 +55,11 @@ export function PhaseStrip(props: {
   onPerOpponent: (on: boolean) => void;
   /** Picking a step on the strip for something else: clicks choose it (`whose`: "ME", "OPP" or a player's id) instead of setting stops. */
   pick?: StepPick;
+  /** Day or night, once a card has made it one. */
+  dayNight?: "day" | "night";
 }) {
+  const setPreview = usePreview();
+  const { dayNight } = props;
   const { pick } = props;
   const { me, opponents, stops, onChange, activePlayer, step: current, turn, priority, perOpponent } = props;
   const oppIds = opponents.map((o) => o.id);
@@ -61,6 +72,16 @@ export function PhaseStrip(props: {
         <strong>{myTurn ? "Your turn" : `${active?.name ?? "Opp"}'s turn`}</strong>
         <span>T{turn}</span>
       </div>
+      {dayNight && (
+        <div
+          className={`ps-daynight ${dayNight}`}
+          onMouseEnter={() => setPreview({ card: pieceCard(dayNight === "day" ? "Day" : "Night", me.id), note: DAY_NIGHT[dayNight] })}
+          onMouseLeave={() => setPreview(null)}
+          title={DAY_NIGHT[dayNight]}
+        >
+          {dayNight === "day" ? "☀ Day" : "☾ Night"}
+        </div>
+      )}
       <div className={`ps-priority${priority ? " on" : ""}`} role="status">
         <i /> {priority ? "Priority" : "Waiting"}
       </div>

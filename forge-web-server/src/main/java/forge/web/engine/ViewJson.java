@@ -139,6 +139,20 @@ public final class ViewJson {
                 cmdDmg.put(id(owner), total);
             }
         }
+        // The same, per commander (partners count separately toward 21), with its name.
+        ArrayNode cmdFrom = null;
+        for (PlayerView owner : seating) {
+            for (CardView c : commanders(owner)) {
+                int n = p.getCommanderDamage(c);
+                if (n > 0) {
+                    ObjectNode e = (cmdFrom == null ? cmdFrom = o.putArray("commanderDamageFrom") : cmdFrom).addObject();
+                    e.put("owner", id(owner));
+                    e.put("card", c.getId());
+                    e.put("name", c.getCurrentState() == null ? c.getName() : c.getCurrentState().getOracleName());
+                    e.put("damage", n);
+                }
+            }
+        }
         int casts = 0;
         for (CardView c : commanders(p)) {
             casts += p.getCommanderCast(c);
@@ -316,6 +330,9 @@ public final class ViewJson {
             if (c.getDamage() > 0) {
                 o.put("damage", c.getDamage());
             }
+        }
+        if (c.isRingBearer()) {
+            o.put("ringBearer", true);   // public: whoever the Ring tempted chose it
         }
         if (c.isSick() && state.getType().isCreature()) {
             o.put("sick", true);

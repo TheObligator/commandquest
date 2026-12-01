@@ -23,6 +23,7 @@ import { DEFAULT_PRESET, presetFromStops, stopsFromPreset, type StopPreset, type
 import { SeatBoard, type PopZone, type ZoneName } from "./SeatBoard";
 import { prune, tuckedUnder, type Arrangement, type CardView, type GameView, type StackItemView } from "./view";
 import { useKeyHint, Kbd } from "./useHotkeys";
+import { PieceWindow, type PieceWindowKind } from "./Designations";
 import { ZoneViewer } from "./ZoneViewer";
 import { ZoneWindow } from "./ZoneWindow";
 import type { MoveCards } from "./zoneDrop";
@@ -247,6 +248,10 @@ export function TableBoard(props: {
   /** Your order for your hand, on your screen only (handOrder.ts). */
   const [handOrder, setHandOrder] = useState<number[]>([]);
   const [zone, setZone] = useState<{ owner: string; zone: ZoneName } | null>(null);
+  /** A player's dungeon map or Ring window, opened from their header. */
+  const [piece, setPiece] = useState<{ owner: string; kind: PieceWindowKind } | null>(null);
+  /** Whose emblems are shown. */
+  const [emblemsOf, setEmblemsOf] = useState<string | null>(null);
   /** Zones popped out into windows of their own, oldest first; the last one focused is in front. */
   const [pops, setPops] = useState<{ owner: string; zone: PopZone }[]>([]);
   const [frontPop, setFrontPop] = useState("");
@@ -434,6 +439,8 @@ export function TableBoard(props: {
           onPayPool={isMe ? props.onPayPool : undefined}
           payPool={isMe ? props.payPool : undefined}
           onCastCommander={isMe ? props.onCastCommander : undefined}
+          onOpenPiece={(owner, kind) => setPiece((was) => (was?.owner === owner && was.kind === kind ? null : { owner, kind }))}
+          onEmblems={setEmblemsOf}
           onFocus={() => setFocused(opts.focusedView ? null : id)}
           focused={opts.focusedView}
           line={layout === "stacked" && !opts.focusedView}
@@ -563,6 +570,7 @@ export function TableBoard(props: {
             perOpponent={st.perOpponent}
             onPerOpponent={st.setPerOpponent}
             pick={props.pickStep}
+            dayNight={v.dayNight}
           />
           <div className="strip-actions">
             <button className="btn small" onClick={() => void st.save()} title="Use these stops in every new game (per seat, in turn order after you)">Save stops</button>
@@ -616,6 +624,19 @@ export function TableBoard(props: {
           playable={props.playable}
           selectable={props.selectable}
           chosen={props.chosen}
+          onMenu={openMenu}
+        />
+      )}
+      {piece && seatOf(piece.owner) && (
+        <PieceWindow key={`${piece.owner}:${piece.kind}`} player={seatOf(piece.owner)!} kind={piece.kind} viewer={me} onClose={() => setPiece(null)} />
+      )}
+      {emblemsOf && seatOf(emblemsOf) && (
+        <ZoneViewer
+          title={`${emblemsOf === me ? "Your" : seatOf(emblemsOf)!.name + "'s"} emblems`}
+          cards={seatOf(emblemsOf)!.command.filter((c) => seatOf(emblemsOf)!.designations?.emblems?.includes(c.id))}
+          viewer={me}
+          nameOf={nameOf}
+          onClose={() => setEmblemsOf(null)}
           onMenu={openMenu}
         />
       )}

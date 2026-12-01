@@ -135,6 +135,7 @@ public final class Recording {
             Affected.annotate(game, seen, json);
             ExileStatus.annotate(game, seen, json);
             Changed.annotate(game, seen, json);
+            Designations.annotate(game, seen, json);
             ObjectNode now = normalize(seen);
             ObjectNode patch = last == null ? now.deepCopy() : diff(last, now);
             log(patch);

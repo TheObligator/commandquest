@@ -471,6 +471,7 @@ public final class BrowserSeat implements IRemote {
             Affected.annotate(live, view, json);
             ExileStatus.annotate(live, view, json);
             Changed.annotate(live, view, json);
+            Designations.annotate(live, view, json);
             if (live != null) {
                 ManaUndo.annotate(live, live.getPlayer(me.getId()), view);
             }
