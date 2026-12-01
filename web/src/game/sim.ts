@@ -256,6 +256,9 @@ export function midGame(names: string[], count: number): GameState {
   };
   put(ME, "battlefield", ["Rancor"]);
   attach(find(ME, "Rancor"), find(ME, "Deepglow Skate"));
+  // A role token: the second side of Scryfall's "Royal // Virtuous" printing, shown that way up.
+  put(ME, "battlefield", [["Virtuous Role", { token: true, types: ["Enchantment"], tokenSet: "twoc", tokenNumber: "2" }]]);
+  attach(find(ME, "Virtuous Role"), find(ME, "Deepglow Skate"));
   const hideaway = find(ME, "Craterhoof Behemoth", "exile");
   const bridge = find(ME, "Mosswort Bridge");
   if (hideaway?.exileStatus?.[0].kind === "with" && bridge) hideaway.exileStatus[0].sourceId = bridge.id;

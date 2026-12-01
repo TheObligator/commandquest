@@ -90,6 +90,10 @@ button.zone-tile:hover .zt-card { outline: 2px solid var(--accent-2); }
   border-radius: 5% / 3.6%; container-type: inline-size; box-shadow: 0 1px 4px rgb(0 0 0 / 60%); cursor: pointer; }
 .slot.tapped .tucked-card { left: calc((var(--ch) - var(--cw)) / 2); }
 .tucked-card:hover { box-shadow: 0 0 0 2px var(--accent-2), 0 4px 12px rgb(0 0 0 / 50%); }
+/* The second role of a two-role token (upside down) has the printing's copyright strip above its
+   name: lift it so the name bar is what peeks out. The card on top covers the gap it leaves. */
+.tucked-card .card-face img[data-upside-down] { transform: translateY(-6%) rotate(180deg); }
+.tucked-card .card-face { overflow: hidden; }
 .tucked-card.exiled .card-face img { filter: grayscale(.5) brightness(.75); }
 .tucked-card.foreign { box-shadow: 0 0 0 2px var(--from), 0 1px 4px rgb(0 0 0 / 60%); }
 .tucked-card.selectable { box-shadow: 0 0 0 2px var(--accent-2, #ffd27a), 0 0 12px rgb(255 210 122 / 45%); }

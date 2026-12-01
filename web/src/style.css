@@ -1316,3 +1316,6 @@ dialog.share-dialog { width: min(440px, calc(100vw - 32px)); display: grid; gap:
 .browse-stats { display: flex; gap: 12px; align-items: center; margin-top: 6px !important; }
 .browse-more { justify-content: center; margin-top: 18px; }
 .printings-more { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px; padding: 6px 0 4px; }
+
+/* The second role of a two-role token printing ("Royal // Virtuous"): Scryfall's one image has it upside down. */
+img[data-upside-down] { transform: rotate(180deg); }

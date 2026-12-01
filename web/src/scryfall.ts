@@ -12,6 +12,7 @@
 //  - Cards looked up by name come from our own copy of Scryfall's bulk data when the site has one
 //    (src/carddata.ts), so most of them need no API request at all.
 
+import { tokenFace, UPSIDE_DOWN } from "./tokenFace";
 import { retryDelay } from "./retry";
 import { capJson } from "./app/storageRoom";
 import { CARD_DATA_VERSION, decode, isTokenLike, lookupNames, shardOf, trimCard, type CardDataManifest, type StoredCard } from "./carddata";
@@ -819,7 +820,7 @@ export interface TokenSpec {
   art?: string;
 }
 
-const TOKEN_STORE = "cq.scryfall.tokens.v2";
+const TOKEN_STORE = "cq.scryfall.tokens.v3"; // v3: the right side of two-role token printings
 const tokenArtMem = new Map<string, { url: string | null; at: number }>();
 const tokenArtInflight = new Map<string, Promise<string | undefined>>();
 let tokenStoreLoaded = false;
@@ -879,7 +880,7 @@ export function tokenArt(spec: TokenSpec): Promise<string | undefined> {
  * Commander's surge foils), and Forge picks either. Show the regular print of the same art, so one
  * player's tokens don't come out in two different finishes.
  */
-async function regularPrint(c: ScryCard): Promise<string | undefined> {
+async function regularPrint(c: ScryCard, face = 0): Promise<string | undefined> {
   if (!c.finishes || c.finishes.includes("nonfoil")) return undefined;
   try {
     // Raw search (not `search`): its cards are trimmed and lose `finishes`.
@@ -887,11 +888,14 @@ async function regularPrint(c: ScryCard): Promise<string | undefined> {
     const page = await getJson<{ data: ScryCard[] }>(`${API}/cards/search?${new URLSearchParams({ q, unique: "prints" })}`);
     const regular = page.data.filter((p) => p.finishes?.includes("nonfoil") && imageUrl(p, "normal"));
     const hit = regular.find((p) => p.illustration_id && p.illustration_id === c.illustration_id) ?? regular.find((p) => p.artist === c.artist);
-    return hit ? imageUrl(hit, "normal") : undefined;
+    return hit ? imageUrl(hit, "normal", face) : undefined;
   } catch {
     return undefined;
   }
 }
+
+/** The URL marked to show upside down (see `UPSIDE_DOWN`). */
+const sideUp = (url: string | undefined, upsideDown: boolean) => (url && upsideDown ? url + UPSIDE_DOWN : url);
 
 async function findTokenArt(spec: TokenSpec): Promise<string | undefined> {
   if (spec.art) {
@@ -907,8 +911,9 @@ async function findTokenArt(spec: TokenSpec): Promise<string | undefined> {
   for (const [set, number] of prints) {
     try {
       const c = await getJson<ScryCard>(`${API}/cards/${encodeURIComponent(set)}/${encodeURIComponent(number)}`);
-      const url = imageUrl(c, "normal");
-      if (url && /token/i.test(c.type_line ?? c.card_faces?.[0]?.type_line ?? "")) return (await regularPrint(c)) ?? url;
+      const { face, upsideDown } = tokenFace(c, spec.name);
+      const url = imageUrl(c, "normal", face);
+      if (url && /token/i.test(c.type_line ?? c.card_faces?.[0]?.type_line ?? "")) return sideUp((await regularPrint(c, face)) ?? url, upsideDown);
     } catch {
       // not on Scryfall under that number: try the next, then search
     }
@@ -922,10 +927,15 @@ async function findTokenArt(spec: TokenSpec): Promise<string | undefined> {
     tries.push(`t:token !"${name}" c=${colors}${pt}`);
   }
   tries.push(`t:token !"${name}"`);
+  // Role tokens are named by their role on Scryfall's two-role printings ("Royal // Virtuous").
+  if (/ role$/i.test(name)) tries.push(`t:token t:role !"${name.replace(/ role$/i, "")}"`);
   for (const q of tries) {
     const page = await search(q, "prints");
     const hit = page.cards.find((c) => imageUrl(c, "normal"));
-    if (hit) return imageUrl(hit, "normal");
+    if (hit) {
+      const { face, upsideDown } = tokenFace(hit, spec.name);
+      return sideUp(imageUrl(hit, "normal", face), upsideDown);
+    }
   }
   return undefined;
 }

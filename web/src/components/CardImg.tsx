@@ -4,6 +4,7 @@
 // often, for as long as it's on screen (and right away when the tab or the network comes back),
 // so a picture that failed once doesn't stay blank for the rest of a game. It's one <img> in a
 // wrapper the same size, so styles for `.somewhere img` still apply.
+import { UPSIDE_DOWN } from "../tokenFace";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { retryDelay, retryUrl } from "../retry";
 
@@ -78,7 +79,9 @@ function Picture({ src, name, tiny, className, ...img }: Props) {
         key={attempt}
         ref={ref}
         className={className}
-        src={retryUrl(src, attempt)}
+        src={retryUrl(src.replace(UPSIDE_DOWN, ""), attempt)}
+        // The second role of a two-role token printing: the image turned 180° (see tokenFace).
+        data-upside-down={src.endsWith(UPSIDE_DOWN) || undefined}
         onLoad={() => arrived("arrived")}
         onError={() => {
           loaded.delete(src);
