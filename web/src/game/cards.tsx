@@ -193,8 +193,9 @@ export function PTOverlay({ card }: { card: CardView }) {
   // A token's base P/T is in Forge's token key ("t:r_1_1_goblin|…"); a name lookup could find another token's.
   const tokenBase = /^t:[a-z]+_(\d+)_(\d+)_/.exec(card.tokenKey ?? "");
   const shown = artOf(card);
-  const p = card.hidden ? undefined : shown.token ? (tokenBase ? { power: tokenBase[1], toughness: tokenBase[2] } : undefined) : printed(shown.name);
   const inPlay = card.zone === "battlefield";
+  // Face down on the battlefield it's a plain 2/2: what's printed on its hidden face doesn't count.
+  const p = card.hidden || (inPlay && card.faceDown) ? undefined : shown.token ? (tokenBase ? { power: tokenBase[1], toughness: tokenBase[2] } : undefined) : printed(shown.name);
   const power = inPlay ? card.power : p?.power;
   const toughness = inPlay ? card.toughness : p?.toughness;
   if (power === undefined || toughness === undefined) return null;

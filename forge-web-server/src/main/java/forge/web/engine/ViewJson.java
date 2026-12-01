@@ -277,6 +277,15 @@ public final class ViewJson {
         } else {
             o.put("hidden", true);
         }
+        if (onBattlefield && c.isFaceDown()) {
+            // A face-down permanent is what its face-down state says (a 2/2 creature for morph,
+            // manifest, disguise and cloak; CR 708.2), for everyone. Its controller also sees the
+            // face it hides (the name and art above), but the types it has now are these.
+            ArrayNode types = o.putArray("types");
+            for (CoreType t : state.getType().getCoreTypes()) {
+                types.add(t.name());
+            }
+        }
         // Counters are public wherever the card is (time counters on a suspended card in exile).
         if (c.getCounters() != null && !c.getCounters().isEmpty()) {
             ObjectNode counters = o.putObject("counters");

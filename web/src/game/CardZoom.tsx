@@ -274,7 +274,7 @@ export function CardInspect({ card, loadDetails, ownerName, onClose }: {
   const isCreature = card.types?.includes("Creature");
   const printed = faces[0];
   const pt = inPlay && isCreature && card.power !== undefined ? `${card.power}/${card.toughness}` : undefined;
-  const ptDiff = pt && printed?.power !== undefined && pt !== `${printed.power}/${printed.toughness}`;
+  const ptDiff = pt && !card.faceDown && printed?.power !== undefined && pt !== `${printed.power}/${printed.toughness}`;
   const facts: string[] = [];
   if (details?.sick ?? card.sick) facts.push("Summoning sick");
   if (card.tapped) facts.push("Tapped");
