@@ -300,7 +300,7 @@ public final class GameHub {
                 int id = m.path("id").asInt();
                 act(c, ctl -> {
                     note(c, m);
-                    click(c, ctl, id, null, null);
+                    click(c, ctl, id, null, null, m.path("confirmed").asBoolean(false));
                 });
             }
             case "actions" -> {
@@ -313,7 +313,7 @@ public final class GameHub {
                 String label = m.path("label").asText(null);
                 act(c, ctl -> {
                     note(c, m);
-                    click(c, ctl, id, ability, label);
+                    click(c, ctl, id, ability, label, m.path("confirmed").asBoolean(false));
                 });
             }
             case "player" -> {
@@ -745,7 +745,7 @@ public final class GameHub {
      * from the card's menu, which answers Forge's "which ability?" if it asks. If the click does
      * nothing, the browser gets a {@code notice} saying why.
      */
-    private void click(Conn c, IGameController ctl, int id, Integer ability, String label) {
+    private void click(Conn c, IGameController ctl, int id, Integer ability, String label, boolean confirmed) {
         Game g = game(c);
         BrowserSeat seat = seat(c);
         Card card = g == null ? null : g.findById(id);
@@ -771,6 +771,23 @@ public final class GameHub {
         }
         if (who != null && priorityInput(ctl) && Explain.noTargets(card, who, ability, label)) {
             notice(c, "Nothing it can target right now.");
+            return;
+        }
+        // A spell a permanent will counter the moment it's cast (Chalice of the Void): ask first.
+        // "Cast anyway" sends the same click back with confirmed.
+        String countered = who != null && !confirmed && priorityInput(ctl) && g.getPhaseHandler().getPriorityPlayer() == who
+                ? forge.web.engine.CounterWarning.check(card, who, ability, label) : null;
+        if (countered != null) {
+            ObjectNode o = msg("castWarning");
+            o.put("id", id);
+            if (ability != null) {
+                o.put("ability", ability);
+            }
+            if (label != null) {
+                o.put("label", label);
+            }
+            o.put("message", countered);
+            send(c, o);
             return;
         }
         boolean used;

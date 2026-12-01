@@ -235,6 +235,14 @@ export interface DeckPayload {
   tokens?: Record<string, string>;
 }
 
+/** The server's warning before a cast: something will counter this spell as soon as it's cast. */
+export interface CastWarning {
+  id: number;
+  ability?: number;
+  label?: string;
+  message: string;
+}
+
 export function useLiveGame() {
   const token = useAuthToken();
   const [status, setStatus] = useState<LiveStatus>("connecting");
@@ -248,6 +256,9 @@ export function useLiveGame() {
   const [searchList, setSearchList] = useState<LibraryList | null>(null);
   const searchOwner = useRef<string | null>(null);
   const [notice, setNotice] = useState<{ message: string; n: number } | null>(null);
+  // A spell a permanent would counter the moment it's cast (Chalice of the Void): the server asks
+  // before casting it; castAnyway sends the click again, confirmed.
+  const [castWarning, setCastWarning] = useState<CastWarning | null>(null);
   /** Revealed cards waiting to be looked at, oldest first. */
   const [shown, setShown] = useState<LiveShown[]>([]);
   const shownCount = useRef(0);
@@ -425,6 +436,9 @@ export function useLiveGame() {
             if (m.owner && m.owner === searchOwner.current) setSearchList({ top: 0, cards: m.cards ?? [], owner: m.owner });
             else setLibraryList({ top: m.top ?? 0, cards: m.cards ?? [], owner: m.owner });
             break;
+          case "castWarning":
+            setCastWarning({ id: m.id, ability: m.ability, label: m.label, message: m.message });
+            break;
           case "notice":
             setNotice((n) => ({ message: m.message, n: (n?.n ?? 0) + 1 }));
             break;
@@ -506,6 +520,14 @@ export function useLiveGame() {
     ask,
     error,
     notice,
+    castWarning,
+    /** Cast it after all (castWarning), or not. */
+    castAnyway(go: boolean): void {
+      const w = castWarning;
+      setCastWarning(null);
+      if (!w || !go) return;
+      void send(w.ability !== undefined ? { t: "ability", id: w.id, ability: w.ability, label: w.label, confirmed: true } : { t: "card", id: w.id, confirmed: true });
+    },
     shown,
     /** The prompt's button the server is taking a while to answer, if any: it spins and the others wait. */
     sent,

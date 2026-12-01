@@ -1047,6 +1047,12 @@ dialog.drag-window.dragging-window, dialog.drag-window.dragging-window * { curso
 .mana-loss .ml-pool { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 10px; font-size: 1.3rem; }
 .mana-loss .ml-pool b { font-size: .85rem; margin-left: 2px; color: var(--muted); }
 .mana-loss .ml-text { margin: 0 0 14px; line-height: 1.45; font-size: .9rem; }
+.cast-warning h3 { color: var(--danger, #ef6b6b); }
+.cast-warning .cw-head { margin: 0 0 10px; line-height: 1.45; font-size: .9rem; }
+.cast-warning .cw-rule { margin: 0 0 14px; padding: 8px 10px; border-left: 3px solid var(--danger, #ef6b6b); border-radius: 4px; background: rgb(255 255 255 / 4%); font-size: .85rem; line-height: 1.4; color: var(--muted); }
+.cast-warning .cw-rule b { color: var(--text); margin-right: 4px; }
+.cast-warning .cw-rule b::after { content: ":"; }
+.cast-warning img.sym { display: inline; width: 1em; height: 1em; vertical-align: -.12em; margin: 0 1px; }
 
 /* Exiled cards: why they're there (suspended, foretold, can play…) on a ribbon, the rest under the name and on hover. */
 .exile-ribbon { position: absolute; left: 5%; right: 5%; bottom: 4%; z-index: 2; text-align: center; font-size: max(7px, calc(var(--cw) * .075)); font-weight: 700; letter-spacing: .03em; text-transform: uppercase; line-height: 1.25; padding: 2px 3px; border-radius: 4px; background: rgb(13 15 21 / 90%); border: 1px solid #5a6178; color: #e0e4ee; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }

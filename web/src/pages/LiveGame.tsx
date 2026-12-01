@@ -31,6 +31,7 @@ import { ManaDialog, type ManaDialogCard } from "../game/ManaDialog";
 import { painText, symbols } from "../game/manaPlan";
 import { useLandCheck } from "../game/useLandCheck";
 import { ManaLossDialog } from "../game/ManaLossDialog";
+import { CastWarningDialog } from "../game/CastWarningDialog";
 import type { AutoPassMode, PassKind } from "../game/phases";
 import { tokenArtMap } from "../tokens";
 import { useDeckTokens } from "../useDeckTokens";
@@ -1311,6 +1312,9 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
     ) : null}
     {game.prompt?.pay && !game.ask && <PayPrompt prompt={game.prompt} pool={view.players[0].mana} game={{ ok, cancel, payFree: game.payFree, payPool: game.payPool, sent: game.sent }} />}
     </TopLayer>
+    {game.castWarning && (
+      <CastWarningDialog key={game.castWarning.message} message={game.castWarning.message} onCast={() => game.castAnyway(true)} onCancel={() => game.castAnyway(false)} />
+    )}
     {manaLoss && pool && (
       <ManaLossDialog
         pool={pool}
