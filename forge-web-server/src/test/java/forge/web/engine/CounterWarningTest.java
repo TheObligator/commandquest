@@ -89,9 +89,11 @@ public class CounterWarningTest {
 
             String bolt = warn(g, me, "Lightning Bolt");
             Assert.assertNotNull(bolt, "Chalice on 1 counters Lightning Bolt");
-            Assert.assertTrue(bolt.startsWith("Chalice of the Void will counter Lightning Bolt as soon as you cast it."), bolt);
+            Assert.assertTrue(bolt.startsWith("Chalice of the Void has 1 charge counter, so it will counter Lightning Bolt (mana value 1) as soon as you cast it."), bolt);
             Assert.assertNull(warn(g, me, "Overrun"), "nothing on 5");
-            Assert.assertNotNull(warn(g, me, "Wurmcoil Engine"), "Chalice on 6 counters a 6-drop");
+            String wurm = warn(g, me, "Wurmcoil Engine");
+            Assert.assertNotNull(wurm, "Chalice on 6 counters a 6-drop");
+            Assert.assertTrue(wurm.startsWith("Chalice of the Void has 6 charge counters, so it will counter Wurmcoil Engine (mana value 6)"), wurm);
             Assert.assertNull(warn(g, me, "Carnage Tyrant"), "Carnage Tyrant can't be countered");
             Assert.assertNotNull(warn(g, me, "Llanowar Elves"), "a 1-drop creature is countered too");
 

@@ -98,8 +98,31 @@ public final class CounterWarning {
                 }
                 String rule = t.toString();
                 rule = rule == null ? "" : rule.trim();
-                return host.getName() + " will counter " + card.getName() + " as soon as you cast it."
-                        + (rule.isEmpty() ? "" : " " + host.getName() + ": " + rule);
+                String counters = countersBehind(host, t);
+                String head = counters != null
+                        ? host.getName() + " has " + counters + ", so it will counter " + card.getName() + " (mana value " + card.getCMC() + ")"
+                        : host.getName() + " will counter " + card.getName();
+                return head + " as soon as you cast it." + (rule.isEmpty() ? "" : " " + host.getName() + ": " + rule);
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The counters on the permanent that pick which spells it counters, as "1 charge counter": for
+     * a trigger whose mana value check reads them (Chalice of the Void's "mana value equal to the
+     * number of charge counters"). Null for any other trigger.
+     */
+    static String countersBehind(Card host, Trigger t) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("cmc(?:EQ|LE|GE|LT|GT|NE)([A-Za-z]\\w*)")
+                .matcher(t.getParamOrDefault("ValidCard", ""));
+        while (m.find()) {
+            String svar = host.getSVar(m.group(1));
+            if (svar != null && svar.startsWith("Count$CardCounters.")) {
+                String type = svar.substring("Count$CardCounters.".length());
+                int n = host.getCounters(forge.game.card.CounterType.getType(type));
+                String name = type.toLowerCase(java.util.Locale.ROOT).replace('_', ' ');
+                return n + " " + name + " counter" + (n == 1 ? "" : "s");
             }
         }
         return null;
