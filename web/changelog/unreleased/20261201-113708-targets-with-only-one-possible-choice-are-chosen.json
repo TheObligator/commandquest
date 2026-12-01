@@ -1,5 +1,5 @@
 {
   "category": "improved",
-  "title": "Targets with only one possible choice are chosen for you; spells like Decimate can't be started without all their targets, and each target says what it's targeted as. Proliferate and helpful \"up to\" targets start with the good picks chosen, ready to confirm.",
+  "title": "Targets with only one possible choice are chosen for you; spells like Decimate can't be started without all their targets, and each target says what it's targeted as. Proliferate and \"up to\" targets start with the likely picks chosen (your one creature for a counter, the one creature an opponent controls, one from each opponent), ready to confirm.",
   "date": "2026-12-01T11:37:08.943Z"
 }
