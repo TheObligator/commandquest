@@ -176,6 +176,9 @@ button.zone-tile:hover .zt-card { outline: 2px solid var(--accent-2); }
 .hand-card { pointer-events: auto; }
 .hand-card { --cw: 96px; position: relative; flex: none; width: var(--cw); aspect-ratio: 488 / 680; padding: 0; border: 0; background: none; border-radius: 5% / 3.6%; cursor: grab; transition: transform .12s, box-shadow .12s; }
 .hand-card:hover { transform: translateY(-9px); box-shadow: 0 10px 22px rgb(0 0 0 / 55%); }
+/* Sorting your hand: see-through copies where the dragged cards will go; the cards themselves fold away. */
+.hand-card.hand-ghost { pointer-events: none; opacity: .6; outline: 2px dashed #c79bff; outline-offset: 2px; transform: translateY(-8px); cursor: grabbing; }
+.hand-card.leaving { width: 0; margin-right: -8px; visibility: hidden; }
 .hand-card.selected { transform: translateY(-10px); outline: 3px solid var(--accent); outline-offset: 1px; }
 
 /* ---- Action rail ---- */

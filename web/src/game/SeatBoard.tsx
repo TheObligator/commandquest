@@ -20,7 +20,7 @@ export type ZoneName = "graveyard" | "exile" | "command" | "library";
 export type PopZone = "graveyard" | "exile" | "library";
 
 export { DRAG_TYPE, getDrag, setDrag, type DragData } from "./drag";
-import { DRAG_TYPE, getDrag, setDrag, type DragData } from "./drag";
+import { DRAG_TYPE, getDrag, setDrag, stackDragImage, type DragData } from "./drag";
 import { type MoveCards, type MoveTo, useZoneDrop } from "./zoneDrop";
 
 const MIN_CW = 24;
@@ -360,7 +360,8 @@ function Battlefield(props: Parameters<typeof SeatBoard>[0] & { isMe: boolean; h
   // Only your own board takes drops: you can't rearrange other players' cards.
   const fromZone = (d: DragData) => d.from !== "hand" && d.from !== "battlefield";
   const accepts = (d: DragData | null) =>
-    !!d && isMe && (d.from === "hand" || (d.seat === p.id && (!fromZone(d) || (!!props.onMoveCards && isPermanentCard(d)))));
+    // Cards from your hand are played one at a time, so a group from the hand isn't taken.
+    !!d && isMe && (d.from === "hand" ? d.ids.length === 1 : d.seat === p.id && (!fromZone(d) || (!!props.onMoveCards && isPermanentCard(d))));
   /** The cell under the pointer in a row's grid. */
   const cellAt = (e: React.DragEvent, el: HTMLElement, r: Row) => {
     let x = e.clientX - el.getBoundingClientRect().left - 4 + CARD_GAP / 2;
@@ -579,36 +580,13 @@ function attackClass(atk: Parameters<typeof SeatBoard>[0]["attack"], seat: strin
 /** Icons for common player counters (anything else gets a dot and its name). */
 const PLAYER_COUNTER_ICON: Record<string, string> = { energy: "⚡", experience: "★", rad: "☢", ticket: "🎟" };
 
-/**
- * The picture under the pointer while dragging several cards: the grabbed card on top of a couple
- * of the others, with how many cards are moving.
- */
+/** The drag picture for several cards off a board: the grabbed card on a stack of the others. */
 function groupDragImage(e: React.DragEvent<HTMLElement>, board: HTMLElement, ids: number[]) {
   const grabbed = e.currentTarget.querySelector<HTMLElement>(".bf-card");
   if (!grabbed) return;
-  const rect = grabbed.getBoundingClientRect();
-  // Its unturned size (a tapped card is turned sideways on the board, but not in the picture).
-  const [w, h] = [grabbed.offsetWidth, grabbed.offsetHeight];
   const others = [...board.querySelectorAll<HTMLElement>("[data-card-ids]")]
     .filter((el) => el !== e.currentTarget && idsOf(el).some((id) => ids.includes(id)))
     .map((el) => el.querySelector<HTMLElement>(".bf-card"))
-    .filter((el): el is HTMLElement => !!el)
-    .slice(0, 2);
-  const box = document.createElement("div");
-  box.className = "drag-stack";
-  box.style.width = `${w}px`;
-  box.style.height = `${h}px`;
-  [...others.reverse(), grabbed].forEach((el, i, all) => {
-    const copy = el.cloneNode(true) as HTMLElement;
-    const off = (all.length - 1 - i) * 4;
-    Object.assign(copy.style, { position: "absolute", left: `${off}px`, top: `${off}px`, width: `${w}px`, height: `${h}px`, transform: "none", opacity: "1" });
-    box.append(copy);
-  });
-  const badge = document.createElement("span");
-  badge.className = "drag-count";
-  badge.textContent = `${ids.length} cards`;
-  box.append(badge);
-  document.body.append(box);
-  e.dataTransfer.setDragImage(box, Math.min(w, e.clientX - rect.left), Math.min(h, e.clientY - rect.top));
-  setTimeout(() => box.remove(), 0);
+    .filter((el): el is HTMLElement => !!el);
+  stackDragImage(e, grabbed, others, ids.length);
 }

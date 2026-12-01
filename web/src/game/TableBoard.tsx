@@ -235,6 +235,8 @@ export function TableBoard(props: {
     };
   }, []);
   const [arrangements, setArrangements] = useState<Record<string, Arrangement>>({});
+  /** Your order for your hand, on your screen only (handOrder.ts). */
+  const [handOrder, setHandOrder] = useState<number[]>([]);
   const [zone, setZone] = useState<{ owner: string; zone: ZoneName } | null>(null);
   /** Zones popped out into windows of their own, oldest first; the last one focused is in front. */
   const [pops, setPops] = useState<{ owner: string; zone: PopZone }[]>([]);
@@ -518,6 +520,8 @@ export function TableBoard(props: {
             playable={props.playable}
             onMenu={openMenu}
             onMoveCards={props.onMoveCards}
+            order={handOrder}
+            onReorder={setHandOrder}
           />
         </div>
 
