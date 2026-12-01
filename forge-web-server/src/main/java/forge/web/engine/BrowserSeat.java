@@ -883,8 +883,13 @@ public final class BrowserSeat implements IRemote {
                         }
                     }
                 } else {
+                    // Cast it or cycle it…: the browser asks this in a small popup by the card.
                     o.put("message", "Choose an ability");
+                    o.put("abilities", true);
                     o.set("options", options(gv, options, null));
+                    if (gv != null && a[0] instanceof CardView host) {
+                        o.set("card", views.card(gv, host, me));
+                    }
                 }
                 min = 0;
             }

@@ -106,6 +106,8 @@ export interface LiveAsk {
   yesNo?: boolean;
   /** Every option is a color of mana: asked by the card being tapped (ManaChoice). */
   mana?: boolean;
+  /** Which of a card's abilities to use (cast it or cycle it): asked by the card (AbilityChoice). */
+  abilities?: boolean;
   initial?: string;
   numeric?: boolean;
 }

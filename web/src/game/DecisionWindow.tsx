@@ -62,7 +62,7 @@ function Which(props: WindowProps) {
 
 /** Is this question asked in a DecisionWindow? (Yes/no stays in the Decision panel.) */
 export function askInWindow(ask: LiveAsk | null | undefined): boolean {
-  if (!ask || ask.yesNo || ask.mana) return false;
+  if (!ask || ask.yesNo || ask.mana || ask.abilities) return false;
   return ["choose", "info", "text", "order", "arrange", "distribute", "split", "piles"].includes(ask.kind);
 }
 

@@ -40,6 +40,7 @@ import type { MenuSection } from "../components/CardMenu";
 import { CounterDialog } from "../game/CounterDialog";
 import { PayPrompt } from "../game/PayPrompt";
 import { ManaChoice } from "../game/ManaChoice";
+import { AbilityChoice } from "../game/AbilityChoice";
 import { manaChoiceFor } from "../game/manaOptions";
 import { LibraryDialog, type LibraryCountAction } from "../game/LibraryDialog";
 import { AskPick, PickDialog } from "../game/PickDialog";
@@ -1296,6 +1297,16 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
         onCancel={manaChoice.cancellable ? () => game.answer(manaChoice.askId!, []) : undefined}
       />
     )}
+    {game.ask?.abilities && game.ask.options?.length ? (
+      <AbilityChoice
+        key={game.ask.id}
+        title={game.ask.card?.name ?? "Which ability?"}
+        options={game.ask.options.map((o) => o.label)}
+        anchorId={game.ask.card?.id ?? (lastClick.current.id >= 0 ? lastClick.current.id : undefined)}
+        onPick={(i) => game.answer(game.ask!.id, [i])}
+        onCancel={() => game.answer(game.ask!.id, [])}
+      />
+    ) : null}
     {game.prompt?.pay && !game.ask && <PayPrompt prompt={game.prompt} pool={view.players[0].mana} game={{ ok, cancel, payFree: game.payFree, payPool: game.payPool, sent: game.sent }} />}
     </TopLayer>
     {manaLoss && pool && (
