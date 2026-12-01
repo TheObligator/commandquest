@@ -57,6 +57,19 @@ public class FaceDownViewTest {
         return out;
     }
 
+    @Test
+    public void theTokenComesFromTheCardsSetOrOneLikeIt() {
+        // Its own set's token.
+        Assert.assertEquals(FaceDownArt.pick("cloaked", "ACR"), "t:cloaked|ACR|8");
+        Assert.assertEquals(FaceDownArt.pick("morph", "C19"), "t:morph|C19|27");
+        // Kaust's precon (MKC) has no disguise token: Murders at Karlov Manor's, released with it, not Assassin's Creed's.
+        Assert.assertEquals(FaceDownArt.pick("cloaked", "MKM"), "t:cloaked|MKM|21");
+        Assert.assertEquals(FaceDownArt.pick("cloaked", "MKC"), "t:cloaked|MKM|21");
+        // A set with none and none beside it: the mechanic's own set.
+        Assert.assertEquals(FaceDownArt.pick("morph", "M21"), "t:morph|KTK|11");
+        Assert.assertEquals(FaceDownArt.pick("manifest", "M21"), "t:manifest|FRF|4");
+    }
+
     @Test(timeOut = 240_000)
     public void aFaceDownArtifactIsATwoTwoCreature() throws Exception {
         MyRandom.setRandom(new Random(7));

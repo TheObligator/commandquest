@@ -302,6 +302,12 @@ public final class ViewJson {
             // The token Forge pictures it as (a Morph, Manifest or cloaked token, by set), which
             // tells nothing more than how it was turned face down: public.
             String fdKey = c.getFacedownImageKey();
+            try {
+                forge.game.Game g = gv.getGame();
+                fdKey = FaceDownArt.key(g == null ? null : g.findById(c.getId()), fdKey);
+            } catch (RuntimeException e) {
+                // the game changed under us: Forge's own pick
+            }
             String[] fdPrint = fdKey != null && fdKey.startsWith(ImageKeys.TOKEN_PREFIX) ? tokenPrinting(fdKey) : null;
             if (fdPrint != null) {
                 o.put("faceDownKey", fdKey);
