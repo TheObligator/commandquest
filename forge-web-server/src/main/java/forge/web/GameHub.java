@@ -322,6 +322,13 @@ public final class GameHub {
                     Player p = game(c) == null ? null : game(c).getPlayer(id);
                     if (p != null) {
                         note(c, m);
+                        BrowserSeat seat = seat(c);
+                        Player me = seat == null || seat.player() == null ? null : game(c).getPlayer(seat.player().getId());
+                        forge.game.spellability.SpellAbility sa = Explain.targeting(input(ctl));
+                        String why = me == null || sa == null || sa.canTarget(p) ? null : Explain.whyNotTarget(sa, p, me);
+                        if (why != null) {
+                            notice(c, why);
+                        }
                         ctl.selectPlayer(p.getView(), null);
                     }
                 });
@@ -776,7 +783,8 @@ public final class GameHub {
         Player me = seat.player() == null ? null : g.getPlayer(seat.player().getId());
         if (!used && me != null) {
             ObjectNode o = msg("notice");
-            o.put("message", Explain.whyNot(g, me, card, priorityInput(ctl)));
+            String why = Explain.whyNotTarget(Explain.targeting(input(ctl)), card, me);
+            o.put("message", why != null ? why : Explain.whyNot(g, me, card, priorityInput(ctl)));
             send(c, o);
         }
     }
@@ -1435,6 +1443,11 @@ public final class GameHub {
     }
 
     /** Forge is waiting for this player to act with priority (not paying mana, choosing targets...). */
+    /** The prompt Forge is waiting on from this player, if it's a human seat's. */
+    private static Object input(IGameController ctl) {
+        return ctl instanceof PlayerControllerHuman h ? h.getInputProxy().getInput() : null;
+    }
+
     private static boolean priorityInput(IGameController ctl) {
         return ctl instanceof PlayerControllerHuman h && h.getInputProxy().getInput() instanceof InputPassPriority;
     }

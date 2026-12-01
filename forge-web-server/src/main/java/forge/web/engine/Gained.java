@@ -265,7 +265,7 @@ final class Gained {
     }
 
     private static void add(ArrayNode out, Set<String> seen, Card card, String text, String keyword, String reminder, Card source) {
-        text = text.replace("CARDNAME", card.getName()).replace("NICKNAME", card.getName()).replace("\\r\\n", "\n").replace("\r\n", "\n").trim();
+        text = title(text.replace("CARDNAME", card.getName()).replace("NICKNAME", card.getName()).replace("\\r\\n", "\n").replace("\r\n", "\n").trim());
         if (text.isEmpty() || !seen.add(text)) {
             return;
         }
@@ -282,8 +282,16 @@ final class Gained {
         }
     }
 
+    /**
+     * A keyword's title as the card says it. Forge titles a printed "Protection from red" as
+     * "Protection from from red" (its type already starts with "from").
+     */
+    static String title(String text) {
+        return text.replace(" from from ", " from ");
+    }
+
     /** The card that gave it: the static ability's host, or for an effect (a resolved spell's "until end of turn") the card that made it. */
-    private static Card source(Card card, StaticAbility st, Long staticId, Map<Long, Card> statics) {
+    static Card source(Card card, StaticAbility st, Long staticId, Map<Long, Card> statics) {
         Card host = st != null ? st.getHostCard() : staticId != null && staticId != 0 ? statics.get(staticId) : null;
         if (host != null && host.getEffectSource() != null) {
             host = host.getEffectSource();

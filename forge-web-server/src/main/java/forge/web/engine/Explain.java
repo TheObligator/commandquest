@@ -49,6 +49,10 @@ public final class Explain {
             if (!stackEmpty) {
                 return "You can only play a land while the stack is empty.";
             }
+            String rule = blockedBy(g, card, p, forge.game.staticability.StaticAbilityMode.CantPlayLand);
+            if (rule != null) {
+                return "You can't play " + name + ". " + rule;
+            }
             if (!p.canPlayLand(card, false, null)) {
                 return "You've already played a land this turn.";
             }
@@ -66,12 +70,21 @@ public final class Explain {
                     return name + " can only be cast while the stack is empty.";
                 }
             }
-            return "You can't cast " + name + " right now.";
+            String rule = blockedBy(g, card, p, forge.game.staticability.StaticAbilityMode.CantBeCast);
+            return rule != null ? "You can't cast " + name + ". " + rule : "You can't cast " + name + " right now.";
+        }
+        String rule = z == ZoneType.Battlefield ? null : blockedBy(g, card, p, forge.game.staticability.StaticAbilityMode.CantBeCast);
+        if (rule != null) {
+            return "You can't cast " + name + ". " + rule;
         }
         if (card.getController() != p && card.getOwner() != p) {
             return "There's nothing you can do with " + name + " right now.";
         }
         if (z == ZoneType.Battlefield) {
+            String stop = blockedBy(g, card, p, forge.game.staticability.StaticAbilityMode.CantBeActivated);
+            if (stop != null) {
+                return "You can't activate " + name + "'s abilities. " + stop;
+            }
             return name + " has no ability you can use right now" + (card.isTapped() ? " (it's tapped)." : ".");
         }
         return "There's nothing you can do with " + name + " right now.";
@@ -159,5 +172,166 @@ public final class Explain {
             }
         }
         return !options.isEmpty() && options.stream().noneMatch(sa -> hasTargets(sa, me));
+    }
+
+    /**
+     * The spell or ability a targeting prompt is choosing targets for (Forge keeps it private on
+     * {@link forge.gamemodes.match.input.InputSelectTargets}), or null for any other prompt.
+     */
+    public static SpellAbility targeting(Object input) {
+        if (!(input instanceof forge.gamemodes.match.input.InputSelectTargets)) {
+            return null;
+        }
+        try {
+            java.lang.reflect.Field f = forge.gamemodes.match.input.InputSelectTargets.class.getDeclaredField("sa");
+            f.setAccessible(true);
+            return (SpellAbility) f.get(input);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Why {@code sa} can't target {@code target}, naming the rule: "Grizzly Bears has protection
+     * from red (from Gods Willing), so Lightning Bolt can't target it." Null when it can, or when
+     * there's nothing better to say than Forge's prompt. Read on Forge's UI thread.
+     */
+    public static String whyNotTarget(SpellAbility sa, forge.game.GameEntity target, Player me) {
+        if (sa == null || target == null) {
+            return null;
+        }
+        try {
+            Card host = sa.getHostCard();
+            String spell = host == null ? "That" : host.getName();
+            boolean you = target == me;
+            String who;
+            if (target instanceof Card c) {
+                who = shownName(c, me);
+            } else if (target instanceof Player pl) {
+                who = you ? "You" : pl.getName();
+            } else {
+                return null;
+            }
+            String it = you ? "you" : "it";
+            forge.game.staticability.StaticAbility st =
+                    forge.game.staticability.StaticAbilityCantTarget.cantTarget(target, sa);
+            if (st != null) {
+                forge.game.keyword.KeywordInterface ki = st.getKeyword();
+                if (ki != null) {
+                    String kw = Gained.title(ki.getTitle());
+                    kw = kw.isEmpty() ? kw : Character.toLowerCase(kw.charAt(0)) + kw.substring(1);
+                    Card from = grantedBy(target, ki);
+                    String fromText = from == null || from == target || from.getName().isBlank() ? "" : " (from " + from.getName() + ")";
+                    return who + (you ? " have " : " has ") + kw + fromText + ", so " + spell + " can't target " + it + ".";
+                }
+                return spell + " can't target " + (you ? "you" : who) + ". " + ruleText(st);
+            }
+            if (target instanceof Card c && c.isPhasedOut()) {
+                return who + " is phased out, so nothing can target it.";
+            }
+            if (!sa.canTarget(target)) {
+                return spell + " can't target " + (you ? "you" : who) + ".";
+            }
+        } catch (RuntimeException e) {
+            return null;
+        }
+        return null;
+    }
+
+    /**
+     * Another card's rule that stops {@code p} casting {@code card} ({@code CantBeCast}: "Each
+     * opponent can't cast noncreature spells with mana value 4 or greater"), activating its
+     * abilities ({@code CantBeActivated}: Pithing Needle) or playing it as a land ({@code
+     * CantPlayLand}), as "Archon of Emeria: <its rule>"; null when nothing does.
+     */
+    static String blockedBy(Game g, Card card, Player p, forge.game.staticability.StaticAbilityMode mode) {
+        try {
+            java.util.List<Card> all = new java.util.ArrayList<>(g.getCardsIn(ZoneType.STATIC_ABILITIES_SOURCE_ZONES));
+            all.add(card);
+            // Playing a land isn't one of the card's own abilities; its rules only look at the card.
+            Iterable<SpellAbility> abilities = mode == forge.game.staticability.StaticAbilityMode.CantPlayLand
+                    ? java.util.Collections.singletonList(null) : card.getSpellAbilities();
+            for (SpellAbility sa : abilities) {
+                boolean fits = sa == null || switch (mode) {
+                    case CantBeCast -> sa.isSpell();
+                    case CantBeActivated -> sa.isActivatedAbility() && !sa.isManaAbility();
+                    default -> false;
+                };
+                if (!fits) {
+                    continue;
+                }
+                if (sa != null && sa.getActivatingPlayer() == null) {
+                    sa.setActivatingPlayer(p);
+                }
+                if (mode == forge.game.staticability.StaticAbilityMode.CantBeCast) {
+                    card.setCastSA(sa);   // as Forge's own check does: some rules look at how it's cast
+                }
+                for (Card ca : all) {
+                    for (forge.game.staticability.StaticAbility st : ca.getStaticAbilities()) {
+                        if (!st.checkConditions(mode)) {
+                            continue;
+                        }
+                        boolean stops = switch (mode) {
+                            case CantBeCast -> forge.game.staticability.StaticAbilityCantBeCast.applyCantBeCastAbility(st, sa, card, p);
+                            case CantBeActivated -> forge.game.staticability.StaticAbilityCantBeCast.applyCantBeActivatedAbility(st, sa, card, p);
+                            default -> forge.game.staticability.StaticAbilityCantBeCast.applyCantPlayLandAbility(st, card, p);
+                        };
+                        if (stops) {
+                            return ruleText(st);
+                        }
+                    }
+                }
+            }
+        } catch (RuntimeException e) {
+            return null;
+        }
+        return null;
+    }
+
+    /** A static ability as its card says it: "Archon of Emeria: Each opponent can't cast more than one spell each turn." */
+    private static String ruleText(forge.game.staticability.StaticAbility st) {
+        Card host = st.getHostCard();
+        if (host != null && host.getEffectSource() != null) {
+            host = host.getEffectSource();
+        }
+        String text = st.toString();
+        text = text == null ? "" : text.trim();
+        String by = host == null || host.getName().isBlank() ? "" : host.getName();
+        if (text.isEmpty()) {
+            return by.isEmpty() ? "Another card's rule stops it." : by + " stops it.";
+        }
+        return by.isEmpty() ? text : by + ": " + text;
+    }
+
+    /** The card that gave {@code target} this keyword, when another card did (Gods Willing, Leyline of Sanctity). */
+    private static Card grantedBy(forge.game.GameEntity target, forge.game.keyword.KeywordInterface ki) {
+        if (ki.getStatic() != null) {
+            return Gained.source(null, ki.getStatic(), null, java.util.Map.of());
+        }
+        if (target instanceof Card c) {
+            for (var cell : c.getChangedCardKeywords().cellSet()) {
+                var kws = cell.getValue().getKeywords();
+                if (kws != null && kws.stream().anyMatch(k -> k == ki)) {
+                    return Gained.source(c, null, cell.getColumnKey(), Gained.staticHosts(c.getGame()));
+                }
+            }
+        }
+        if (target instanceof Player pl) {
+            // A player's keywords from other cards (Leyline of Sanctity) sit on its keyword card, by the static's id.
+            for (var cell : pl.getKeywordCard().getChangedCardTraits().cellSet()) {
+                if (cell.getValue() instanceof forge.game.keyword.KeywordsChange kc && kc.getKeywords() != null
+                        && kc.getKeywords().stream().anyMatch(k -> k == ki)) {
+                    return Gained.source(null, null, cell.getColumnKey(), Gained.staticHosts(pl.getGame()));
+                }
+            }
+        }
+        return null;
+    }
+
+    /** A card's name as {@code p} may see it ("that card" when it's hidden or face down to them). */
+    private static String shownName(Card card, Player p) {
+        CardView cv = card.getView();
+        boolean seen = cv.canBeShownTo(p.getView()) && (!cv.isFaceDown() || cv.canFaceDownBeShownTo(p.getView()));
+        return seen ? cv.getCurrentState().getOracleName() : "That card";
     }
 }
