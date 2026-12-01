@@ -78,10 +78,16 @@ public final class AutoTarget {
     }
 
     /**
-     * "Up to" targets worth suggesting: when the legal choices all fit (Picard's "up to one other
-     * target creature" with one other creature out), they're all yours, and the ability helps
-     * what it targets (counters, pumps, untapping…), they start chosen and you confirm or change
-     * them. Null otherwise.
+     * "Up to" targets worth suggesting, which start chosen for you to confirm or change (null when
+     * there's nothing to suggest):
+     * <ul>
+     *   <li>Your own: the legal choices all fit and are all yours, and the ability helps what it
+     *       targets (Picard's +1/+1 counter on your one other creature).</li>
+     *   <li>An opponent's: the ability can only target opponents' things and the choices all fit
+     *       (the one creature an opponent controls).</li>
+     *   <li>One from each opponent: each opponent with exactly one choice has it chosen.</li>
+     * </ul>
+     * Cards only: a player could be picked too, so that's theirs to decide.
      */
     public static List<Card> suggested(SpellAbility sa, forge.game.player.Player me) {
         try {
@@ -93,27 +99,65 @@ public final class AutoTarget {
                 return null;
             }
             int max = sa.getMaxTargets();
-            if (sa.getMinTargets() != 0 || max < 1 || !helps(sa)) {
+            if (sa.getMinTargets() != 0 || max < 1) {
                 return null;
             }
             List<Card> found = new ArrayList<>();
             for (GameEntity e : tgt.getAllCandidates(sa)) {
                 if (!(e instanceof Card c)) {
-                    return null;   // a player could be picked too: theirs to decide
-                }
-                boolean mine = c.isInZone(ZoneType.Battlefield) ? c.getController() == me : c.getOwner() == me;
-                if (!mine) {
                     return null;
                 }
                 found.add(c);
             }
-            if (found.isEmpty() || found.size() > max || (found.size() > 1 && related(sa, tgt))) {
+            if (found.isEmpty()) {
                 return null;
             }
-            return found;
+            boolean allMine = found.stream().allMatch(c -> holder(c) == me);
+            if (allMine) {
+                return helps(sa) && found.size() <= max && (found.size() == 1 || !related(sa, tgt)) ? found : null;
+            }
+            if (!opponentsOnly(sa) || found.stream().anyMatch(c -> holder(c) == me)) {
+                return null;
+            }
+            if (tgt.isForEachPlayer() || tgt.isDifferentControllers()) {
+                // One from each opponent: the ones that are their controller's only choice.
+                java.util.Map<forge.game.player.Player, List<Card>> byPlayer = new java.util.LinkedHashMap<>();
+                for (Card c : found) {
+                    byPlayer.computeIfAbsent(holder(c), k -> new ArrayList<>()).add(c);
+                }
+                List<Card> picks = new ArrayList<>();
+                for (List<Card> theirs : byPlayer.values()) {
+                    if (theirs.size() == 1) {
+                        picks.add(theirs.get(0));
+                    }
+                }
+                return picks.isEmpty() || picks.size() > max ? null : picks;
+            }
+            return found.size() <= max && (found.size() == 1 || !related(sa, tgt)) ? found : null;
         } catch (RuntimeException e) {
             return null;
         }
+    }
+
+    /** Whose it is for targeting: the controller on the battlefield, else the owner (a graveyard card). */
+    private static forge.game.player.Player holder(Card c) {
+        return c.isInZone(ZoneType.Battlefield) ? c.getController() : c.getOwner();
+    }
+
+    private static final Pattern OPPONENTS = Pattern.compile("(?i).*(OppCtrl|OppOwn|ControlledBy (Player\\.)?Opponent|OwnedBy (Player\\.)?Opponent).*");
+
+    /** Can it only target opponents' things? ("Creature.OppCtrl", "Card.OppOwn"…, every kind it lists.) */
+    static boolean opponentsOnly(SpellAbility sa) {
+        String valid = sa.getParamOrDefault("ValidTgts", "");
+        if (valid.isBlank()) {
+            return false;
+        }
+        for (String v : valid.split(",")) {
+            if (!OPPONENTS.matcher(v.trim()).matches()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Does this ability do good to what it targets? (A short list: counters, pumps, untapping, protection, regrowth.) */

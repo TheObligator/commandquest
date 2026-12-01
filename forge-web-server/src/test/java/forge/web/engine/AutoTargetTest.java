@@ -207,4 +207,37 @@ public class AutoTargetTest {
             session.abort();
         }
     }
+
+    @Test(timeOut = 240_000)
+    public void upToOpponentsThingsAreSuggestedOneFromEachOpponent() throws Exception {
+        MyRandom.setRandom(new Random(7));
+        GameSessionTest.ScriptedBrowser browser = new GameSessionTest.ScriptedBrowser();
+        GameSession session = GameSession.startCommander(List.of(
+                new GameSession.Seat("You", deck("Kenrith, the Returned King", "Island"), browser),
+                new GameSession.Seat("AI 1", deck("Ezuri, Renegade Leader", "Forest"), null),
+                new GameSession.Seat("AI 2", deck("Ezuri, Renegade Leader", "Forest"), null)));
+        try {
+            PlayerView meView = PaymentTest.untilMyMain(session, browser);
+            Game g = session.game();
+            Player me = g.getPlayer(meView.getId());
+            List<Player> opps = g.getPlayers().stream().filter(p -> p != me).toList();
+            Card[] cards = UseLaterTest.onGameThread(g, () -> new Card[] {
+                UseLaterTest.make(opps.get(0), "Craw Wurm", ZoneType.Battlefield),
+                UseLaterTest.make(opps.get(0), "Bident of Thassa", ZoneType.Battlefield),
+                UseLaterTest.make(opps.get(1), "Grizzly Bears", ZoneType.Battlefield),
+                UseLaterTest.make(opps.get(1), "Llanowar Elves", ZoneType.Battlefield),
+                UseLaterTest.make(me, "Mass Mutiny", ZoneType.Hand),
+                UseLaterTest.make(me, "Dismantling Wave", ZoneType.Hand),
+                UseLaterTest.make(me, "Grizzly Bears", ZoneType.Battlefield),
+            });
+            // Each opponent's creature: AI 1's lone Craw Wurm is suggested; AI 2 has two, so none of theirs.
+            Assert.assertEquals(UseLaterTest.onGameThread(g, () -> AutoTarget.suggested(spell(cards[4], me), me)), List.of(cards[0]));
+            // Not just creatures: the one artifact or enchantment AI 1 controls.
+            Assert.assertEquals(UseLaterTest.onGameThread(g, () -> AutoTarget.suggested(spell(cards[5], me), me)), List.of(cards[1]));
+            Assert.assertTrue(AutoTarget.opponentsOnly(spell(cards[5], me)));
+            Assert.assertFalse(AutoTarget.opponentsOnly(UseLaterTest.onGameThread(g, () -> spell(UseLaterTest.make(me, "Shatter", ZoneType.Hand), me))));
+        } finally {
+            session.abort();
+        }
+    }
 }
