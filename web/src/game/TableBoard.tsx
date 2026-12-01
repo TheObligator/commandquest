@@ -18,6 +18,7 @@ import { StackArrows, StackWindow } from "./StackWindow";
 import type { CardDetails } from "./useLiveGame";
 import { CardInspect, HoverZoom } from "./CardZoom";
 import { PhaseStrip, type Seat, type StepPick } from "./PhaseStrip";
+import { getDrag } from "./drag";
 import { DEFAULT_PRESET, presetFromStops, stopsFromPreset, type StopPreset, type TableStops } from "./phases";
 import { SeatBoard, type PopZone, type ZoneName } from "./SeatBoard";
 import { prune, tuckedUnder, type Arrangement, type CardView, type GameView, type StackItemView } from "./view";
@@ -214,6 +215,25 @@ export function TableBoard(props: {
   const { view: v, layout, stops: st } = props;
   const me = v.viewer;
   const [preview, setPreview] = useState<Preview | null>(null);
+  // While a card is being dragged, its hover popup stays hidden so it doesn't cover where it's going.
+  const [dragging, setDragging] = useState(false);
+  useEffect(() => {
+    const start = () => {
+      if (!getDrag()) return; // not a card (an attack arrow, a window, text)
+      setDragging(true);
+      setPreview(null);
+    };
+    const end = () => setDragging(false);
+    // Capture: a drop target may stop the drop, and a card that moved away never sends its dragend.
+    // Mouse events don't fire during a drag, so a mousemove means it's over.
+    const opts = { capture: true };
+    window.addEventListener("dragstart", start);
+    for (const ev of ["dragend", "drop", "mousemove"]) window.addEventListener(ev, end, opts);
+    return () => {
+      window.removeEventListener("dragstart", start);
+      for (const ev of ["dragend", "drop", "mousemove"]) window.removeEventListener(ev, end, opts);
+    };
+  }, []);
   const [arrangements, setArrangements] = useState<Record<string, Arrangement>>({});
   const [zone, setZone] = useState<{ owner: string; zone: ZoneName } | null>(null);
   /** Zones popped out into windows of their own, oldest first; the last one focused is in front. */
@@ -598,7 +618,7 @@ export function TableBoard(props: {
       <StackArrows view={v} colorOf={colorOf} />
       <CombatArrows view={v} colorOf={colorOf} />
       {attackDrag.overlay}
-      <TopLayer><HoverZoom preview={menu || inspect ? null : preview} /></TopLayer>
+      <TopLayer><HoverZoom preview={menu || inspect || dragging ? null : preview} /></TopLayer>
       {inspect && (
         <CardInspect
           card={findCard(v, inspect.id) ?? inspect}
