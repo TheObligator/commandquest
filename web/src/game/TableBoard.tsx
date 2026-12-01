@@ -25,6 +25,7 @@ import { prune, tuckedUnder, type Arrangement, type CardView, type GameView, typ
 import { useKeyHint, Kbd } from "./useHotkeys";
 import { PieceWindow, type PieceWindowKind } from "./Designations";
 import { ZoneViewer } from "./ZoneViewer";
+import { commandZoneProps } from "./Designations";
 import { ZoneWindow } from "./ZoneWindow";
 import type { MoveCards } from "./zoneDrop";
 import "./table.css";
@@ -250,8 +251,6 @@ export function TableBoard(props: {
   const [zone, setZone] = useState<{ owner: string; zone: ZoneName } | null>(null);
   /** A player's dungeon map or Ring window, opened from their header. */
   const [piece, setPiece] = useState<{ owner: string; kind: PieceWindowKind } | null>(null);
-  /** Whose emblems are shown. */
-  const [emblemsOf, setEmblemsOf] = useState<string | null>(null);
   /** Zones popped out into windows of their own, oldest first; the last one focused is in front. */
   const [pops, setPops] = useState<{ owner: string; zone: PopZone }[]>([]);
   const [frontPop, setFrontPop] = useState("");
@@ -440,7 +439,7 @@ export function TableBoard(props: {
           payPool={isMe ? props.payPool : undefined}
           onCastCommander={isMe ? props.onCastCommander : undefined}
           onOpenPiece={(owner, kind) => setPiece((was) => (was?.owner === owner && was.kind === kind ? null : { owner, kind }))}
-          onEmblems={setEmblemsOf}
+          onEmblems={(owner) => setZone({ owner, zone: "command" })}
           onFocus={() => setFocused(opts.focusedView ? null : id)}
           focused={opts.focusedView}
           line={layout === "stacked" && !opts.focusedView}
@@ -620,6 +619,7 @@ export function TableBoard(props: {
           nameOf={nameOf}
           onClose={() => setZone(null)}
           onPopOut={zone.zone === "graveyard" || zone.zone === "exile" ? () => popOut(zone.owner, zone.zone as PopZone) : undefined}
+          {...(zone.zone === "command" ? commandZoneProps(zonePlayer, (kind) => setPiece({ owner: zonePlayer.id, kind })) : {})}
           onCardClick={props.onCardClick}
           playable={props.playable}
           selectable={props.selectable}
@@ -629,16 +629,6 @@ export function TableBoard(props: {
       )}
       {piece && seatOf(piece.owner) && (
         <PieceWindow key={`${piece.owner}:${piece.kind}`} player={seatOf(piece.owner)!} kind={piece.kind} viewer={me} onClose={() => setPiece(null)} />
-      )}
-      {emblemsOf && seatOf(emblemsOf) && (
-        <ZoneViewer
-          title={`${emblemsOf === me ? "Your" : seatOf(emblemsOf)!.name + "'s"} emblems`}
-          cards={seatOf(emblemsOf)!.command.filter((c) => seatOf(emblemsOf)!.designations?.emblems?.includes(c.id))}
-          viewer={me}
-          nameOf={nameOf}
-          onClose={() => setEmblemsOf(null)}
-          onMenu={openMenu}
-        />
       )}
       {props.peek && (
         <ZoneViewer

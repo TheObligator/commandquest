@@ -187,16 +187,24 @@ export function SeatBoard(props: {
           </span>
         )}
         {p.commanderDamageFrom
-          ? p.commanderDamageFrom.map((c) => (
-              <span
-                key={c.card}
-                className={`sb-cmd${cmdLevel(c.damage)}`}
-                style={{ "--from": colorOf(c.owner) } as React.CSSProperties}
-                title={`${isMe ? "You've" : `${p.name} has`} taken ${c.damage} combat damage from ${c.name} (${c.owner === p.id ? (isMe ? "your own" : "their own") : `${nameOf(c.owner)}'s`} commander). 21 from one commander loses the game: ${Math.max(0, 21 - c.damage)} more.`}
-              >
-                ♛ <small>{shortName(c.name)}</small> {c.damage}<small>/21</small>
-              </span>
-            ))
+          ? p.commanderDamageFrom.map((c) => {
+              const lethal = !!c.hit && c.damage < 21 && c.damage + c.hit >= 21;
+              const whose = c.owner === p.id ? (isMe ? "your own" : "their own") : `${nameOf(c.owner)}'s`;
+              const hitNote = c.hit
+                ? ` Its next attack: ${c.hit}${c.double ? " (double strike)" : ""}${c.onField ? "" : ", from its own power: anthems, counters and equipment count once it's on the battlefield"}.${lethal ? " That's lethal." : ""}`
+                : "";
+              return (
+                <span
+                  key={c.card}
+                  className={`sb-cmd${lethal ? " danger lethal" : cmdLevel(c.damage)}`}
+                  style={{ "--from": colorOf(c.owner) } as React.CSSProperties}
+                  title={`${isMe ? "You've" : `${p.name} has`} taken ${c.damage} combat damage from ${c.name} (${whose} commander). 21 from one commander loses the game: ${Math.max(0, 21 - c.damage)} more.${hitNote}`}
+                >
+                  ♛ <small>{shortName(c.name)}</small> {c.damage}<small>/21</small>
+                  {lethal && <small className="sb-hit">+{c.hit}</small>}
+                </span>
+              );
+            })
           : cmdDmg.map(([from, n]) => (
               <span key={from} className={`sb-cmd${cmdLevel(n)}`} style={{ "--from": colorOf(from) } as React.CSSProperties} title={`${n} commander damage from ${nameOf(from)}'s commander (21 loses)`}>
                 ♛ {n}<small>/21</small>
@@ -233,6 +241,8 @@ export function SeatBoard(props: {
             drop={isMe ? { to: "exile", seat: p.id, onMove: props.onMoveCards } : undefined}
             onMenu={props.onMenu && ((e) => props.onMenu!(e, { kind: "zone", owner: p.id, zone: "exile" }))} />
           <CommandTile
+            count={p.command.length}
+            onOpen={() => props.onOpenZone(p.id, "command")}
             onMenu={props.onMenu}
             playable={props.playable}
             cards={p.command.some((c) => c.commander) ? p.command.filter((c) => c.commander) : p.command.slice(-1)}
@@ -249,19 +259,27 @@ export function SeatBoard(props: {
 /** The command zone: your commander, or both partners side by side, with their mana cost. */
 function CommandTile(props: {
   cards: CardView[];
+  /** Everything in the command zone (commanders, emblems, dungeon, the Monarch…). */
+  count: number;
+  /** See the whole command zone. */
+  onOpen: () => void;
   tax: number;
   hover: (c: CardView) => { onMouseEnter: () => void; onMouseLeave: () => void };
   onCast?: (id: number) => void;
   onMenu?: OpenMenu;
   playable?: Set<number>;
 }) {
-  const { cards, tax, hover, onCast } = props;
+  const { cards, tax, hover } = props;
+  // Your commander is cast from the tile; the label opens the zone. Others' tiles open it anywhere.
+  const onCast = props.onCast;
   return (
-    <div className="zone-tile" title={`Command zone${tax ? ` · commander tax +${tax}` : ""}`}>
-      <span className="zt-label">
+    <div className="zone-tile" title={`Command zone${tax ? ` · commander tax +${tax}` : ""}`} onClick={onCast ? undefined : props.onOpen} style={onCast ? undefined : { cursor: "pointer" }}>
+      <button type="button" className="zt-label zt-open" onClick={(e) => (e.stopPropagation(), props.onOpen())} title="See everything in the command zone">
         Cmd
+        <b>{props.count}</b>
         {tax > 0 && <b className="zt-extra">+{tax}</b>}
-      </span>
+        <i aria-hidden>⌄</i>
+      </button>
       <div className="zt-cards">
         {cards.length ? (
           cards.map((card) => {

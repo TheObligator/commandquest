@@ -8,6 +8,7 @@ import { cachedTokenArt, tokenArt, type TokenSpec } from "../scryfall";
 import { usePreview } from "./cards";
 import { type Area, useFloatingBox } from "./floatingBox";
 import { dungeonDepth } from "./dungeon";
+import { pilesOf } from "./piles";
 import type { CardView, Designations, DungeonRoom, PlayerView } from "./view";
 
 /** Scryfall printings of the game pieces (set, collector number); the face is found by name. */
@@ -89,6 +90,8 @@ export function DesignationChips({ p, viewer, onOpen, onEmblems }: {
   const dungeonCard = dungeon && p.command.find((c) => c.id === dungeon.id);
   const speedName = d.speed === 4 ? "Max Speed!" : "Start Your Engines!";
   const depth = dungeon ? dungeonDepth(dungeon.rooms) : undefined;
+  const emblems = p.command.filter((c) => d.emblems?.includes(c.id));
+  const emblemKinds = pilesOf(emblems, () => true);
   return (
     <>
       {d.initiative && (
@@ -133,16 +136,44 @@ export function DesignationChips({ p, viewer, onOpen, onEmblems }: {
           <PieceIcon name={speedName} glyph="»" />{d.speed >= 4 ? "Max speed" : <>Speed <b>{d.speed}</b></>}
         </span>
       )}
-      {!!d.emblems?.length && (
-        <button className="dz-chip dz-stone" onClick={() => onEmblems(p.id)} title={`${you ? "Your" : `${p.name}'s`} emblems. Click to see them.`}>
-          ✦ {d.emblems.length} emblem{d.emblems.length === 1 ? "" : "s"}
-        </button>
-      )}
+      {emblemKinds.length > 0 && emblemKinds.length <= 3
+        ? emblemKinds.map((pile) => (
+            <button key={pile[0].id} className="dz-chip dz-stone" onClick={() => onEmblems(p.id)}
+              {...hover(emblemName(pile[0].name), `${you ? "Your" : `${p.name}'s`} emblem${pile.length > 1 ? `, ×${pile.length}` : ""}. Click to see the command zone.`, pile[0])}>
+              <EmblemIcon card={pile[0]} />{shortName(emblemTitle(pile[0].name))}{pile.length > 1 && <b>×{pile.length}</b>}
+            </button>
+          ))
+        : emblemKinds.length > 0 && (
+            <button className="dz-chip dz-stone" onClick={() => onEmblems(p.id)} title={`${you ? "Your" : `${p.name}'s`} emblems: ${emblemKinds.map((x) => emblemTitle(x[0].name) + (x.length > 1 ? ` ×${x.length}` : "")).join(", ")}. Click to see the command zone.`}>
+              ✦ {emblems.length} emblems
+            </button>
+          )}
     </>
   );
 }
 
 const shortName = (n: string) => n.split(",")[0];
+
+/** Forge names an emblem "Emblem — Elspeth, Sun's Champion": the planeswalker's name. */
+export const emblemTitle = (name?: string) => (name ?? "Emblem").replace(/^Emblem\s*[—-]\s*/, "");
+/** Scryfall's name for it: "Elspeth, Sun's Champion Emblem". */
+export const emblemName = (name?: string) => (/^Emblem\s*[—-]/.test(name ?? "") ? `${emblemTitle(name)} Emblem` : name ?? "Emblem");
+
+/** An emblem's art in a small circle, from its own printing when Forge knows it. */
+function EmblemIcon({ card }: { card: CardView }) {
+  const [url, setUrl] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    const s: TokenSpec = { name: emblemName(card.name), key: card.tokenKey, set: card.tokenSet, number: card.tokenNumber, art: card.tokenArt };
+    const known = cachedTokenArt(s);
+    setUrl(known);
+    if (known === undefined) void tokenArt(s).then((u) => live && setUrl(u ?? null));
+    return () => {
+      live = false;
+    };
+  }, [card.name, card.tokenKey, card.tokenSet, card.tokenNumber, card.tokenArt]);
+  return url ? <img className="dz-icon" src={url.replace("/normal/", "/art_crop/")} alt="" draggable={false} /> : <i className="dz-icon dz-glyph" aria-hidden>✦</i>;
+}
 
 const KEY = "cq.piece.box";
 const place = (area: Area) => {
@@ -269,4 +300,35 @@ function RingPanel({ ring, player }: { ring: Designations["ring"]; player: Playe
       <p className="dg-legend">Lit: what the Ring does for {player.name} now. Each time the Ring tempts them it gains the next one.</p>
     </div>
   );
+}
+
+/** Game pieces Forge keeps in the command zone besides dungeons and emblems. */
+const PIECE_NAMES = new Set(["The Initiative", "The Monarch", "The Ring", "City's Blessing", "Start Your Engines!", "Max Speed!", "Day", "Night"]);
+
+/**
+ * The command zone viewer's sections (commander, dungeon and designations, emblems, then anything
+ * else), emblems stacked like tokens, and the dungeon and the Ring opening their windows on click.
+ */
+export function commandZoneProps(p: PlayerView, openPiece: (kind: PieceWindowKind) => void) {
+  const d = p.designations ?? {};
+  const isEmblem = (c: CardView) => !!d.emblems?.includes(c.id) || /^Emblem\s*[—-]/.test(c.name ?? "");
+  const isDungeon = (c: CardView) => c.id === d.dungeon?.id || !!c.types?.includes("Dungeon");
+  const depth = d.dungeon ? dungeonDepth(d.dungeon.rooms) : undefined;
+  return {
+    sections: [
+      { title: "Commander", has: (c: CardView) => !!c.commander },
+      { title: "Dungeon & designations", has: (c: CardView) => isDungeon(c) || PIECE_NAMES.has(c.name ?? "") },
+      { title: "Emblems", has: isEmblem },
+    ],
+    stacks: isEmblem,
+    opens: (c: CardView) => {
+      if (isDungeon(c) && c.id === d.dungeon?.id) {
+        const room = d.dungeon.room;
+        const at = room && depth ? ` ${(depth.get(room) ?? 0) + 1}/${Math.max(...depth.values()) + 1}` : "";
+        return { label: "🗺 Open map", badge: room ? `● ${room}${at}` : undefined, open: () => openPiece("dungeon") };
+      }
+      if (c.name === "The Ring" && d.ring) return { label: "💍 Open", badge: `${Math.min(4, d.ring.level)}/4`, open: () => openPiece("ring") };
+      return undefined;
+    },
+  };
 }

@@ -820,7 +820,7 @@ export interface TokenSpec {
   art?: string;
 }
 
-const TOKEN_STORE = "cq.scryfall.tokens.v4"; // v4: dungeons, The Initiative, The Ring… (v3: two-role token printings)
+const TOKEN_STORE = "cq.scryfall.tokens.v5"; // v5: emblems by Scryfall's name; v4: dungeons, The Initiative, The Ring… (v3: two-role token printings)
 const tokenArtMem = new Map<string, { url: string | null; at: number }>();
 const tokenArtInflight = new Map<string, Promise<string | undefined>>();
 let tokenStoreLoaded = false;
@@ -929,7 +929,8 @@ async function findTokenArt(spec: TokenSpec): Promise<string | undefined> {
     }
   }
   const m = /^([a-z]+)_(\d+|x)_(\d+|x)_/.exec(script ?? "");
-  const name = spec.name.replace(/ token$/i, "").replace(/"/g, "");
+  // Forge's "Emblem — Elspeth, Sun's Champion" is Scryfall's "Elspeth, Sun's Champion Emblem".
+  const name = spec.name.replace(/ token$/i, "").replace(/^Emblem\s*[—-]\s*(.+)$/, "$1 Emblem").replace(/"/g, "");
   const tries: string[] = [];
   if (m) {
     const colors = m[1] === "c" ? "c" : m[1] === "all" ? "wubrg" : m[1];

@@ -83,6 +83,19 @@ export interface TargetStep {
   auto?: "only" | "suggested";
 }
 
+/** Combat damage one commander has dealt a player, and what its next attack would deal them. */
+export interface CommanderDamage {
+  owner: string;
+  card: number;
+  name: string;
+  damage: number;
+  /** Its combat damage in one attack (twice with double strike); off the battlefield, its own power. */
+  hit?: number;
+  double?: boolean;
+  /** On the battlefield: anthems, counters and equipment are counted. */
+  onField?: boolean;
+}
+
 export interface PlayerState {
   id: string;
   name: string;
@@ -96,7 +109,7 @@ export interface PlayerState {
   /** Times the commander has been cast from the command zone (tax is 2 per cast). */
   commanderCasts: number;
   /** Live games: the same per commander (partners each count to 21 on their own), with its name. */
-  commanderDamageFrom?: { owner: string; card: number; name: string; damage: number }[];
+  commanderDamageFrom?: CommanderDamage[];
   /** Live games: what the player is or has besides cards (the initiative, the Ring, their dungeon…). */
   designations?: Designations;
 }
@@ -761,5 +774,7 @@ export const commanderTax = (p: PlayerState) => 2 * p.commanderCasts;
 export function artOf(card: CardView): CardView {
   if (card.copyOf) return { ...card, name: card.copyOf, token: false, art: undefined };
   if (card.tokenKey && !card.token) return { ...card, token: true };
+  // An emblem ("Emblem — Elspeth, Sun's Champion") is pictured like a token, by Scryfall's emblem printing.
+  if (!card.token && /^Emblem\s*[—-]/.test(card.name ?? "")) return { ...card, token: true };
   return card;
 }

@@ -137,6 +137,18 @@ public class DesignationsTest {
             Assert.assertEquals(first.path("name").asText(), "Secret Entrance");
             Assert.assertEquals(texts(first.path("next")), List.of("Forge", "Lost Well"));
             Assert.assertTrue(first.path("text").asText().startsWith("Search your library"), first.toString());
+
+            // Ezuri (2/2) in the command zone: 19 taken, its next hit is lethal; 18 taken, it isn't.
+            Card ezuri = opp.getCommanders().get(0);
+            onGameThread(g, () -> {
+                me.addCommanderDamage(ezuri, 19);
+                return null;
+            });
+            JsonNode hit = playerIn(onGameThread(g, look), me).path("commanderDamageFrom").get(0);
+            Assert.assertEquals(hit.path("damage").asInt(), 19, hit.toString());
+            Assert.assertEquals(hit.path("hit").asInt(), 2, hit.toString());
+            Assert.assertFalse(hit.path("onField").asBoolean(), hit.toString());
+            Assert.assertFalse(hit.has("double"), hit.toString());
         } finally {
             session.abort();
         }

@@ -12,6 +12,7 @@ import { compileQuery } from "./scryquery";
 import type { OpenMenu } from "./TableBoard";
 import { DRAG_TYPE, setDrag, type DragData } from "./drag";
 import type { CardView } from "./view";
+import { pilesOf, sectioned } from "./piles";
 
 export function ZoneViewer(props: {
   title: string;
@@ -34,6 +35,12 @@ export function ZoneViewer(props: {
   expect?: number;
   /** Open it in a window over the table instead (closes this). */
   onPopOut?: () => void;
+  /** Splits the cards into titled sections, in this order (the command zone: commander, emblems…). */
+  sections?: { title: string; has: (c: CardView) => boolean }[];
+  /** Identical cards that can stack into one pile with a ×N count, like tokens (emblems). */
+  stacks?: (c: CardView) => boolean;
+  /** A card that opens something of its own (a dungeon's map): its note on the card, and what a click does. */
+  opens?: (c: CardView) => { label: string; badge?: string; open: () => void } | undefined;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useDialogDrag(ref);
@@ -55,7 +62,7 @@ export function ZoneViewer(props: {
         <button className="btn small ghost zv-pop" onClick={() => { ref.current?.close(); props.onPopOut!(); }} title="Keep it open in a window over the table while you play">⧉ Pop out</button>
       )}
       <div className="dialog-head">
-        <h3>{props.title} <span className="muted small">{props.loading ? <Waiting text="Getting the cards…" slow="Still getting the cards… the game server is slow right now." /> : <>{props.cards.length} card{props.cards.length === 1 ? "" : "s"} · top first</>}</span></h3>
+        <h3>{props.title} <span className="muted small">{props.loading ? <Waiting text="Getting the cards…" slow="Still getting the cards… the game server is slow right now." /> : <>{props.cards.length} card{props.cards.length === 1 ? "" : "s"}{props.sections ? "" : " · top first"}</>}</span></h3>
       </div>
       {props.cards.length > 1 && (
         <div className="zv-filter">
@@ -75,11 +82,23 @@ export function ZoneViewer(props: {
       {props.loading && !props.cards.length ? (
         <div className="zv-grid"><CardSkeletons n={Math.min(12, props.expect ?? 0)} /></div>
       ) : cards.length ? (
-        <div className="zv-grid" onMouseDown={onMouseDown}>
+        <div onMouseDown={onMouseDown}>
           {marquee}
-          {cards.map((c) => (
-            <ZoneCard key={c.id} card={c} viewer={props.viewer} nameOf={props.nameOf} onCardClick={props.onCardClick}
-              playable={props.playable} selectable={props.selectable} chosen={props.chosen} onMenu={props.onMenu} />
+          {sectioned(cards, props.sections).map((sec) => (
+            <section key={sec.title} className="zv-section">
+              {sec.title && <h4 className="zv-sec-title">{sec.title}</h4>}
+              <div className="zv-grid">
+                {pilesOf(sec.cards, props.stacks).map((pile) => {
+                  const c = pile[0];
+                  const o = props.opens?.(c);
+                  return (
+                    <ZoneCard key={c.id} card={c} count={pile.length} viewer={props.viewer} nameOf={props.nameOf} onCardClick={props.onCardClick}
+                      playable={props.playable} selectable={props.selectable} chosen={props.chosen} onMenu={props.onMenu}
+                      opens={o && { ...o, open: () => (ref.current?.close(), o.open()) }} />
+                  );
+                })}
+              </div>
+            </section>
           ))}
         </div>
       ) : (
@@ -123,6 +142,10 @@ export function ZoneCard(props: {
   onMenu?: OpenMenu;
   /** Your card, which can be dragged to another zone; with the other selected cards of `group` (this list). */
   drag?: { from: DragData["from"]; seat: string; group: number[] };
+  /** Identical copies stacked under it (shown as a pile, ×N). */
+  count?: number;
+  /** It opens a window of its own on click (a dungeon's map, the Ring). */
+  opens?: { label: string; badge?: string; open: () => void };
 }) {
   const { card: c } = props;
   const setPreview = usePreview();
@@ -131,7 +154,7 @@ export function ZoneCard(props: {
   return (
     <figure
       data-card-ids={c.id}
-      className={[props.playable?.has(c.id) && "playable", props.selectable?.has(c.id) && "selectable", props.chosen?.has(c.id) && "chosen", marks.marked.has(c.id) && "marked"].filter(Boolean).join(" ") || undefined}
+      className={[(props.count ?? 1) > 1 && "pile", props.opens && "opens", props.playable?.has(c.id) && "playable", props.selectable?.has(c.id) && "selectable", props.chosen?.has(c.id) && "chosen", marks.marked.has(c.id) && "marked"].filter(Boolean).join(" ") || undefined}
       draggable={!!props.drag}
       onDragStart={props.drag && ((e) => {
         // Several selected (Shift-click) and this one among them: drag them all.
@@ -148,12 +171,16 @@ export function ZoneCard(props: {
       onContextMenu={props.onMenu ? (e) => props.onMenu!(e, { kind: "card", card: c, where: "zone" }) : undefined}
       onClick={(e) => {
         if (isMarkClick(e)) return marks.toggle([c.id]);
+        if (props.opens && !props.playable?.has(c.id) && !props.selectable?.has(c.id) && !props.chosen?.has(c.id)) return props.opens.open();
         if (props.onCardClick && (props.playable?.has(c.id) || props.selectable?.has(c.id) || props.chosen?.has(c.id))) props.onCardClick(c.id);
       }}
     >
       <div className="zv-card">
         <CardFace card={c} knownFaceDown={c.faceDown && !c.hidden} />
         <CardBadges card={c} />
+        {(props.count ?? 1) > 1 && <span className="pile-count" title={`${props.count} of these`}><small>×</small>{props.count}</span>}
+        {props.opens?.badge && <span className="zv-here">{props.opens.badge}</span>}
+        {props.opens && <span className="zv-open">{props.opens.label}</span>}
       </div>
       <figcaption>{c.hidden ? <em>Face-down card</em> : c.name}{note && <small>{note}</small>}<ExileCaption card={c} viewer={props.viewer} nameOf={props.nameOf} /></figcaption>
     </figure>

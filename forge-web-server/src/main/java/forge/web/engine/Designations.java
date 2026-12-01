@@ -54,6 +54,53 @@ final class Designations {
             if (!d.isEmpty()) {
                 ((ObjectNode) pj).set("designations", d);
             }
+            threats(g, p, (ObjectNode) pj, json);
+        }
+    }
+
+    /**
+     * What each other player's commander would deal this player in one attack, on its
+     * {@code commanderDamageFrom} entry: {@code hit} (its combat damage, twice with double strike),
+     * {@code double} and {@code onField}. Off the battlefield it's the card's own power: anthems,
+     * equipment and the like only count once it's out. A commander whose next hit would reach 21
+     * gets an entry even before it has dealt any damage.
+     */
+    static void threats(Game g, Player p, ObjectNode pj, ObjectMapper json) {
+        for (Player owner : g.getRegisteredPlayers()) {
+            if (owner == p) {
+                continue;
+            }
+            for (Card c : owner.getCommanders()) {
+                if (c.getController() == p || c.isInZone(ZoneType.Stack)) {
+                    continue;
+                }
+                boolean twice = c.hasDoubleStrike();
+                int hit = Math.max(0, c.getNetCombatDamage()) * (twice ? 2 : 1);
+                int dealt = p.getCommanderDamage(c);
+                ObjectNode e = null;
+                JsonNode from = pj.path("commanderDamageFrom");
+                for (JsonNode x : from) {
+                    if (x.path("card").asInt() == c.getId()) {
+                        e = (ObjectNode) x;
+                    }
+                }
+                if (e == null) {
+                    if (hit == 0 || dealt + hit < 21) {
+                        continue;
+                    }
+                    ArrayNode a = from.isArray() ? (ArrayNode) from : pj.putArray("commanderDamageFrom");
+                    e = a.addObject();
+                    e.put("owner", String.valueOf(owner.getId()));
+                    e.put("card", c.getId());
+                    e.put("name", c.getName());
+                    e.put("damage", dealt);
+                }
+                e.put("hit", hit);
+                if (twice) {
+                    e.put("double", true);
+                }
+                e.put("onField", c.isInZone(ZoneType.Battlefield));
+            }
         }
     }
 

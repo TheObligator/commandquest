@@ -282,10 +282,18 @@ export function midGame(names: string[], count: number): GameState {
   // counters, the Ring and its bearer, speed, and commander damage close to lethal.
   s.dayNight = "day";
   const room = (name: string, text: string, ...next: string[]) => ({ name, text, next });
+  // The command zone holds them too: Undercity, The Initiative, and emblems (two the same, stacked).
+  const piece = (name: string, set: string, number: string, types: string[]): [string, Partial<CardState>] => [name, { token: true, tokenSet: set, tokenNumber: number, types }];
+  const emblem = (name: string): [string, Partial<CardState>] => [name, { types: ["Emblem"] }];
+  put(ME, "command", [piece("Undercity", "tclb", "20", ["Dungeon"]), piece("The Initiative", "tclb", "20", ["Card"]),
+    emblem("Emblem — Elspeth, Sun's Champion"), emblem("Emblem — Elspeth, Sun's Champion"), emblem("Emblem — Chandra, Torch of Defiance")]);
+  const mine = s.cards.filter((c) => c.owner === ME && c.zone === "command");
+  const undercity = mine.find((c) => c.name === "Undercity");
   s.players[0].designations = {
     initiative: true,
+    emblems: mine.filter((c) => c.name?.startsWith("Emblem")).map((c) => c.id),
     dungeon: {
-      id: -1, name: "Undercity", room: "Lost Well", visited: ["Secret Entrance", "Lost Well"],
+      id: undercity?.id ?? -1, name: "Undercity", room: "Lost Well", visited: ["Secret Entrance", "Lost Well"],
       rooms: [
         room("Secret Entrance", "Search your library for a basic land card, reveal it, put it into your hand, then shuffle.", "Forge", "Lost Well"),
         room("Forge", "Put two +1/+1 counters on target creature.", "Trap!", "Arena"),
@@ -311,7 +319,12 @@ export function midGame(names: string[], count: number): GameState {
   const yuriko = find("opp3", "Yuriko, the Tiger's Shadow");
   if (yuriko) {
     s.players[0].commanderDamage = { opp3: 16 };
-    s.players[0].commanderDamageFrom = [{ owner: "opp3", card: yuriko.id, name: yuriko.name, damage: 16 }];
+    s.players[0].commanderDamageFrom = [{ owner: "opp3", card: yuriko.id, name: yuriko.name, damage: 16, hit: 1, onField: true }];
+    // One more hit from Yuriko kills Opponent 1: it blinks like 18+.
+    if (has("opp1")) {
+      s.players[1].commanderDamage = { opp3: 20 };
+      s.players[1].commanderDamageFrom = [{ owner: "opp3", card: yuriko.id, name: yuriko.name, damage: 20, hit: 1, onField: true }];
+    }
   }
   log(s, "Turn 9 · your turn.");
   return s;
