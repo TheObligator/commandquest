@@ -443,6 +443,8 @@ dialog.zone-viewer { width: min(980px, calc(100vw - 32px)); max-height: 86vh; ba
 .kw-label.own .ms { color: #cfd6e4; }
 .kw-label .kw-plus { color: #e0a84f; }
 .kw-label img.sym { display: inline; width: 1em; height: 1em; aspect-ratio: auto; border-radius: 0; margin: 0 1px; vertical-align: -.12em; }
+/* In hand, start below the enlarged mana cost (.cost-ov: 3.4% down, pips .15 of the width tall). */
+.hand-card .gk-list, .hand-card .kw-top { top: calc(var(--cw) * .2 + 5px); }
 :has(> .kw-top.n1) > .ctr-list { top: 34%; }
 :has(> .kw-top.n2) > .ctr-list { top: 48%; }
 :has(> .kw-top.n3) > .ctr-list { top: 60%; }
