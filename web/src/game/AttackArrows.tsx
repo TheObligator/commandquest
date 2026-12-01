@@ -61,13 +61,15 @@ export function useAttackDrag(opts: {
   marked: ReadonlySet<number>;
   /** Attacking: an AttackTarget. Blocking: a BlockTarget. */
   onDeclare: (ids: number[], to: AttackTarget) => void;
+  /** Blocking: whether these creatures may block that attacker (an arrow doesn't lock onto one they can't). */
+  canBlock?: (ids: number[], attacker: number) => boolean;
 }) {
   const [drag, setDrag] = useState<Drag | null>(null);
   const live = useRef(opts);
   live.current = opts;
 
   /** What's under the pointer: an opponent's planeswalker or battle, their board, or yours. */
-  const hoverAt = (x: number, y: number): AttackHover | null => {
+  const hoverAt = (x: number, y: number, dragged: number[]): AttackHover | null => {
     const { view } = live.current;
     const el = document.elementFromPoint(x, y);
     const board = el?.closest<HTMLElement>(".seat-board[data-seat]");
@@ -77,7 +79,8 @@ export function useAttackDrag(opts: {
     const ids = el?.closest("[data-card-ids]")?.getAttribute("data-card-ids")?.split(" ").map(Number) ?? [];
     if (live.current.mode === "block") {
       // An attacker coming at you. In a pile of them, the first one nothing of yours blocks yet.
-      const attackers = attackersOf(view, view.viewer).filter((c) => ids.includes(c.id));
+      const { canBlock } = live.current;
+      const attackers = attackersOf(view, view.viewer).filter((c) => ids.includes(c.id) && (!canBlock || canBlock(dragged, c.id)));
       if (!attackers.length) return null;
       const blocked = new Set(view.players[0].battlefield.flatMap((c) => c.blockingIds ?? []));
       return { seat, card: (attackers.find((c) => !blocked.has(c.id)) ?? attackers[0]).id };
@@ -115,7 +118,7 @@ export function useAttackDrag(opts: {
       if (!moved) from = starts();
       moved = true;
       ev.preventDefault();
-      hover = hoverAt(ev.clientX, ev.clientY);
+      hover = hoverAt(ev.clientX, ev.clientY, ids);
       setDrag({ ids, mode, from, to: { x: ev.clientX, y: ev.clientY }, hover });
     };
     const up = () => {
@@ -156,7 +159,7 @@ export function useAttackDrag(opts: {
   }, [drag]);
 
   const overlay = drag && <DragArrows drag={drag} />;
-  return { begin, hover: drag?.hover ?? null, dragging: !!drag, overlay };
+  return { begin, hover: drag?.hover ?? null, dragging: !!drag, dragIds: drag?.ids ?? null, overlay };
 }
 
 /** Where an arrow to this target ends: the planeswalker's middle, or the player's name plate. */

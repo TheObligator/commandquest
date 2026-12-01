@@ -817,6 +817,8 @@ button.sb-mana:hover { background: rgb(255 210 122 / 18%); }
 .attack-arrows text { fill: #f1e9d6; font: 800 11px system-ui, sans-serif; text-anchor: middle; }
 .atk-summary { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 2px; font-size: 13px; }
 .atk-reason { color: var(--danger); }
+.block-need.short { color: var(--danger); }
+.block-problems { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 2px; font-size: 13px; color: var(--danger); }
 
 /* Declaring blockers by dragging, and the block arrows (blue, like the blocking badge) */
 .slot.can-block { cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }

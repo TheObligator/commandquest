@@ -247,6 +247,15 @@ function BlockPanel({ game, nameOf }: { game: LiveGame; nameOf: (id: string) => 
   const blockersOf = (id: number) => mine.filter((c) => c.blockingIds?.includes(id));
   const any = mine.some((c) => c.blockingIds?.length);
   const label = (c: CardView) => c.name ?? "Face-down creature";
+  // Blocks Forge won't accept yet (menace blocked by one creature…), so you know before pressing Block.
+  const rules = new Map((p.blocks ?? []).map((b) => [b.attacker, b]));
+  const problems = attackers.flatMap((a) => {
+    const n = blockersOf(a.id).length, rule = rules.get(a.id);
+    if (!rule || !n) return [];
+    if (n < rule.min) return [`${label(a)} can't be blocked by only ${n === 1 ? "one creature" : `${n} creatures`}: add ${rule.min - n === 1 ? "another blocker" : `${rule.min - n} more blockers`} or take ${n === 1 ? "it" : "them"} off.`];
+    if (rule.max > 0 && n > rule.max) return [`${label(a)} can't be blocked by more than ${rule.max === 1 ? "one creature" : `${rule.max} creatures`}.`];
+    return [];
+  });
   return (
     <section className="ar-decision live">
       <div className="ar-ribbon">Decision</div>
@@ -258,12 +267,24 @@ function BlockPanel({ game, nameOf }: { game: LiveGame; nameOf: (id: string) => 
         <ul className="atk-summary">
           {attackers.map((a) => {
             const bs = blockersOf(a.id);
+            const rule = rules.get(a.id);
+            const cant = !!rule && !rule.blockers.length && !bs.length;
             return (
               <li key={a.id}>
-                ⚔ <strong>{label(a)}</strong> ({nameOf(a.controller)}) ← {bs.length ? <>🛡 {bs.map(label).join(", ")}</> : <span className="ar-sub">unblocked</span>}
+                ⚔ <strong>{label(a)}</strong> ({nameOf(a.controller)}) ← {bs.length ? <>🛡 {bs.map(label).join(", ")}</> : <span className="ar-sub">{cant ? "can't be blocked" : "unblocked"}</span>}
+                {rule && rule.min > 1 && (
+                  <span className={`ar-sub block-need${bs.length > 0 && bs.length < rule.min ? " short" : ""}`}>
+                    {" "}· needs {rule.min}+ blockers{cant ? `, you don't have ${rule.min} that can block it` : ""}
+                  </span>
+                )}
               </li>
             );
           })}
+        </ul>
+      )}
+      {problems.length > 0 && (
+        <ul className="block-problems" role="alert">
+          {problems.map((m) => <li key={m}>⚠ {m}</li>)}
         </ul>
       )}
       {reason && <p className="ar-prompt-text atk-reason">{reason}</p>}

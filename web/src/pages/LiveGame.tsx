@@ -723,15 +723,25 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
   // Clicking a creature that already blocks the clicked attacker takes it back out, so a creature
   // blocking something else is first taken off that, then put on the new one.
   const blocking = !!game.prompt && !game.ask && isBlockPrompt(game.prompt);
+  // Who may block what, from the server (Forge's rules: flying, menace with too few able to block it…).
+  // Older servers don't send it: then any untapped creature of yours, onto any attacker.
+  const blockRules = blocking ? game.prompt!.blocks : undefined;
+  const blockersFor = useMemo(() => new Map((blockRules ?? []).map((b) => [b.attacker, new Set(b.blockers)])), [blockRules]);
   const blockCandidates = useMemo(
-    () => new Set(blocking ? view.players[0].battlefield.filter((c) => c.types?.includes("Creature") && (!c.tapped || c.blockingIds?.length)).map((c) => c.id) : []),
-    [blocking, view.players],
+    () => new Set(!blocking ? [] : blockRules ? blockRules.flatMap((b) => b.blockers) : view.players[0].battlefield.filter((c) => c.types?.includes("Creature") && (!c.tapped || c.blockingIds?.length)).map((c) => c.id)),
+    [blocking, blockRules, view.players],
   );
-  const blockTargets = useMemo(() => new Set(blocking ? attackersOf(view, view.viewer).map((c) => c.id) : []), [blocking, view]);
+  const blockTargets = useMemo(
+    () => new Set(blocking ? attackersOf(view, view.viewer).filter((c) => !blockRules || blockersFor.get(c.id)?.size).map((c) => c.id) : []),
+    [blocking, blockRules, blockersFor, view],
+  );
+  const canBlock = (ids: number[], attacker: number) => !blockRules || ids.some((id) => blockersFor.get(attacker)?.has(id));
   const declareBlock = (ids: number[], to: AttackTarget) => {
     const mine = view.players[0].battlefield;
-    const cards = ids.map((id) => mine.find((c) => c.id === id)).filter((c): c is CardView => !!c);
     const target = to && "card" in to ? to.card : null;
+    // Onto an attacker: only the ones that may block it (the others stay where they are).
+    const legal = target === null || !blockRules ? ids : ids.filter((id) => blockersFor.get(target)?.has(id));
+    const cards = legal.map((id) => mine.find((c) => c.id === id)).filter((c): c is CardView => !!c);
     for (const c of cards) {
       if (target !== null && c.blockingIds?.includes(target)) continue;
       for (const a of c.blockingIds ?? []) (game.clickCard(a), game.clickCard(c.id));
@@ -1504,7 +1514,7 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
       boxPick={boxPick}
       targetPlayers={targetPlayers}
       pickPlayers={pickPlayers}
-      attack={attacking ? { candidates: attackCandidates, declare: declareAttack } : blocking ? { mode: "block", candidates: blockCandidates, targets: blockTargets, declare: declareBlock } : undefined}
+      attack={attacking ? { candidates: attackCandidates, declare: declareAttack } : blocking ? { mode: "block", candidates: blockCandidates, targets: blockTargets, declare: declareBlock, canBlock } : undefined}
       onMoveCards={view.freePlay === false ? undefined : (ids, to) => {
         const action = ({ battlefield: "toBattlefield", hand: "toHand", graveyard: "toGraveyard", exile: "toExile", library: "toLibraryTop" } as const)[to];
         ids.forEach((id) => game.manual(id, action));

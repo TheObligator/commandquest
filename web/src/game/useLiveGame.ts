@@ -31,6 +31,20 @@ export interface LivePrompt {
   pay?: LivePay;
   /** The card the prompt is about: the spell choosing targets, the card making you discard. */
   card?: CardView;
+  /** While you declare blockers: who may block each creature attacking you, and how many it takes. */
+  blocks?: LiveBlock[];
+}
+
+/**
+ * A creature attacking you, while you declare blockers: `blockers` are your creatures that may block
+ * it (none: it can't be blocked, e.g. menace and only one of yours able), `min`/`max` how many it
+ * takes (menace: min 2; max 0: no limit).
+ */
+export interface LiveBlock {
+  attacker: number;
+  blockers: number[];
+  min: number;
+  max: number;
 }
 
 /** One pick sent with the others when you confirm (`picks`): a card, a player or a stack item, by id. */
@@ -415,7 +429,7 @@ export function useLiveGame() {
           }
           case "prompt":
             if (statusRef.current === "over") break; // the game has ended: nothing to answer
-            setPrompt({ message: m.message, ok: m.ok, cancel: m.cancel, pay: m.pay, card: m.card });
+            setPrompt({ message: m.message, ok: m.ok, cancel: m.cancel, pay: m.pay, card: m.card, blocks: m.blocks });
             break;
           case "waiting":
             setPrompt(null);

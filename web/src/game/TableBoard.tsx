@@ -210,7 +210,14 @@ export function TableBoard(props: {
    *  you drag them to a player or planeswalker (or back to your board: null). Declaring blockers
    *  (mode "block"): your creatures that can block, the attackers they can block (`targets`), and
    *  what to do when you drag them onto one (or back: null). */
-  attack?: { mode?: CombatDragMode; candidates: Set<number>; targets?: Set<number>; declare: (ids: number[], to: AttackTarget) => void };
+  attack?: {
+    mode?: CombatDragMode;
+    candidates: Set<number>;
+    targets?: Set<number>;
+    declare: (ids: number[], to: AttackTarget) => void;
+    /** Blocking: whether these creatures of yours may block that attacker. */
+    canBlock?: (ids: number[], attacker: number) => boolean;
+  };
   /** Free play: move your cards between your zones by dragging them (zone windows, tiles, hand, board). */
   onMoveCards?: MoveCards;
 }) {
@@ -301,8 +308,11 @@ export function TableBoard(props: {
     return () => window.removeEventListener("keydown", on);
   }, [marked.size]);
 
-  const attackDrag = useAttackDrag({ view: v, mode: props.attack?.mode, candidates: props.attack?.candidates, marked, onDeclare: (ids, to) => props.attack?.declare(ids, to) });
-  const attack = props.attack && { mode: props.attack.mode ?? "attack", candidates: props.attack.candidates, targets: props.attack.targets, begin: attackDrag.begin, dragging: attackDrag.dragging, hover: attackDrag.hover };
+  const attackDrag = useAttackDrag({ view: v, mode: props.attack?.mode, candidates: props.attack?.candidates, marked, onDeclare: (ids, to) => props.attack?.declare(ids, to), canBlock: props.attack?.canBlock });
+  // While dragging blockers, only the attackers those creatures may block light up.
+  const canBlock = props.attack?.canBlock, dragIds = attackDrag.dragIds;
+  const targets = props.attack?.targets && canBlock && dragIds ? new Set([...props.attack.targets].filter((a) => canBlock(dragIds, a))) : props.attack?.targets;
+  const attack = props.attack && { mode: props.attack.mode ?? "attack", candidates: props.attack.candidates, targets, begin: attackDrag.begin, dragging: attackDrag.dragging, hover: attackDrag.hover };
 
   const seatOf = (id: string) => v.players.find((p) => p.id === id);
   const nameOf = (id: string) => (id === me ? "you" : seatOf(id)?.name ?? id);

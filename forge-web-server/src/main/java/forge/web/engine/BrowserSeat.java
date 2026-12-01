@@ -274,6 +274,7 @@ public final class BrowserSeat implements IRemote {
                 forgeOk = (ObjectNode) o.get("ok").deepCopy();
                 forgeCancel = (ObjectNode) o.get("cancel").deepCopy();
                 payment(o);
+                blocks(o);
                 lastPrompt = o;
                 emitPrompt(o);
                 WebPlayerController w = webController();
@@ -304,6 +305,18 @@ public final class BrowserSeat implements IRemote {
                 lastPrompt = null;
                 emitPrompt(msg("waiting"));
             }
+            case message, showErrorDialog -> {
+                // Forge telling you why it didn't take your answer ("… can't be blocked by only one
+                // creature", when you confirm blocks it won't accept): a toast, or you'd be stuck not knowing.
+                // Only while declaring attackers or blockers: Forge's other messages (values chosen, macros…)
+                // are shown elsewhere or don't apply here.
+                WebPlayerController w = webController();
+                Object in = w == null ? null : w.getInputQueue().getInput();
+                boolean combat = in instanceof forge.gamemodes.match.input.InputBlock || in instanceof forge.gamemodes.match.input.InputAttack;
+                if (combat && a.length > 0 && a[0] != null && !combos.running()) {
+                    notice(String.valueOf(a[0]));
+                }
+            }
             case finishGame, afterGameEnd -> {
                 lastPrompt = null; // nothing to answer any more (Forge then clears the prompt text)
                 pushState();
@@ -311,6 +324,60 @@ public final class BrowserSeat implements IRemote {
             }
             default -> { }
         }
+    }
+
+    /**
+     * While you declare blockers, each creature attacking you (or your planeswalkers and battles):
+     * {@code blockers}, your creatures that may block it, empty when it can't be blocked at all (menace
+     * with one creature able to block it); {@code min} and {@code max} blockers it takes (menace: 2; max 0:
+     * no limit). The browser only lets you drag what Forge would accept, and says what's still missing.
+     */
+    private void blocks(ObjectNode prompt) {
+        try {
+            WebPlayerController w = webController();
+            if (w == null || !(w.getInputQueue().getInput() instanceof forge.gamemodes.match.input.InputBlock)) {
+                return;
+            }
+            Game g = game.get();
+            forge.game.combat.Combat combat = g == null ? null : g.getCombat();
+            Player p = g == null || me == null ? null : g.getPlayer(me.getId());
+            if (combat == null || p == null) {
+                return;
+            }
+            prompt.set("blocks", blockRules(json, combat, p));
+        } catch (RuntimeException e) {
+            Logger.debug(e, "Couldn't list who can block what");
+        }
+    }
+
+    /** {@link #blocks}'s list for {@code defender}, as it stands in {@code combat}. */
+    static ArrayNode blockRules(ObjectMapper json, forge.game.combat.Combat combat, Player defender) {
+        ArrayNode out = json.createArrayNode();
+        for (Card a : combat.getAttackers()) {
+            if (!defender.equals(combat.getDefenderPlayerByAttacker(a))) {
+                continue;
+            }
+            var minMax = forge.game.staticability.StaticAbilityCantAttackBlock.getMinMaxBlocker(a, defender);
+            int min = minMax.getLeft(), max = minMax.getRight();
+            List<Card> able = new ArrayList<>();
+            if (forge.game.combat.CombatUtil.canBeBlocked(a, null, defender)) {
+                for (Card b : defender.getCreaturesInPlay()) {
+                    if (combat.isBlocking(b, a) || (forge.game.combat.CombatUtil.canBlock(b) && forge.game.combat.CombatUtil.canBlock(a, b))) {
+                        able.add(b);
+                    }
+                }
+            }
+            if (able.size() < min || max < 1) {
+                able.clear(); // not enough of yours can block it together
+            }
+            ObjectNode o = out.addObject();
+            o.put("attacker", a.getId());
+            o.put("min", min);
+            o.put("max", max == Integer.MAX_VALUE ? 0 : max);
+            ArrayNode bs = o.putArray("blockers");
+            able.forEach(b -> bs.add(b.getId()));
+        }
+        return out;
     }
 
     /**
