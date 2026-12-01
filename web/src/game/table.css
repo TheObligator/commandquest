@@ -145,7 +145,7 @@ button.zone-tile:hover .zt-card { outline: 2px solid var(--accent-2); }
   .ctr-compact { display: flex; }
   .ctr-short { display: inline; text-transform: capitalize; }
 }
-/* A token or a copy (CopyMark): top-left, dashed because it isn't the real card. */
+/* A copy or token copy (CopyMark): top-left, dashed because it isn't the real card. */
 .copy-mark { position: absolute; z-index: 1; left: 3%; top: 3%; display: inline-flex; align-items: center; gap: 3px; height: max(13px, calc(var(--cw) * .15)); padding: 0 max(3px, calc(var(--cw) * .04)); border-radius: 99px; background: rgb(12 18 26 / 90%); border: 1.5px dashed #8fc4ff; color: #cfe6ff; font-size: max(8px, calc(var(--cw) * .085)); font-weight: 800; letter-spacing: .04em; box-shadow: 0 1px 4px rgb(0 0 0 / 65%); cursor: help; }
 .copy-mark .ms { font-size: 1.15em; line-height: 1; }
 .copy-mark b { font-weight: 800; }

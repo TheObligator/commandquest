@@ -1,0 +1,5 @@
+{
+  "category": "improved",
+  "title": "Plain tokens no longer carry a TOKEN tag, since their art already shows they're tokens. Copies and token copies still get their COPY tag.",
+  "date": "2026-12-01T01:06:55.878Z"
+}

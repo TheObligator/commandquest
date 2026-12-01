@@ -1,6 +1,7 @@
-// The top-left marker on a token or a copy, which can look just like the real card: a dashed blue
-// pill with the token symbol (TOKEN), the copy symbol (a clone: COPY), or both (a token copy).
-// Hovering it says what it is and what it copies; a small card shows just the symbol.
+// The top-left marker on a copy, which can look just like the real card: a dashed blue pill with the
+// copy symbol (a clone: COPY), or the token and copy symbols (a token copy). A plain token gets none:
+// its token art already says it's a token. Hovering it says what it copies; a small card shows just
+// the symbol.
 import { useState } from "react";
 import { cardImage, useCardLookup, useTableCards } from "./cards";
 import { HoverTip } from "./GainedMarks";
@@ -24,7 +25,7 @@ export function copyTitle(card: CardView): string | undefined {
 export function CopyMark({ card }: { card: CardView }) {
   const [at, setAt] = useState<DOMRect | null>(null);
   const k = copyKind(card);
-  if (!k || card.hidden) return null;
+  if (!k?.copy || card.hidden) return null; // a plain token's own art already says "token"
   const title = copyTitle(card)!;
   return (
     <>
@@ -36,11 +37,11 @@ export function CopyMark({ card }: { card: CardView }) {
       >
         {k.token && <i className="ms ms-token cm-token" />}
         {k.copy && <i className="ms ms-ability-copy cm-copy" />}
-        <b>{k.copy ? "COPY" : "TOKEN"}</b>
+        <b>COPY</b>
       </span>
       {at && (
         <HoverTip at={at} className="copy">
-          <strong><i className={`ms ${k.copy ? "ms-ability-copy" : "ms-token"}`} />{title}</strong>
+          <strong><i className="ms ms-ability-copy" />{title}</strong>
           <p>
             {k.token
               ? "Not a card. If it leaves the battlefield, it stops existing."
