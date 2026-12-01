@@ -94,6 +94,21 @@ public class FaceDownViewTest {
             Assert.assertFalse(theirs.toString().contains("Sol Ring"), "nothing names it: " + theirs);
             Assert.assertEquals(types(theirs), List.of("Creature"), "opponents see a creature too: " + theirs);
             Assert.assertEquals(theirs.path("power").asInt(), 2, theirs.toString());
+            Assert.assertTrue(theirs.path("faceDownKey").isMissingNode(), "turned face down by hand: no token to show: " + theirs);
+
+            // Manifested by Fate Reforged's Soul Summons: pictured as that set's Manifest token.
+            Card manifested = onGameThread(g, () -> {
+                Card summons = Card.fromPaperCard(FModel.getMagicDb().getCommonCards().getCard("Soul Summons", "FRF"), me);
+                Card c = Card.fromPaperCard(FModel.getMagicDb().getCommonCards().getCard("Lightning Bolt"), me);
+                g.getAction().moveToLibrary(c, null, AbilityKey.newMap());
+                return c.manifest(me, summons.getFirstSpellAbility(), AbilityKey.newMap());
+            });
+            JsonNode m = onBattlefield(onGameThread(g, () -> views.game(g.getView(), opp.getView())), manifested.getId());
+            Assert.assertEquals(types(m), List.of("Creature"), m.toString());
+            Assert.assertTrue(m.path("faceDownKey").asText().startsWith("t:manifest|"), m.toString());
+            Assert.assertEquals(m.path("faceDownSet").asText(), "tfrf", m.toString());
+            Assert.assertEquals(m.path("faceDownNumber").asText(), "4", m.toString());
+            Assert.assertFalse(m.toString().contains("Lightning Bolt"), "nothing names it: " + m);
         } finally {
             session.abort();
         }

@@ -23,7 +23,7 @@ import { artOf, type CardView } from "./view";
 export const HOVER_ZOOM_MS = 350;
 
 function bigImage(card: CardView): string | undefined {
-  if (card.hidden) return undefined;
+  if (card.hidden) return tokenImage(card); // a face-down permanent's Morph or Manifest token
   card = artOf(card);
   if (card.token) return tokenImage(card);
   const sc = card.name ? tableCard(card.name, card.art) : undefined;

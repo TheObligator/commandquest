@@ -103,7 +103,10 @@ export function CardBack({ label }: { label?: string }) {
 
 /** The face of a card at any size. Width comes from the parent (`--cw`). */
 export function CardFace({ card, size = "normal", knownFaceDown }: { card: CardView; size?: "small" | "normal"; knownFaceDown?: boolean }) {
-  if (card.hidden) return <CardBack />;
+  if (card.hidden) {
+    const spec = faceDownSpec(card);
+    return spec ? <FaceDownFace spec={spec} /> : <CardBack />;
+  }
   const shown = artOf(card);
   if (shown.token) return <TokenFace card={shown} />;
   return <NamedFace card={shown} size={size} knownFaceDown={knownFaceDown} />;
@@ -130,15 +133,16 @@ function NamedFace({ card, size, knownFaceDown }: { card: CardView; size: "small
 
 /** A token's Scryfall art if it's been found (see `tokenArt`), for previews and the stack. */
 export function tokenImage(card: CardView): string | undefined {
+  const fd = faceDownSpec(card);
+  if (fd) return cachedTokenArt(fd) ?? undefined;
   card = artOf(card);
   return card.token && card.name ? cachedTokenArt(tokenSpec(card)) ?? undefined : undefined;
 }
 
 const tokenSpec = (card: CardView) => ({ name: card.name ?? "Token", key: card.tokenKey, set: card.tokenSet, number: card.tokenNumber, art: card.tokenArt });
 
-/** A token: its Scryfall art once found, a styled tile until then (or if Scryfall has none). */
-function TokenFace({ card }: { card: CardView }) {
-  const spec = tokenSpec(card);
+/** A token's Scryfall art: a URL, null (none found) or undefined (still looking). */
+function useTokenArt(spec: ReturnType<typeof tokenSpec>) {
   const [url, setUrl] = useState(() => cachedTokenArt(spec));
   useEffect(() => {
     let live = true;
@@ -149,7 +153,39 @@ function TokenFace({ card }: { card: CardView }) {
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [card.name, card.tokenKey, card.tokenSet, card.tokenNumber, card.tokenArt]);
+  }, [spec.name, spec.key, spec.set, spec.number, spec.art]);
+  return url;
+}
+
+/** Scryfall's names for the tokens Forge pictures face-down permanents as (`faceDownKey` "t:morph|KTK|11"). */
+const FACE_DOWN_TOKENS: Record<string, string> = { morph: "Morph", manifest: "Manifest", cloaked: "A Mysterious Creature" };
+
+/**
+ * A face-down permanent you can't see: the Morph, Manifest or disguise/cloak token it's pictured
+ * as, from the set that turned it face down.
+ */
+export function faceDownSpec(card: CardView) {
+  if (!card.hidden || !card.faceDown || card.zone !== "battlefield" || !card.faceDownKey) return undefined;
+  const kind = /^t:([a-z]+)\|/.exec(card.faceDownKey)?.[1];
+  const name = kind && FACE_DOWN_TOKENS[kind];
+  return name ? { name, key: card.faceDownKey, set: card.faceDownSet, number: card.faceDownNumber, art: undefined } : undefined;
+}
+
+/** A face-down permanent's token art, the card back until it's found (or if there's none). */
+function FaceDownFace({ spec }: { spec: ReturnType<typeof tokenSpec> }) {
+  const url = useTokenArt(spec);
+  if (!url) return <CardBack />;
+  return (
+    <div className="card-face">
+      <CardImg src={url} name={spec.name} alt={`Face-down card (${spec.name})`} draggable={false} loading="lazy" />
+    </div>
+  );
+}
+
+/** A token: its Scryfall art once found, a styled tile until then (or if Scryfall has none). */
+function TokenFace({ card }: { card: CardView }) {
+  const spec = tokenSpec(card);
+  const url = useTokenArt(spec);
   if (url) {
     return (
       <div className="card-face">

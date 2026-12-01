@@ -285,6 +285,15 @@ public final class ViewJson {
             for (CoreType t : state.getType().getCoreTypes()) {
                 types.add(t.name());
             }
+            // The token Forge pictures it as (a Morph, Manifest or cloaked token, by set), which
+            // tells nothing more than how it was turned face down: public.
+            String fdKey = c.getFacedownImageKey();
+            String[] fdPrint = fdKey != null && fdKey.startsWith(ImageKeys.TOKEN_PREFIX) ? tokenPrinting(fdKey) : null;
+            if (fdPrint != null) {
+                o.put("faceDownKey", fdKey);
+                o.put("faceDownSet", fdPrint[0]);
+                o.put("faceDownNumber", fdPrint[1]);
+            }
         }
         // Counters are public wherever the card is (time counters on a suspended card in exile).
         if (c.getCounters() != null && !c.getCounters().isEmpty()) {

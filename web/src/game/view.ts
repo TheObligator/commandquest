@@ -125,6 +125,10 @@ export interface CardView {
   zone: ZoneId;
   hidden?: boolean;
   faceDown?: boolean;
+  /** A face-down permanent: the token it's pictured as (Forge's key "t:morph|KTK|11", Scryfall's set and number). Public. */
+  faceDownKey?: string;
+  faceDownSet?: string;
+  faceDownNumber?: string;
   name?: string;
   types?: string[];
   tapped?: boolean;
