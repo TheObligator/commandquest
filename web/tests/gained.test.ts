@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { affectText, keywordIcon, withoutGained } from "../src/game/gained.ts";
+import { affectText, keywordIcon, keywordLabel, withoutGained } from "../src/game/gained.ts";
 import { manaSymbolClass } from "../src/manaSymbols.ts";
 
 test("keyword icons: plain, colored protection and landwalk; none for keywords the font lacks", () => {
@@ -43,4 +43,16 @@ test("affectText: an aura's rule as said of the permanent; rules about many card
   assert.equal(affectText("All creatures able to block it do so."), "All creatures able to block it do so");
   assert.equal(affectText("Creatures without flying can't attack."), "Creatures without flying can't attack");
   assert.equal(affectText("Enchanted creature's activated abilities can't be activated."), "Its activated abilities can't be activated");
+});
+
+test("Ward and Protection are written out with their details", () => {
+  assert.deepEqual(keywordLabel("Ward", "Ward {2}"), { name: "Ward", detail: "{2}" });
+  assert.deepEqual(keywordLabel("Ward", "Ward—Sacrifice a creature."), { name: "Ward", detail: "Sacrifice a creature" });
+  assert.deepEqual(keywordLabel("Ward", "Ward—Pay 2 life."), { name: "Ward", detail: "Pay 2 life" });
+  assert.deepEqual(keywordLabel("Protection", "Protection from red"), { name: "Protection", detail: "from red" });
+  assert.deepEqual(keywordLabel("Protection", "Protection from everything"), { name: "Protection", detail: "from everything" });
+  assert.deepEqual(keywordLabel("Hexproof", "Hexproof from black"), { name: "Hexproof", detail: "from black" });
+  assert.equal(keywordLabel("Hexproof", "Hexproof"), undefined);
+  assert.equal(keywordLabel("Flying", "Flying"), undefined);
+  assert.equal(keywordLabel(undefined, "Ward {2}"), undefined);
 });

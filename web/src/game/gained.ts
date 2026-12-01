@@ -30,6 +30,25 @@ export function keywordIcon(keyword: string | undefined, text: string): string |
   return ICONS.has(name) ? `ms ms-ability-${name}` : undefined;
 }
 
+/**
+ * Keywords whose details matter too much for an icon, written out on the card instead: every Ward
+ * with its cost ("Ward {2}", "Ward—Sacrifice a creature." → Ward + "Sacrifice a creature") and
+ * Protection / Hexproof from something ("Protection from creatures" → Protection + "from creatures").
+ */
+export function keywordLabel(keyword: string | undefined, text: string): { name: string; detail: string } | undefined {
+  const k = keyword?.toLowerCase();
+  const t = text.trim().replace(/\.$/, "");
+  if (k === "ward") {
+    const m = /^ward\s*(?:—|-|:)?\s*(.*)$/i.exec(t);
+    return { name: "Ward", detail: m?.[1] ?? "" };
+  }
+  if (k === "protection" || k === "hexproof") {
+    const m = /^(protection|hexproof)\s+(from .+)$/i.exec(t);
+    if (m) return { name: m[1].charAt(0).toUpperCase() + m[1].slice(1).toLowerCase(), detail: m[2] };
+  }
+  return undefined;
+}
+
 /** Something a permanent gained in this game that isn't printed on it (from the server's `gained`). */
 export interface Gained {
   /** The keyword ("Protection from red") or the ability's text. */

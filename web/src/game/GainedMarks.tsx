@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { Symbol } from "../components/ManaCost";
-import { type Affect, affectText, type Gained, keywordIcon } from "./gained";
+import { type Affect, affectText, type Gained, keywordIcon, keywordLabel } from "./gained";
 import { topLayerHost } from "./TopLayer";
 
 /** Keyword icons shown on a card before the rest become "+N". */
@@ -54,6 +54,26 @@ interface Mark {
   icon?: string;
 }
 
+interface Label extends Mark {
+  name: string;
+  detail: string;
+}
+
+/** Ward and Protection (see {@link keywordLabel}), written across the top of the card: its own, then gained ones. */
+function keywordLabels(gained: Gained[] | undefined, own: Gained[] | undefined): Label[] {
+  const out: Label[] = [];
+  for (const [list, isOwn] of [[own, true], [gained, false]] as const) {
+    for (const g of list ?? []) {
+      const l = keywordLabel(g.keyword, g.text);
+      if (l) out.push({ g, own: isOwn, icon: keywordIcon(g.keyword, g.text), ...l });
+    }
+  }
+  return out;
+}
+
+/** Whether a keyword is written out as a label instead of an icon. */
+const labelled = (g: Gained) => keywordLabel(g.keyword, g.text) !== undefined;
+
 /**
  * The keyword marks down a card's right edge: everything it gained, then its own keywords in the
  * room left (all of them fit unless it has more than {@link MAX_ICONS}). On the battlefield its own
@@ -61,8 +81,9 @@ interface Mark {
  * ones that work from there (cycling, flashback…), as a word when there's no icon.
  */
 function keywordMarks(gained: Gained[] | undefined, own: Gained[] | undefined, battlefield: boolean) {
-  const g: Mark[] = (gained ?? []).filter((x) => x.keyword).map((x) => ({ g: x, own: false, icon: keywordIcon(x.keyword, x.text) }));
+  const g: Mark[] = (gained ?? []).filter((x) => x.keyword && !labelled(x)).map((x) => ({ g: x, own: false, icon: keywordIcon(x.keyword, x.text) }));
   const o: Mark[] = (own ?? [])
+    .filter((x) => !labelled(x))
     .map((x) => ({ g: x, own: true, icon: keywordIcon(x.keyword, x.text) }))
     .filter((m) => !battlefield || m.icon);
   const all = g.length + o.length;
@@ -72,10 +93,13 @@ function keywordMarks(gained: Gained[] | undefined, own: Gained[] | undefined, b
   return { shown: [...o.slice(0, keepOwn), ...g.slice(0, keepGained)], more: all - keepOwn - keepGained };
 }
 
-/** How many rows the keyword marks take down a card's right edge (the marks and a "+N"). */
+/**
+ * How many rows the keyword marks take down a card's right edge (the marks and a "+N"), counting
+ * each Ward / Protection label above them as two.
+ */
 export function keywordRows(card: { gained?: Gained[]; keywords?: Gained[]; zone?: string }): number {
   const { shown, more } = keywordMarks(card.gained, card.keywords, card.zone === "battlefield");
-  return shown.length + (more ? 1 : 0);
+  return shown.length + (more ? 1 : 0) + 2 * keywordLabels(card.gained, card.keywords).length;
 }
 
 /**
@@ -92,16 +116,15 @@ export function GainedMarks({ gained, own, affected, battlefield = true, textCov
 }) {
   const [tip, setTip] = useState<{ g: Gained; own: boolean; at: DOMRect } | null>(null);
   const { shown, more } = keywordMarks(gained, own, battlefield);
+  const labels = keywordLabels(gained, own);
   const abilities = textCovered ? [] : (gained ?? []).filter((g) => !g.keyword);
   const fx = affected ?? [];
-  if (!shown.length && !abilities.length && !fx.length) return null;
+  if (!shown.length && !labels.length && !abilities.length && !fx.length) return null;
   const hover = (m: Mark) => ({
     onPointerEnter: (e: React.PointerEvent<HTMLElement>) => setTip({ g: m.g, own: m.own, at: e.currentTarget.getBoundingClientRect() }),
     onPointerLeave: () => setTip(null),
   });
-  return (
-    <>
-      {shown.length > 0 && (
+  const icons = shown.length > 0 && (
         <span className="gk-list">
           {shown.map((m) => {
             const label = `${m.g.text} (${m.own ? "printed" : "gained"})`;
@@ -118,7 +141,26 @@ export function GainedMarks({ gained, own, affected, battlefield = true, textCov
           {more > 0 && <span className="gk-more">+{more}</span>}
           {shown.length + more > 2 && <span className="gk-more gk-cmore">+{shown.length + more - 1}</span>}
         </span>
-      )}
+  );
+  return (
+    <>
+      {labels.length > 0 ? (
+        <span className={`kw-top n${Math.min(labels.length, 3)}`}>
+          {labels.map((l) => (
+            <span
+              key={(l.own ? "o:" : "g:") + l.g.text}
+              className={`kw-label${l.own ? " own" : ""}`}
+              aria-label={`${l.g.text} (${l.own ? "printed" : "gained"})`}
+              {...hover(l)}
+            >
+              {l.icon && <i className={l.icon} />}
+              {!l.own && <b className="kw-plus">+</b>}
+              <b>{l.name}</b> <SymText text={l.detail} />
+            </span>
+          ))}
+          {icons}
+        </span>
+      ) : icons}
       {(abilities.length > 0 || fx.length > 0) && (
         <span className="ga-stack">
           {abilities.length > 0 && (
