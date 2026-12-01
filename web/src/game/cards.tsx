@@ -43,9 +43,30 @@ export function useCardLookup(name: string | undefined, art?: string): CardLooku
   return name && art && printingPending(name, art) ? "loading" : state;
 }
 
-/** Scryfall's card for a table card: its owner's printing (`art`), once that's in; else by its name. */
+/**
+ * Scryfall's card for a table card: its owner's printing (`art`) once that's in, else by its name.
+ * While that printing is on its way, nothing: not another printing first, swapped for the right
+ * one a moment later. It's asked for here; `useTableCards` re-renders when it comes in.
+ */
 export function tableCard(name: string, art?: string): ScryCard | undefined {
-  return (art ? cachedPrintingOf(name, art) : undefined) ?? cached({ name, quantity: 1, board: "main" });
+  if (art) {
+    const hit = cachedPrintingOf(name, art);
+    if (hit) return hit;
+    if (printingPending(name, art)) {
+      wantPrinting(name, art);
+      return undefined;
+    }
+  }
+  return cached({ name, quantity: 1, board: "main" });
+}
+
+/** A table card's printing is still on its way (see `tableCard`). */
+export const printingOnItsWay = (card: { name?: string; art?: string; hidden?: boolean; token?: boolean }) =>
+  !!card.name && !!card.art && !card.hidden && !card.token && printingPending(card.name, card.art);
+
+/** Re-renders when a card's Scryfall data, or its owner's printing, comes in. */
+export function useTableCards() {
+  useSyncExternalStore(onLookup, lookupVersion);
 }
 
 /** The card's image: in `art`, its owner's printing, when that's in; else by its name. */

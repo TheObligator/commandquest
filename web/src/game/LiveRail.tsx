@@ -10,7 +10,7 @@ import { LaterRail } from "./LaterMenu";
 import { RewindPanel } from "./RewindPanel";
 import { ScryDialog } from "./ScryDialog";
 import { Kbd, useHotkeys } from "./useHotkeys";
-import { cardImage, previewFor, usePreview, type Preview } from "./cards";
+import { cardImage, previewFor, usePreview, useTableCards, type Preview } from "./cards";
 import { logParts } from "./logText";
 import { CardImg } from "../components/CardImg";
 import { Waiting } from "../components/Spinner";
@@ -280,6 +280,7 @@ function BlockPanel({ game, nameOf }: { game: LiveGame; nameOf: (id: string) => 
 
 /** Cards Forge is showing you with this prompt (an opponent revealing their hand…). */
 function RevealedCards({ cards }: { cards: CardView[] }) {
+  useTableCards();
   const setPreview = usePreview();
   return (
     <ul className="ask-options" aria-label="Revealed cards">
@@ -355,6 +356,7 @@ function WindowPanel({ title, onShow }: { title: string; onShow?: () => void }) 
 
 /** A yes/no question (and anything without a window): pick min..max of the options, or type an answer. */
 function AskPanel({ ask, game, nameOf }: { ask: LiveAsk; game: LiveGame; nameOf: (id: string) => string }) {
+  useTableCards();
   const [picked, setPicked] = useState<number[]>(ask.selected ?? []);
   const [text, setText] = useState(ask.initial ?? "");
   const setPreview = usePreview();

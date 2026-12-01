@@ -182,7 +182,7 @@ export function HoverZoom({ preview }: { preview: Preview | null }) {
 /** On the tile that stands in for a card's image: whether the image is on its way. */
 function ImageWait({ card }: { card: CardView }) {
   const shown = artOf(card);
-  const lookup = useCardLookup(shown.token || card.hidden ? undefined : shown.name);
+  const lookup = useCardLookup(shown.token || card.hidden ? undefined : shown.name, shown.token || card.hidden ? undefined : shown.art);
   return lookup === "loading" ? <Waiting text="Looking it up…" className="muted small" /> : null;
 }
 
@@ -263,7 +263,7 @@ export function CardInspect({ card, loadDetails, ownerName, onClose }: {
     };
   }, [shown.name, shown.token, card.hidden]);
 
-  const lookup = useCardLookup(shown.token || card.hidden ? undefined : shown.name);
+  const lookup = useCardLookup(shown.token || card.hidden ? undefined : shown.name, shown.token || card.hidden ? undefined : shown.art);
   const sc = shown.name && !shown.token ? cached({ name: shown.name, quantity: 1, board: "main" }) : undefined;
   // A copy under another name (Mishra's Warform) isn't what's printed on the card it copies.
   const renamed = !!card.copyOf && card.copyOf !== card.name;

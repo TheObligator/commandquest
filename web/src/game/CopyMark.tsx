@@ -2,7 +2,7 @@
 // pill with the token symbol (TOKEN), the copy symbol (a clone: COPY), or both (a token copy).
 // Hovering it says what it is and what it copies; a small card shows just the symbol.
 import { useState } from "react";
-import { cardImage, useCardLookup } from "./cards";
+import { cardImage, useCardLookup, useTableCards } from "./cards";
 import { HoverTip } from "./GainedMarks";
 import type { CardView } from "./view";
 
@@ -57,6 +57,7 @@ export function CopyMark({ card }: { card: CardView }) {
  * it's copying; for a token copy, a line saying so.
  */
 export function OriginalCard({ card, large }: { card: CardView; large?: boolean }) {
+  useTableCards();
   const original = card.original;
   useCardLookup(original?.name, original?.art);
   if (card.hidden) return null;

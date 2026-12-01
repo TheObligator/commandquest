@@ -14,7 +14,7 @@
 // Each is a ChoiceWindow: floating over the dimmed table, naming whose card is asking.
 import { createContext, useContext, useMemo, useState } from "react";
 import { CardImg } from "../components/CardImg";
-import { cardImage, CardFace, previewFor, usePreview } from "./cards";
+import { cardImage, CardFace, previewFor, usePreview, useTableCards } from "./cards";
 import { ChoiceWindow } from "./ChoiceWindow";
 import { fromOf, PickPileWindow, SplitWindow } from "./PilesWindow";
 import type { AskOption, LiveAsk } from "./useLiveGame";
@@ -108,6 +108,7 @@ function Frame(props: {
 
 /** An option's picture: its card's art, a player's colored initials, or a mana symbol's color. */
 function OptionArt({ o, colorOf }: { o: AskOption; colorOf: (id: string) => string }) {
+  useTableCards();
   const img = o.card && !o.card.hidden ? cardImage(o.card.name, "small", o.card.art) : undefined;
   if (img) return <CardImg tiny className="dw-art" name={o.label} src={img} alt="" />;
   if (o.playerId) return <span className="dw-ava" style={{ background: colorOf(o.playerId) }}>{initials(o.label)}</span>;

@@ -9,9 +9,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type Area, type Box, useFloatingBox } from "./floatingBox";
 import type { MenuSection } from "../components/CardMenu";
-import { CardImg } from "../components/CardImg";
+import { CardImg, CardWait } from "../components/CardImg";
 import { imageUrl, lookupVersion, onLookup, type ScryCard, wantPrinting } from "../scryfall";
-import { tableCard, tokenImage, usePreview } from "./cards";
+import { printingOnItsWay, tableCard, tokenImage, usePreview } from "./cards";
 import { AbilityMarks } from "./AbilityMenu";
 import { stackText } from "./stackText";
 import { awayLabel, findCardEl, findPlayerEl, type Spot, spotOf } from "./locate";
@@ -46,6 +46,9 @@ function fullCard(s: StackItemView, size: "normal" | "large"): string | undefine
   const sc = printing(s);
   return sc && imageUrl(sc, size);
 }
+
+/** A spell whose card's printing is still on its way: it waits in a card-shaped placeholder. */
+const spellWaiting = (s: StackItemView) => s.kind === "Spell" && !!s.card && printingOnItsWay(artOf(s.card));
 
 /** The item's name as its printing has it: "Sonya Gomez, Learning Together" for that Loran of the Third Path. */
 const nameOfItem = (s: StackItemView) => (!s.card?.copyOf && printing(s)?.flavor_name) || s.name;
@@ -170,6 +173,8 @@ export function StackWindow(props: {
                 <div className="stk-name">{name}</div>
                 {whole ? (
                   <CardImg className="stk-card" src={whole} name={name} alt={name} draggable={false} />
+                ) : spellWaiting(s) ? (
+                  <div className="stk-card"><CardWait name={name} /></div>
                 ) : src ? (
                   <CardImg tiny className="stk-art" src={src} name={name} alt="" draggable={false} />
                 ) : (
@@ -264,6 +269,8 @@ function StackDetail(props: { item: StackItemView; number: number; x: number; y:
         </header>
         {whole ? (
           <CardImg className="stk-card" src={whole} name={name} alt={name} draggable={false} />
+        ) : spellWaiting(item) ? (
+          <div className="stk-card"><CardWait name={name} /></div>
         ) : (
           props.src && <CardImg tiny className="stk-art" src={props.src} name={name} alt="" draggable={false} />
         )}
