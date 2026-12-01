@@ -693,7 +693,72 @@ public final class BrowserSeat implements IRemote {
         }
         ArrayNode actionable = o.putArray("actionable");
         new java.util.LinkedHashSet<>(s.actionable()).forEach(c -> actionable.add(c.getId()));
+        targetSteps(o, w, input);
         return o;
+    }
+
+    /**
+     * What the spell being targeted or paid for has chosen, step by step ({@code steps}: each step's
+     * {@code role}, its {@code targets} as "c<card>"/"p<player>", whether it's the {@code current} one
+     * and whether its targets were chosen for you, {@code auto} "only" or "suggested"), when it has
+     * several steps or any chosen for you; and a pick prompt's {@code note} (proliferate's picks).
+     */
+    private void targetSteps(ObjectNode o, WebPlayerController w, forge.gamemodes.match.input.Input input) {
+        if (w == null) {
+            return;
+        }
+        String note = input instanceof forge.gamemodes.match.input.InputSelectEntitiesFromList<?> ? w.pickNote() : null;
+        if (note != null) {
+            o.put("note", note);
+        }
+        try {
+            SpellAbility current = Explain.targeting(input);
+            SpellAbility spell = current;
+            if (spell == null && input instanceof forge.gamemodes.match.input.InputPayMana) {
+                Game g = game.get();
+                Player p = g == null || me == null ? null : g.getPlayer(me.getId());
+                spell = p == null ? null : p.getPaidForSA();
+            }
+            if (spell == null) {
+                return;
+            }
+            SpellAbility root = spell.getRootAbility();
+            boolean anyAuto = false;
+            ArrayNode steps = json.createArrayNode();
+            for (SpellAbility step = root; step != null; step = step.getSubAbility()) {
+                if (!step.usesTargeting()) {
+                    continue;
+                }
+                ObjectNode so = steps.addObject();
+                String role = AutoTarget.role(step);
+                if (role != null) {
+                    so.put("role", role);
+                }
+                ArrayNode ts = so.putArray("targets");
+                for (forge.game.GameEntity e : step.getTargets().getTargetEntities()) {
+                    ts.add(e instanceof Card c ? "c" + c.getId() : e instanceof Player p ? "p" + ViewJson.id(p.getView()) : "");
+                }
+                for (SpellAbility sp : step.getTargets().getTargetSpells()) {
+                    forge.game.spellability.SpellAbilityStackInstance si = sp.getHostCard().getGame().getStack().getInstanceMatchingSpellAbilityID(sp);
+                    if (si != null) {
+                        ts.add("s" + si.getId());
+                    }
+                }
+                if (step == current) {
+                    so.put("current", true);
+                }
+                String auto = w.autoKind(step);
+                if (auto != null) {
+                    so.put("auto", auto);
+                    anyAuto = true;
+                }
+            }
+            if (steps.size() > 1 || anyAuto) {
+                o.set("steps", steps);
+            }
+        } catch (RuntimeException e) {
+            // the spell changed under us: no steps this time
+        }
     }
 
     /**

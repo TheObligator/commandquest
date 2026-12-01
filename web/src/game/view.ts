@@ -65,6 +65,18 @@ export interface CardState {
   attachedTo?: number;
 }
 
+/**
+ * One targeting step of a spell (Decimate has four): what it's for ("artifact"), what it has chosen
+ * ("c<card>", "p<player>", "s<stack item>"), whether it's being chosen now, and whether its targets
+ * were chosen for you ("only": the only legal choice; "suggested": an "up to" pick you confirmed).
+ */
+export interface TargetStep {
+  role?: string;
+  targets: string[];
+  current?: boolean;
+  auto?: "only" | "suggested";
+}
+
 export interface PlayerState {
   id: string;
   name: string;
@@ -89,8 +101,8 @@ export interface StackItem {
   kind: string;
   /** Its rules text as it is on the stack (live games: Forge's, with the chosen targets). */
   text?: string;
-  /** What it targets: cards (by id) and players. */
-  targets?: { label: string; cardId?: number; playerId?: string }[];
+  /** What it targets: cards (by id) and players, with what each is targeted as when it has several steps ("artifact"). */
+  targets?: { label: string; cardId?: number; playerId?: string; roles?: string[] }[];
 }
 
 export interface GameState {
@@ -234,7 +246,11 @@ export interface GameView {
    */
   /** What Forge's prompt lets you pick. `min`/`max`: how many (0: not said). `batch`: picks wait in the
    *  browser until you confirm, then go together (the prompt only chooses things). */
-  selection?: { cards: number[]; players: string[]; stack: number[]; chosen: (number | string)[]; chosenStack?: number[]; actionable: number[]; offer?: CardView[]; seen?: CardView[]; min?: number; max?: number; batch?: boolean };
+  selection?: { cards: number[]; players: string[]; stack: number[]; chosen: (number | string)[]; chosenStack?: number[]; actionable: number[]; offer?: CardView[]; seen?: CardView[]; min?: number; max?: number; batch?: boolean;
+    /** The spell being targeted or paid for, step by step (when it has several, or any chosen for you). */
+    steps?: TargetStep[];
+    /** What a pick prompt chose for you (proliferate). */
+    note?: string };
   /** Live games: cards Forge is showing you right now (an opponent revealing their hand…). */
   revealed?: CardView[];
   /** Live games: an auto-pass you started is still going (Forge ends it when it gets there, or when something needs you). */

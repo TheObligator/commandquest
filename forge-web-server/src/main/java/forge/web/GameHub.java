@@ -770,7 +770,7 @@ public final class GameHub {
             forge.web.engine.AutoPay.undo(ctl, who);   // a click while auto-paid mana waits: take that back first
         }
         if (who != null && priorityInput(ctl) && Explain.noTargets(card, who, ability, label)) {
-            notice(c, "Nothing it can target right now.");
+            notice(c, Explain.noTargetsReason(card, who, ability, label));
             return;
         }
         // A spell a permanent will counter the moment it's cast (Chalice of the Void): ask first.
@@ -846,7 +846,7 @@ public final class GameHub {
                 }
             }
             if (playable.isEmpty()) {
-                o.put("reason", noTargets ? "Nothing it can target right now." : Explain.whyNot(g, me, card, priorityInput(ctl)));
+                o.put("reason", noTargets ? Explain.noTargetsReason(card, me, null, null) : Explain.whyNot(g, me, card, priorityInput(ctl)));
             }
             if (canSee(card, seat.player())) {
                 o.set("triggers", AbilitySettings.list(card, me, json));

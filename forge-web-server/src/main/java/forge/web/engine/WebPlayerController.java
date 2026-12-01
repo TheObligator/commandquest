@@ -141,6 +141,121 @@ public class WebPlayerController extends PlayerControllerHuman {
         return at > 0 ? s.substring(0, at) : s;
     }
 
+    // ---- Targets with only one possible choice are chosen for you ({@link AutoTarget}) ----
+
+    /**
+     * Targeting steps whose targets were chosen for you: {@code "only"} (the only legal choice) or
+     * {@code "suggested"} (an "up to" pick you confirmed as it was). Read by {@link BrowserSeat} for the
+     * bar's "chosen for you".
+     */
+    private final Map<SpellAbility, String> autoSteps = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+    /** How {@code step}'s targets were chosen for you ("only", "suggested"), or null when you chose them. */
+    public String autoKind(SpellAbility step) {
+        return step == null ? null : autoSteps.get(step);
+    }
+
+    /** A note for the pick prompt that's up now, saying what was chosen for you (proliferate), or null. */
+    private volatile String pickNote;
+
+    public String pickNote() {
+        return pickNote;
+    }
+
+    @Override
+    public boolean chooseTargetsFor(SpellAbility sa) {
+        autoSteps.remove(sa);
+        List<forge.game.GameObject> forced = AutoTarget.forced(sa);
+        if (forced != null) {
+            AutoTarget.choose(sa, forced);
+            autoSteps.put(sa, "only");
+            if (forced.size() >= sa.getMaxTargets()) {
+                return super.chooseTargetsFor(sa);   // all it takes: Forge sees it done, and marks them
+            }
+            // All there are, but fewer than it may take ("one or two target creatures" with one out):
+            // Forge would ask for more, so finish here, marking them as Forge would.
+            keepMarks(sa);
+            return true;
+        }
+        List<Card> suggested = AutoTarget.suggested(sa, getPlayer());
+        if (suggested != null) {
+            return confirmSuggested(sa, suggested);
+        }
+        return super.chooseTargetsFor(sa);
+    }
+
+    /**
+     * "Up to" targets that start chosen (Picard's counter on your one other creature): Forge's target
+     * prompt with them already picked, so you confirm, change or drop them.
+     */
+    private boolean confirmSuggested(SpellAbility sa, List<Card> suggested) {
+        AutoTarget.choose(sa, new ArrayList<>(suggested));
+        autoSteps.put(sa, "suggested");
+        forge.gamemodes.match.input.InputSelectTargets inp = new forge.gamemodes.match.input.InputSelectTargets(
+                this, forge.game.card.CardUtil.getValidCardsToTarget(sa), sa, false, null, null, null, false);
+        inp.showAndWait();
+        if (inp.hasCancelled()) {
+            sa.clearTargets();
+            autoSteps.remove(sa);
+            // A trigger's "up to" just goes without; a spell or ability being started is called off.
+            return sa.getRootAbility().isTrigger();
+        }
+        List<Card> now = new ArrayList<>(sa.getTargets().getTargetCards());
+        if (now.size() != suggested.size() || !now.containsAll(suggested)) {
+            autoSteps.remove(sa);   // changed: yours now
+        }
+        keepMarks(sa);
+        return true;
+    }
+
+    /** Keeps what's chosen marked through paying, as Forge does once the last targeting step is done. */
+    private void keepMarks(SpellAbility sa) {
+        if (keepingMarks() && !forge.gamemodes.match.input.TargetingProgress.hasLaterTargetingStep(sa)) {
+            getKeptMarks().addAll(forge.gamemodes.match.input.TargetingProgress.chosenTargets(sa));
+            getGui().setSelection(forge.gamemodes.match.Selection.ofChosen(getKeptMarks()));
+        }
+    }
+
+    /**
+     * Proliferate starts with the good picks chosen (you and your permanents with only good
+     * counters, opponents and theirs with only bad ones); you confirm or change them.
+     */
+    @Override
+    @SuppressWarnings("unchecked")
+    public <T extends GameEntity> List<T> chooseEntitiesForEffect(FCollectionView<T> optionList, int min, int max, DelayedReveal delayedReveal,
+                                                                SpellAbility sa, String title, Player targetedPlayer, Map<String, Object> params) {
+        if (sa == null || sa.getApi() != ApiType.Proliferate || optionList.isEmpty() || delayedReveal != null) {
+            return super.chooseEntitiesForEffect(optionList, min, max, delayedReveal, sa, title, targetedPlayer, params);
+        }
+        List<T> good = AutoTarget.goodToProliferate(optionList, getPlayer());
+        InputSelectEntitiesFromList<T> input = new InputSelectEntitiesFromList<>(this, min, max, optionList, sa) {
+            {
+                selected.addAll(good);
+            }
+        };
+        input.setCancelAllowed(min == 0);
+        input.setMessage(MessageUtil.formatMessage(title, getPlayer(), targetedPlayer));
+        pickNote = good.isEmpty() ? null : "Chosen for you: " + (good.size() == 1 ? "the one" : "the " + good.size())
+                + " where more counters help you. Change them if you like.";
+        try {
+            input.showAndWait();
+        } finally {
+            pickNote = null;
+        }
+        return new ArrayList<>((java.util.Collection<T>) input.getSelected());
+    }
+
+    /** Whether a spell is being cast, so what targeting chose stays marked through paying for it (Forge's private flag). */
+    private boolean keepingMarks() {
+        try {
+            java.lang.reflect.Field f = PlayerControllerHuman.class.getDeclaredField("keepTargetsMarked");
+            f.setAccessible(true);
+            return f.getBoolean(this);
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return false;
+        }
+    }
+
     /** Always no also skips picking which card to cast ("You may cast the copies"); always yes still lets you pick. */
     @Override
     public <T extends GameEntity> T chooseSingleEntityForEffect(FCollectionView<T> optionList, DelayedReveal delayedReveal,

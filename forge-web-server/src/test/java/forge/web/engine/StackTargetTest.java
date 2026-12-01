@@ -47,18 +47,22 @@ public class StackTargetTest {
             Player me = g.getPlayer(meView.getId());
             Card[] cards = UseLaterTest.onGameThread(g, () -> {
                 PaymentTest.tapTheRest(me);
-                for (int i = 0; i < 5; i++) {
+                for (int i = 0; i < 8; i++) {
                     UseLaterTest.make(me, "Island", ZoneType.Battlefield);
                 }
                 return new Card[] {
                     UseLaterTest.make(me, "Divination", ZoneType.Hand),
                     UseLaterTest.make(me, "Negate", ZoneType.Hand),
+                    UseLaterTest.make(me, "Brainstorm", ZoneType.Hand),
                 };
             });
 
             castWithAutoPay(g, ctl, me, cards[0], 1);
             SpellAbilityStackInstance divination = g.getStack().peek();
             Assert.assertEquals(divination.getSourceCard().getName(), "Divination");
+            // A second spell, so Negate has a choice (with one, it's chosen for you: AutoTargetTest).
+            PaymentTest.waitFor(() -> ((WebPlayerController) ctl).getInputProxy().getInput() instanceof forge.gamemodes.match.input.InputPassPriority, "priority back");
+            castWithAutoPay(g, ctl, me, cards[2], 2);
 
             // Negate targets spells only: Forge waits for a click on the stack, not a list question.
             PaymentTest.onUiThread(() -> ctl.selectCard(cards[1].getView(), null, null));
@@ -75,7 +79,7 @@ public class StackTargetTest {
                 AutoPay.run(ctl, me, ctl::selectButtonOk);
                 return null;
             });
-            PaymentTest.waitFor(() -> g.getStack().size() == 2, "Negate on the stack");
+            PaymentTest.waitFor(() -> g.getStack().size() == 3, "Negate on the stack");
             SpellAbility negate = g.getStack().peekAbility();
             Assert.assertEquals(negate.getHostCard().getName(), "Negate");
             Assert.assertTrue(negate.getTargets().contains(divination.getSpellAbility()), "Negate targets Divination");

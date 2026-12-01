@@ -109,6 +109,8 @@ export function SeatBoard(props: {
   picked?: boolean;
   /** Cards chosen so far for the current prompt. */
   chosen?: Set<number>;
+  /** What each chosen card is targeted as ("artifact", "enchantment"), by card id. */
+  targetRoles?: Map<number, string[]>;
   /** Cards that can be picked right now. */
   selectable?: Set<number>;
   /** Your cards you can use right now. */
@@ -515,6 +517,10 @@ function Battlefield(props: Parameters<typeof SeatBoard>[0] & { isMe: boolean; h
                     <CardBadges card={c} />
                     {n > 1 && <span className="pile-count" title={`${n} cards in this pile`}><small>×</small>{n}</span>}
                   </div>
+                  {(() => {
+                    const roles = [...new Set(ids.flatMap((x) => props.targetRoles?.get(x) ?? []))];
+                    return roles.length ? <span className="target-roles" title={`Targeted as ${roles.join(" and ")}`}>{roles.map((r) => <span key={r}>{r}</span>)}</span> : null;
+                  })()}
                   {c.blocking && <span className="blk-badge" title={`Blocking ${c.blocking}`}>🛡 {c.blocking}</span>}
                   {c.attacking && <span className="atk-badge" title={`Attacking ${nameOf(c.attacking)}`}>⚔ {c.attacking === props.viewer ? "you" : nameOf(c.attacking)}</span>}
                 </div>

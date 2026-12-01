@@ -9,6 +9,7 @@ import { findCardEl } from "./locate";
 import { PressButton } from "./PressButton";
 import { Kbd, useHotkeys } from "./useHotkeys";
 import type { Sent } from "./sending";
+import type { StepChip } from "./targetSteps";
 import type { CardView } from "./view";
 
 export function TargetBar(props: {
@@ -28,6 +29,10 @@ export function TargetBar(props: {
   preview?: Preview;
   /** What you've picked and not sent yet: the bar asks "<verb> <names>?" and points at them. */
   picks?: { verb: string; names: string[]; to: ArrowTo[] };
+  /** A spell with several targets (Decimate): each one, what it chose, and the one you're choosing now. */
+  steps?: StepChip[];
+  /** What was chosen for you ("Target chosen for you: …"), shown whatever else the bar says. */
+  note?: string | null;
 }) {
   const [el, setEl] = useState<HTMLElement | null>(null);
   const setPreview = usePreview();
@@ -89,6 +94,17 @@ export function TargetBar(props: {
       {props.cancel?.label && (
         <PressButton what="cancel" sent={props.sent} className="btn small ghost" disabled={!props.cancel.enabled} onClick={props.cancel.onClick} hint={<Kbd action="cancel" />}>{props.cancel.label}</PressButton>
       )}
+      {!!props.steps?.length && (
+        <div className="tb-steps">
+          {props.steps.map((s) => (
+            <span key={s.key} className={`tb-step${s.current ? " now" : s.done ? " done" : ""}`}>
+              {s.current ? "●" : s.done ? <i>✓</i> : "○"} {s.label}
+              {s.auto && <em>{s.auto}</em>}
+            </span>
+          ))}
+        </div>
+      )}
+      {props.note && <p className="tb-note">⚡ {props.note}</p>}
     </div>
   );
 }

@@ -40,6 +40,7 @@ import { usePreloadZoom } from "../game/CardZoom";
 import type { MenuSection } from "../components/CardMenu";
 import { CounterDialog } from "../game/CounterDialog";
 import { PayPrompt } from "../game/PayPrompt";
+import { autoNote, stepChips, targetRoles } from "../game/targetSteps";
 import { ManaChoice } from "../game/ManaChoice";
 import { AbilityChoice } from "../game/AbilityChoice";
 import { manaChoiceFor } from "../game/manaOptions";
@@ -601,6 +602,8 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
     return findCard(view, Number(id))?.name ?? "a card";
   };
   const pickVerb = pickVerbOf(game.prompt?.message ?? "");
+  // What each chosen card is targeted as (Decimate's artifact and enchantment), while choosing or paying.
+  const targetRoleMap = useMemo(() => targetRoles(sel?.steps), [sel?.steps]);
   const selectable = useMemo(
     () => new Set([
       ...(sel?.cards ?? []),
@@ -1310,7 +1313,7 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
         onCancel={() => game.answer(game.ask!.id, [])}
       />
     ) : null}
-    {game.prompt?.pay && !game.ask && <PayPrompt prompt={game.prompt} pool={view.players[0].mana} game={{ ok, cancel, payFree: game.payFree, payPool: game.payPool, sent: game.sent }} />}
+    {game.prompt?.pay && !game.ask && <PayPrompt prompt={game.prompt} pool={view.players[0].mana} note={autoNote(sel?.steps, pickName)} game={{ ok, cancel, payFree: game.payFree, payPool: game.payPool, sent: game.sent }} />}
     </TopLayer>
     {game.castWarning && (
       <CastWarningDialog key={game.castWarning.message} message={game.castWarning.message} onCast={() => game.castAnyway(true)} onCancel={() => game.castAnyway(false)} />
@@ -1480,6 +1483,8 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
             ok={batch ? { label: "Confirm", enabled: pickOk, onClick: ok } : { ...game.prompt.ok, onClick: ok }}
             cancel={{ ...game.prompt.cancel, onClick: cancel }}
             status={boxPick && !picked.length ? "Click them, or drag a box over several" : undefined}
+            steps={stepChips(sel?.steps, pickName)}
+            note={sel?.note ?? autoNote(sel?.steps, pickName, true)}
             count={batch && pickMax > 1 ? { picked: picked.length, min: sel?.min ?? 0, max: pickMax } : undefined}
             picks={batch && picked.length ? {
               verb: pickVerb,
@@ -1494,6 +1499,7 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
       playable={playable}
       selectable={selectable}
       chosen={chosen}
+      targetRoles={targetRoleMap}
       stackTargets={stackTargets}
       boxPick={boxPick}
       targetPlayers={targetPlayers}

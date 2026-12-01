@@ -345,7 +345,9 @@ public final class ViewJson {
         o.put("kind", s.isTrigger() ? "Triggered ability" : s.isAbility() ? "Activated ability" : "Spell");
         o.put("text", s.getText());
         ArrayNode targets = o.putArray("targets");
-        if (s.getTargetCards() != null) {
+        if (stepTargets(gv, s, viewer, targets)) {
+            // every step's targets, with what each is for
+        } else if (s.getTargetCards() != null) {
             for (CardView t : s.getTargetCards()) {
                 boolean seen = sees(t, viewer);
                 targets.addObject().put("cardId", t.getId()).put("label", seen ? t.getCurrentState().getOracleName() : "Face-down card");
@@ -363,6 +365,66 @@ public final class ViewJson {
             o.set("card", card(gv, source, viewer));
         }
         return o;
+    }
+
+    /**
+     * The targets of a spell that chooses them in several steps (Decimate: an artifact, a creature,
+     * an enchantment and a land), each with what it's targeted as ({@code roles}: one card can be
+     * Decimate's artifact and its enchantment both). False, adding nothing, for a spell with one
+     * step: Forge's own list says it all.
+     */
+    private boolean stepTargets(GameView gv, StackItemView s, PlayerView viewer, ArrayNode targets) {
+        try {
+            forge.game.Game g = gv.getGame();
+            if (g == null) {
+                return false;
+            }
+            forge.game.spellability.SpellAbility sa = null;
+            for (forge.game.spellability.SpellAbilityStackInstance si : g.getStack()) {
+                if (si.getId() == s.getId()) {
+                    sa = si.getSpellAbility();
+                    break;
+                }
+            }
+            if (sa == null || AutoTarget.targetingSteps(sa) < 2) {
+                return false;
+            }
+            java.util.Map<String, ObjectNode> byTarget = new java.util.LinkedHashMap<>();
+            for (forge.game.spellability.SpellAbility step = sa; step != null; step = step.getSubAbility()) {
+                if (!step.usesTargeting()) {
+                    continue;
+                }
+                String role = AutoTarget.role(step);
+                for (forge.game.GameEntity e : step.getTargets().getTargetEntities()) {
+                    ObjectNode t;
+                    if (e instanceof forge.game.card.Card c) {
+                        CardView cv = c.getView();
+                        t = byTarget.computeIfAbsent("c" + cv.getId(), k -> json.createObjectNode().put("cardId", cv.getId())
+                                .put("label", sees(cv, viewer) ? cv.getCurrentState().getOracleName() : "Face-down card"));
+                    } else if (e instanceof forge.game.player.Player p) {
+                        PlayerView pv = p.getView();
+                        t = byTarget.computeIfAbsent("p" + pv.getId(), k -> json.createObjectNode().put("playerId", id(pv)).put("label", pv.getName()));
+                    } else {
+                        continue;
+                    }
+                    if (role != null) {
+                        ArrayNode roles = t.has("roles") ? (ArrayNode) t.get("roles") : t.putArray("roles");
+                        boolean dup = false;
+                        for (com.fasterxml.jackson.databind.JsonNode r : roles) {
+                            dup |= r.asText().equals(role);
+                        }
+                        if (!dup) {
+                            roles.add(role);
+                        }
+                    }
+                }
+            }
+            byTarget.values().forEach(targets::add);
+            return true;
+        } catch (RuntimeException e) {
+            targets.removeAll();
+            return false;   // the stack changed under us: Forge's own list
+        }
     }
 
     /**

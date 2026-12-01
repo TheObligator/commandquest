@@ -931,6 +931,19 @@ dialog.decision-window[open] { display: flex; }
 .target-bar.ready .tb-ok:not(:disabled) { background: #5fd38a; border-color: #5fd38a; color: #06180d; padding-inline: 16px; animation: tb-pulse 1.4s ease-in-out infinite; }
 @keyframes tb-pulse { 50% { box-shadow: 0 0 0 5px rgb(95 211 138 / 25%); } }
 @media (prefers-reduced-motion: reduce) { .target-bar.ready .tb-ok { animation: none; } }
+/* A spell with several targets: each step under the bar, and what was chosen for you. */
+.target-bar:has(.tb-steps), .target-bar:has(.tb-note) { flex-wrap: wrap; }
+.tb-steps { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 6px; }
+.tb-step { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 99px; font-size: .74rem; background: #1d2230; border: 1px solid var(--line); color: var(--muted); }
+.tb-step.done { background: #123222; border-color: #2c6a46; color: #bfe9cf; }
+.tb-step.done i { font-style: normal; color: #5fd38a; font-weight: 800; }
+.tb-step.now { background: #2a2410; border-color: var(--accent-2, #ffd27a); color: var(--accent-2, #ffd27a); }
+.tb-step em { font-style: normal; font-size: .68rem; color: #7fb596; border-left: 1px solid #2c6a46; padding-left: 6px; }
+.tb-note, .pay-auto { flex: 1 0 100%; margin: 0; padding: 4px 9px; border-radius: 6px; font-size: .76rem; color: #bfe9cf; background: #123222; border: 1px solid #2c6a46; }
+.pay-auto { margin: 6px 0 0; }
+/* What a chosen card is targeted as ("artifact", "enchantment"): tags along its bottom edge. */
+.target-roles { position: absolute; z-index: 3; left: 50%; bottom: -8px; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: 2px; pointer-events: none; }
+.target-roles span { white-space: nowrap; padding: 1px 7px; border-radius: 99px; background: #5fd38a; color: #06180d; font-weight: 800; font-size: .6rem; text-transform: uppercase; letter-spacing: .03em; box-shadow: 0 2px 5px #000a; max-width: 9em; overflow: hidden; text-overflow: ellipsis; }
 
 /* Choosing a player: their whole board is clickable, and a picked one waits for Confirm, with an arrow from the bar. */
 .seat-board.sb-pickable { position: relative; cursor: pointer; outline: 2px dashed rgb(255 210 122 / 70%); outline-offset: -2px; box-shadow: inset 0 0 22px rgb(255 210 122 / 14%); }

@@ -11,8 +11,10 @@ import type { LiveGame, LivePrompt } from "./useLiveGame";
 
 const FREE_LABEL = { spell: "Cast for free", ability: "Activate for free", effect: "Pay nothing" } as const;
 
-export function PayPrompt({ prompt, game, pool }: {
+export function PayPrompt({ prompt, game, pool, note }: {
   prompt: LivePrompt;
+  /** What was chosen for you before paying ("Target chosen for you: …"), so you can still Cancel. */
+  note?: string | null;
   game: Pick<LiveGame, "ok" | "cancel" | "payFree" | "payPool" | "sent">;
   /** Your floating mana, by symbol. */
   pool?: Record<string, number>;
@@ -29,6 +31,7 @@ export function PayPrompt({ prompt, game, pool }: {
           <strong>{pay.card || "this"}</strong>
           <ManaCost cost={pay.cost} font />
         </header>
+        {note && <p className="pay-auto">⚡ {note}</p>}
         <p className="pay-tapped">Auto-pay tapped <b>{pay.autoPaid}</b>.</p>
         <div className="pay-btns">
           <PressButton what="ok" sent={game.sent} className="ar-btn primary" title="Pay with this mana" onClick={game.ok} hint={<Kbd action="ok" />}>
@@ -49,6 +52,7 @@ export function PayPrompt({ prompt, game, pool }: {
         <strong>{pay.card || "this"}</strong>
         <ManaCost cost={pay.cost} font />
       </header>
+      {note && <p className="pay-auto">⚡ {note}</p>}
       <div className="pay-btns">
         <PressButton
           what="ok"

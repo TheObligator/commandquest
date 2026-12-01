@@ -181,6 +181,8 @@ export function TableBoard(props: {
   selectable?: Set<number>;
   /** Cards chosen so far for the current prompt. */
   chosen?: Set<number>;
+  /** What each chosen card is targeted as ("artifact", "enchantment"), by card id. */
+  targetRoles?: Map<number, string[]>;
   /** A prompt that takes several cards: a box dragged over the table picks the ones it touches. */
   boxPick?: BoxPick;
   /** Stack items (stack ids) the current prompt lets you target, those chosen, and the click on one. */
@@ -427,6 +429,7 @@ export function TableBoard(props: {
           line={layout === "stacked" && !opts.focusedView}
           selectable={props.selectable}
           chosen={props.chosen}
+          targetRoles={props.targetRoles}
           targetable={props.targetPlayers?.has(id)}
           pickable={props.pickPlayers?.pickable.has(id)}
           picked={props.pickPlayers?.picked.has(id)}

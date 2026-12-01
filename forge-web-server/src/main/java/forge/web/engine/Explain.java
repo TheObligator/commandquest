@@ -126,6 +126,44 @@ public final class Explain {
      */
     public static boolean hasTargets(forge.game.spellability.SpellAbility sa, Player me) {
         try {
+            if (sa.getActivatingPlayer() == null) {
+                sa.setActivatingPlayer(me);
+            }
+            // Every step needs something: Decimate's land as much as its artifact.
+            return rootHasTargets(sa, me) && AutoTarget.missingStep(sa) == null;
+        } catch (RuntimeException e) {
+            return true; // when in doubt, let Forge decide
+        }
+    }
+
+    /**
+     * Why casting {@code sa} is refused for want of targets: "Decimate needs a target land, and
+     * there's none it can target." Null when it isn't (or when it's only the first step: the
+     * table's "Nothing it can target right now." says that).
+     */
+    public static String missingTarget(SpellAbility sa, Player me) {
+        try {
+            if (sa.getActivatingPlayer() == null) {
+                sa.setActivatingPlayer(me);
+            }
+            if (!rootHasTargets(sa, me)) {
+                return null;
+            }
+            SpellAbility step = AutoTarget.missingStep(sa);
+            if (step == null) {
+                return null;
+            }
+            String role = AutoTarget.role(step);
+            String name = sa.getHostCard().getName();
+            return role == null ? name + " needs another target, and there's none it can choose."
+                    : name + " also needs a target " + role + ", and there's none it can target.";
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static boolean rootHasTargets(forge.game.spellability.SpellAbility sa, Player me) {
+        try {
             if (!sa.usesTargeting()) {
                 return true;
             }
@@ -172,6 +210,23 @@ public final class Explain {
             }
         }
         return !options.isEmpty() && options.stream().noneMatch(sa -> hasTargets(sa, me));
+    }
+
+    /**
+     * What to say when a click is refused for want of targets ({@link #noTargets}): which target is
+     * missing when it's a later one ("Decimate also needs a target land…"), else that there's nothing.
+     */
+    public static String noTargetsReason(Card card, Player me, Integer ability, String label) {
+        for (SpellAbility sa : card.getAllPossibleAbilities(me, true)) {
+            if (sa.isManaAbility() || !(ability == null || sa.getId() == ability || (label != null && label.equals(sa.getView().getDescription())))) {
+                continue;
+            }
+            String why = missingTarget(sa, me);
+            if (why != null) {
+                return why;
+            }
+        }
+        return "Nothing it can target right now.";
     }
 
     /**

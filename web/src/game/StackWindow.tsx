@@ -187,7 +187,7 @@ export function StackWindow(props: {
                 </div>
                 {s.text && !whole && <p className="stk-text">{stackText(s.text, ownNames(s)).text}</p>}
                 <footer className="stk-foot">
-                  <span className="stk-targets">{targets.length ? `→ ${targets.map((t) => t.label).join(", ")}` : ""}</span>
+                  <span className="stk-targets">{targets.length ? `→ ${targets.map(targetLabel).join(", ")}` : ""}</span>
                   <button className="stk-more" aria-label={`More about ${name}`} onClick={(e) => openItem(e, s)}>
                     ⋯
                   </button>
@@ -277,7 +277,7 @@ function StackDetail(props: { item: StackItemView; number: number; x: number; y:
         <div className="stk-kind">{item.kind}</div>
         <p className="stk-full">{text.text || name}</p>
         {text.info.length > 0 && <p className="stk-full-info">{text.info.join(" · ")}</p>}
-        {item.targets?.length ? <p className="stk-full-targets">Targets: {item.targets.map((t) => t.label).join(", ")}</p> : null}
+        {item.targets?.length ? <p className="stk-full-targets">Targets: {item.targets.map((t) => (t.roles?.length ? `${t.label} as the ${t.roles.join(" and the ")}` : t.label)).join(" · ")}</p> : null}
         {/* Its settings go under the text, so they never cover the name or the art. */}
         {sections.length > 0 && (
           <div className="card-menu stk-menu" role="menu" aria-label={`${name} settings`}>
@@ -414,3 +414,8 @@ export function AwayLabel({ spot }: { spot: Spot }) {
 export { findCardEl };
 
 const overlaps = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+
+/** A target with what it's targeted as, when the spell has several: "Bident of Thassa (artifact, enchantment)". */
+function targetLabel(t: { label: string; roles?: string[] }) {
+  return t.roles?.length ? `${t.label} (${t.roles.join(", ")})` : t.label;
+}
