@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import { CardFace, usePreview, type Preview } from "./cards";
 import { findCardEl } from "./locate";
 import { PressButton } from "./PressButton";
+import { Kbd, useHotkeys } from "./useHotkeys";
 import type { Sent } from "./sending";
 import type { CardView } from "./view";
 
@@ -52,6 +53,11 @@ export function TargetBar(props: {
         : "Click another to switch, or a chosen one to take it back"
     : [rest.join(" ").trim(), props.status].filter(Boolean).join(" · ");
   const okLabel = props.picks ? "Confirm" : props.ok?.label;
+  // Your OK key (Space) confirms once something's chosen; Cancel's key cancels.
+  useHotkeys({
+    ok: () => (ready && props.ok ? props.ok.onClick() : false),
+    cancel: () => (props.cancel?.enabled && props.cancel.label ? props.cancel.onClick() : false),
+  });
   return (
     <div className={`target-bar${ready ? " ready" : ""}${ready && full ? " full" : ""}`} role="status">
       {props.card ? (
@@ -78,10 +84,10 @@ export function TargetBar(props: {
         </span>
       )}
       {props.ok && okLabel && (
-        <PressButton what="ok" sent={props.sent} className="btn small tb-ok" disabled={!props.ok.enabled} onClick={props.ok.onClick}>{okLabel}</PressButton>
+        <PressButton what="ok" sent={props.sent} className="btn small tb-ok" disabled={!props.ok.enabled} onClick={props.ok.onClick} hint={ready ? <Kbd action="ok" /> : undefined}>{okLabel}</PressButton>
       )}
       {props.cancel?.label && (
-        <PressButton what="cancel" sent={props.sent} className="btn small ghost" disabled={!props.cancel.enabled} onClick={props.cancel.onClick}>{props.cancel.label}</PressButton>
+        <PressButton what="cancel" sent={props.sent} className="btn small ghost" disabled={!props.cancel.enabled} onClick={props.cancel.onClick} hint={<Kbd action="cancel" />}>{props.cancel.label}</PressButton>
       )}
     </div>
   );

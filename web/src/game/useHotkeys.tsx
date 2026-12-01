@@ -63,14 +63,16 @@ export function useKeyHint(action: HotkeyAction): string {
  * Runs `handlers[action]` when its key is pressed outside text fields and dialogs. A handler that
  * returns false didn't handle it (the key does its usual thing). Modifier keys (Shift, Ctrl, Alt)
  * fire when tapped on their own, so Shift+click and capitals don't trigger them.
+ * `inWindow`: the handlers belong to a choice window, so they still run while one is open.
  */
-export function useHotkeys(handlers: Partial<Record<HotkeyAction, () => boolean | void>>) {
+export function useHotkeys(handlers: Partial<Record<HotkeyAction, () => boolean | void>>, opts?: { inWindow?: boolean }) {
   const ref = useRef(handlers);
   ref.current = handlers;
+  const inWindow = !!opts?.inWindow;
   useEffect(() => {
     let modifierDown: string | null = null;
     const ignored = (e: KeyboardEvent) =>
-      !!(e.target as HTMLElement | null)?.closest?.("input, textarea, select, dialog, [contenteditable]") || document.querySelector("dialog[open], .choice-window");
+      !!(e.target as HTMLElement | null)?.closest?.("input, textarea, select, dialog, [contenteditable]") || document.querySelector(inWindow ? "dialog[open]" : "dialog[open], .choice-window");
     const run = (name: string, e: KeyboardEvent) => {
       const keys = current;
       for (const [action, fn] of Object.entries(ref.current) as [HotkeyAction, () => boolean | void][]) {
@@ -108,5 +110,5 @@ export function useHotkeys(handlers: Partial<Record<HotkeyAction, () => boolean 
       window.removeEventListener("pointerdown", reset);
       window.removeEventListener("blur", reset);
     };
-  }, []);
+  }, [inWindow]);
 }

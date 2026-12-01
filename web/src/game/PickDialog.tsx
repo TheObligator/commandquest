@@ -11,7 +11,7 @@ import { type ChoiceFrom, ChoiceWindow, useCardMoves } from "./ChoiceWindow";
 import type { PickPile } from "./pickZones";
 import { PressButton } from "./PressButton";
 import { compileQuery } from "./scryquery";
-import { useHotkeys } from "./useHotkeys";
+import { Kbd, useHotkeys } from "./useHotkeys";
 import type { Sent } from "./sending";
 import type { LiveAsk, LiveButton } from "./useLiveGame";
 import type { CardView } from "./view";
@@ -87,6 +87,9 @@ export function PickDialog(props: {
     );
   };
 
+  // Your OK key (Space) confirms, once you've chosen something.
+  const keyOk = props.ok.enabled && props.chosen.size > 0;
+  useHotkeys({ ok: () => (keyOk ? props.onOk() : false) }, { inWindow: true });
   return (
     <ChoiceWindow
       title={title || "Choose cards"}
@@ -113,7 +116,7 @@ export function PickDialog(props: {
             <PressButton what="cancel" sent={props.sent ?? null} className="btn small ghost" disabled={!props.cancel.enabled} onClick={props.onCancel}>{props.cancel.label}</PressButton>
           )}
           {props.ok.label && (
-            <PressButton what="ok" sent={props.sent ?? null} className="btn small" disabled={!props.ok.enabled} onClick={props.onOk}>{props.ok.label}</PressButton>
+            <PressButton what="ok" sent={props.sent ?? null} className="btn small" disabled={!props.ok.enabled} onClick={props.onOk} hint={keyOk ? <Kbd action="ok" /> : undefined}>{props.ok.label}</PressButton>
           )}
         </>
       }
@@ -186,7 +189,6 @@ export function AskPick(props: {
     setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : ask.max === 1 ? [id] : p.length < ask.max ? [...p, id] : p));
   const enabled = picked.length >= ask.min && picked.length <= ask.max;
   const answer = () => props.onAnswer(picked.map((id) => cards.findIndex((c) => c.id === id)));
-  useHotkeys({ ok: () => (enabled ? answer() : false) });
   return (
     <PickDialog
       message={ask.title ? `${ask.title}\n${ask.message}` : ask.message}

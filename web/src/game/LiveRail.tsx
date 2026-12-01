@@ -35,6 +35,8 @@ export function LiveRail(props: {
   exileHidden?: { count: number; onShow: () => void };
   /** The question (`game.ask`) is answered by clicking on the table; this answers it with what's clicked (null: not yet allowed). */
   boardAsk?: { onOk: (() => void) | null };
+  /** The bar over the table has the OK / Cancel keys (TargetBar), so the panel here leaves them. */
+  barKeys?: boolean;
   /** The question (`game.ask`) is answered in a window over the table (pick window, DecisionWindow). */
   pickAsk?: boolean;
 }) {
@@ -62,7 +64,7 @@ export function LiveRail(props: {
       ) : game.ask?.kind === "scry" ? (
         <ScryPanel key={game.ask.id} ask={game.ask} game={game} />
       ) : game.ask && props.boardAsk ? (
-        <BoardPanel title={game.ask.title || game.ask.message.split("\n")[0] || "Decision"} onOk={props.boardAsk.onOk} />
+        <BoardPanel title={game.ask.title || game.ask.message.split("\n")[0] || "Decision"} onOk={props.barKeys ? null : props.boardAsk.onOk} />
       ) : game.ask && props.pickAsk ? (
         <WindowPanel title={game.ask.title || game.ask.message.split("\n")[0] || "Decision"} onShow={props.onShowPick} />
       ) : game.ask ? (
@@ -72,7 +74,7 @@ export function LiveRail(props: {
       ) : game.prompt && isBlockPrompt(game.prompt) ? (
         <BlockPanel game={game} nameOf={nameOf} />
       ) : (
-        <PromptPanel game={game} nameOf={nameOf} onShowPick={props.onShowPick} />
+        <PromptPanel game={game} nameOf={nameOf} onShowPick={props.onShowPick} barKeys={props.barKeys} />
       )}
 
       <section className="ar-autopass">
@@ -100,12 +102,12 @@ export function LiveRail(props: {
 }
 
 /** Forge's prompt: OK / Cancel with Forge's labels (OK passes priority; Cancel is often "End Turn"). */
-function PromptPanel({ game, nameOf, onShowPick }: { game: LiveGame; nameOf: (id: string) => string; onShowPick?: () => void }) {
+function PromptPanel({ game, nameOf, onShowPick, barKeys }: { game: LiveGame; nameOf: (id: string) => string; onShowPick?: () => void; barKeys?: boolean }) {
   const p = game.prompt;
   const point = usePointing(game, nameOf, [p?.message ?? ""]);
   useHotkeys({
-    ok: () => (p?.ok.enabled ? game.ok() : false),
-    cancel: () => (p?.cancel.enabled ? game.cancel() : false),
+    ok: () => (!barKeys && p?.ok.enabled ? game.ok() : false),
+    cancel: () => (!barKeys && p?.cancel.enabled ? game.cancel() : false),
   });
 
   if (!p) {

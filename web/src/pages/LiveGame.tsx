@@ -1222,7 +1222,9 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
   // Forge offers End Turn at every priority stop, but on someone else's turn it would only pass
   // you through their turn, so it isn't shown then (auto-pass does that job).
   const hideEndTurn = priorityPrompt && game.prompt!.cancel.label === "End Turn" && view.active !== view.viewer;
-  const railPrompt = hideEndTurn ? { ...game.prompt!, cancel: { ...game.prompt!.cancel, label: "", enabled: false } } : game.prompt;
+  const railPrompt0 = hideEndTurn ? { ...game.prompt!, cancel: { ...game.prompt!.cancel, label: "", enabled: false } } : game.prompt;
+  // Choosing on the table: the rail's OK is the same Confirm as the bar's.
+  const railPrompt = batch && railPrompt0 ? { ...railPrompt0, ok: { label: "Confirm", enabled: pickOk } } : railPrompt0;
   // Giving up priority with mana floating: ask first, in a window (ManaLossDialog). Passing with
   // something on the stack only resolves it, so the pool stays until the step ends.
   const [manaLoss, setManaLoss] = useState<{ kind: PassKind; go: () => void } | null>(null);
@@ -1437,7 +1439,7 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
         },
         onCancel: () => setStepPick(null),
       } : undefined}
-      rail={(preview) => <LiveRail priority={priorityPrompt} knownCombos={knownCombos} myZones={myZones} game={{ ...game, prompt: railPrompt, ok, cancel, setAutoPass, clickCard: click }} nameOf={nameOf} colorOf={colorOf} preview={preview} boardAsk={board && game.ask ? { onOk: boardPicked.length >= game.ask.min && boardPicked.length <= game.ask.max ? answerBoard : null } : undefined} pickAsk={!!askCards || windowAsk} onShowPick={pickKey && pickHidden === pickKey ? () => setPickHidden("") : undefined} exileHidden={fromExile.length > 0 && !exileShown ? { count: fromExile.length, onShow: () => setExileHidden(null) } : undefined} />}
+      rail={(preview) => <LiveRail priority={priorityPrompt} knownCombos={knownCombos} myZones={myZones} game={{ ...game, prompt: railPrompt, ok, cancel, setAutoPass, clickCard: click }} nameOf={nameOf} colorOf={colorOf} preview={preview} barKeys={!!(board && game.ask) || !!(targeting && game.prompt)} boardAsk={board && game.ask ? { onOk: boardPicked.length >= game.ask.min && boardPicked.length <= game.ask.max ? answerBoard : null } : undefined} pickAsk={!!askCards || windowAsk} onShowPick={pickKey && pickHidden === pickKey ? () => setPickHidden("") : undefined} exileHidden={fromExile.length > 0 && !exileShown ? { count: fromExile.length, onShow: () => setExileHidden(null) } : undefined} />}
       hand={{
         onPlay: click,
         onClick: click,
