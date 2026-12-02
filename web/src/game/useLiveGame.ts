@@ -94,6 +94,10 @@ export interface AskOption {
   mana?: string;
   /** distribute: the most this option may get. */
   max?: number;
+  /** damage: how much damage destroys it (the defender: life, poison left, loyalty or defense; only shown). */
+  lethal?: number;
+  /** damage: the player or permanent being attacked, which trample damage goes to. */
+  defender?: boolean;
   cardId?: number;
   playerId?: string;
   card?: CardView;
@@ -107,9 +111,10 @@ export interface LiveAsk {
   /**
    * choose: pick min..max options; text: type an answer; info: a list to look at, then OK;
    * order: put options in order (answer: their indexes in order, min..max of them);
-   * distribute: divide `amount` among the options (answer: one number per option).
+   * distribute: divide `amount` among the options (answer: one number per option);
+   * damage: split an attacker's `amount` combat damage among its blockers and the defender (answer: one number per option).
    */
-  kind: "choose" | "text" | "info" | "order" | "distribute" | "arrange" | "scry" | "split" | "piles";
+  kind: "choose" | "text" | "info" | "order" | "distribute" | "damage" | "arrange" | "scry" | "split" | "piles";
   /** split, piles (Fact or Fiction): the player whose card it is. */
   from?: string;
   /** split: who will take one of the piles. */
@@ -129,6 +134,10 @@ export interface LiveAsk {
   /** distribute: the total to divide, and whether each option needs at least 1. */
   amount?: number;
   atLeastOne?: boolean;
+  /** damage: trample (the defender only once every blocker has lethal), "as though it weren't blocked" (any split), Forge's old ordered rule. */
+  trample?: boolean;
+  free?: boolean;
+  ordered?: boolean;
   title?: string;
   message: string;
   options?: AskOption[];

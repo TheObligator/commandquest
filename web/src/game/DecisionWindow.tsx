@@ -9,6 +9,7 @@
 // - OrderWindow: put things in order (triggers, cards on top of your library), dragging or ▲ ▼.
 // - ArrangeWindow: each card to the top or the bottom of your library.
 // - DistributeWindow: divide an amount (damage, counters) among cards and players.
+// - DamageWindow (DamageWindow.tsx): split an attacker's combat damage among its blockers.
 // - SplitWindow, PickPileWindow (PilesWindow.tsx): Fact or Fiction's two piles.
 //
 // Each is a ChoiceWindow: floating over the dimmed table, naming whose card is asking.
@@ -16,6 +17,7 @@ import { createContext, useContext, useMemo, useState } from "react";
 import { CardImg } from "../components/CardImg";
 import { cardImage, CardFace, previewFor, usePreview, useTableCards } from "./cards";
 import { ChoiceWindow } from "./ChoiceWindow";
+import { DamageWindow } from "./DamageWindow";
 import { fromOf, PickPileWindow, SplitWindow } from "./PilesWindow";
 import type { AskOption, LiveAsk } from "./useLiveGame";
 import type { CardView } from "./view";
@@ -55,6 +57,8 @@ function Which(props: WindowProps) {
       return <ArrangeWindow {...props} />;
     case "distribute":
       return <DistributeWindow {...props} />;
+    case "damage":
+      return <DamageWindow {...props} />;
     default:
       return null;
   }
@@ -63,7 +67,7 @@ function Which(props: WindowProps) {
 /** Is this question asked in a DecisionWindow? (Yes/no stays in the Decision panel.) */
 export function askInWindow(ask: LiveAsk | null | undefined): boolean {
   if (!ask || ask.yesNo || ask.mana || ask.abilities) return false;
-  return ["choose", "info", "text", "order", "arrange", "distribute", "split", "piles"].includes(ask.kind);
+  return ["choose", "info", "text", "order", "arrange", "distribute", "damage", "split", "piles"].includes(ask.kind);
 }
 
 function Frame(props: {

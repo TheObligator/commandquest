@@ -1140,13 +1140,43 @@ public final class BrowserSeat implements IRemote {
                 min = 0;
                 max = options.size();
             }
+            case assignCombatDamage -> {
+                // Split an attacker's damage among its blockers (and the player, with trample):
+                // one number per option, which the browser checks against each one's lethal damage.
+                CombatDamage d = CombatDamage.of(game.get(), a);
+                if (closed || !d.hasChoice()) {
+                    return d.answer(d.suggestion());
+                }
+                o.put("kind", "damage");
+                options = d.targets.stream().map(t -> (Object) t.view()).toList();
+                ArrayNode opts = options(gv, options, null);
+                for (int i = 0; i < options.size(); i++) {
+                    CombatDamage.Target t = d.targets.get(i);
+                    ((ObjectNode) opts.get(i)).put("lethal", t.lethal());
+                    if (t.defender()) {
+                        ((ObjectNode) opts.get(i)).put("defender", true);
+                    }
+                }
+                o.set("options", opts);
+                o.put("amount", d.amount);
+                o.put("trample", d.trample);
+                o.put("free", d.free);
+                o.put("ordered", d.ordered);
+                String name = d.source.getCurrentState().getOracleName();
+                o.put("message", "Assign " + name + "'s " + d.amount + " combat damage");
+                if (gv != null) {
+                    o.set("card", views.card(gv, d.source, me));
+                }
+                min = 0;
+                max = options.size();
+            }
             default -> {
                 // Not asked in the browser yet: Forge's default for this question.
                 return defaultAnswer(ev);
             }
         }
         if (closed) {
-            return defaultAnswer(ev);
+            return fallback(ev);
         }
         if (!o.has("kind")) {
             o.put("kind", "choose");
@@ -1172,7 +1202,16 @@ public final class BrowserSeat implements IRemote {
             }
             return m.view();
         }
-        return answer == NO_ANSWER ? defaultAnswer(ev) : answer;
+        return answer == NO_ANSWER ? fallback(ev) : answer;
+    }
+
+    /** Forge's default answer, or for combat damage the suggested split (Forge reads null there as "ask again"). */
+    private Object fallback(GuiGameEvent ev) {
+        if (ev.getMethod() == forge.gamemodes.net.ProtocolMethod.assignCombatDamage) {
+            CombatDamage d = CombatDamage.of(game.get(), ev.getObjects());
+            return d.answer(d.suggestion());
+        }
+        return defaultAnswer(ev);
     }
 
     /** What {@link #waitFor} returns when the seat closed or the wait was interrupted. */
@@ -1524,6 +1563,16 @@ public final class BrowserSeat implements IRemote {
             p.answer().complete(distribution(p, choice));
             return;
         }
+        if (p.ev().getMethod() == forge.gamemodes.net.ProtocolMethod.assignCombatDamage) {
+            // One number per option; a split that breaks the rules gets the suggestion.
+            CombatDamage d = CombatDamage.of(game.get(), p.ev().getObjects());
+            int[] n = new int[d.targets.size()];
+            for (int i = 0; i < n.length; i++) {
+                n[i] = choice != null && choice.isArray() ? choice.path(i).asInt(-1) : -1;
+            }
+            p.answer().complete(d.answer(d.legal(n) ? n : d.suggestion()));
+            return;
+        }
         if (p.ev().getMethod() == forge.gamemodes.net.ProtocolMethod.manipulateCardList) {
             p.answer().complete(arrangement(p, choice));
             return;
@@ -1652,13 +1701,13 @@ public final class BrowserSeat implements IRemote {
                 }
                 yield result;
             }
-            default -> null; // assignCombatDamage: Forge assigns it itself
+            default -> null; // assignCombatDamage: the suggested split, from fallback()
         };
     }
 
     /** Answers every open question with Forge's default (e.g. before conceding, which can't happen while Forge waits on one). */
     public void answerOpenWithDefaults() {
-        pending.values().forEach(p -> p.answer().complete(p.ev() == null ? null : defaultAnswer(p.ev())));
+        pending.values().forEach(p -> p.answer().complete(p.ev() == null ? null : fallback(p.ev())));
     }
 
     /** The game waits on this player's answer to a question. */

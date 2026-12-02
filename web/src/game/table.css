@@ -1215,3 +1215,34 @@ button.zt-label:hover { border-color: var(--accent); color: #fff; }
 .ew-text h4 { margin: 2px 0 6px; font-size: .75rem; letter-spacing: .08em; text-transform: uppercase; color: #e0a84f; }
 .ew-q { margin: 0 0 8px; font-size: .95rem; line-height: 1.4; white-space: pre-line; }
 .ew-reminder { margin: 0; font-size: .78rem; line-height: 1.4; color: #a89f88; font-style: italic; }
+
+/* Combat damage window (DamageWindow.tsx): blockers in a line you can reorder, then the player. */
+.dmg-body { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; padding: 6px 4px 4px; min-height: 100%; }
+.dmg-line { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
+.dmg-tile { position: relative; display: grid; justify-items: center; gap: 4px; width: 118px; }
+.dmg-tile .cw-card { width: 118px; }
+.dmg-tile .cw-img { --cw: 118px; }
+.dmg-dead { box-shadow: 0 0 0 3px #ef6b6b, 0 2px 6px rgb(0 0 0 / 55%); }
+.dmg-ord { position: absolute; top: -8px; left: -8px; z-index: 2; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--accent); color: var(--accent-ink); font: 800 12px system-ui, sans-serif; box-shadow: 0 2px 6px #000a; }
+.dmg-n { position: absolute; left: 50%; top: 44%; z-index: 2; transform: translate(-50%, -50%); min-width: 42px; padding: 4px 8px; border-radius: 99px;
+  background: #c0392b; color: #fff; font: 800 1.15rem system-ui, sans-serif; text-align: center; box-shadow: 0 2px 8px #000a; pointer-events: none; }
+.dmg-n.zero { background: #2a241a; color: #8a8170; border: 1px solid #4a4130; }
+.dmg-tag { font-size: .7rem; color: #a89f88; text-align: center; min-height: 1em; }
+.dmg-tag.lethal { color: #ef6b6b; font-weight: 600; }
+.cw-nudge.dmg-wide { width: auto; padding: 0 7px; }
+.dmg-drop { position: absolute; left: -9px; top: 0; bottom: 60px; width: 4px; border-radius: 2px; background: var(--accent); box-shadow: 0 0 8px var(--accent); z-index: 3; }
+.dmg-drop.end { position: relative; left: -9px; align-self: stretch; height: 160px; }
+.dmg-player { position: relative; width: 118px; aspect-ratio: 488 / 680; border-radius: 6px; border: 1px dashed #4a4130; background: #1e1a14;
+  display: grid; place-items: center; align-content: center; gap: 6px; padding: 6px; box-sizing: border-box; text-align: center; }
+.dmg-player .cw-img { --cw: 80px; width: 80px; }
+.dmg-player.locked { opacity: .55; }
+.dmg-player .dmg-n { top: 18%; }
+.dmg-ava { width: 52px; height: 52px; border-radius: 50%; background: #5ea8f2; color: #111; display: grid; place-items: center; font-weight: 800; }
+.dmg-life { font-size: .76rem; color: #d8cfb8; }
+.dmg-life s { color: #6c6352; }
+.dmg-lock { font-size: .66rem; color: #a89f88; line-height: 1.3; }
+.dmg-left { margin-right: auto; align-self: center; font-size: .8rem; font-weight: 600; color: var(--accent); }
+.dmg-left.ok { color: var(--ok); }
+.dmg-left.bad { color: var(--danger); }
+.dmg-cap { font-size: .72rem; margin-top: -1px; }
