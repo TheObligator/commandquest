@@ -116,8 +116,10 @@ public class WebServerTest {
             String health = client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + b.port() + "/b/health")).build(),
                     HttpResponse.BodyHandlers.ofString()).body();
             Assert.assertTrue(health.contains("\"slot\":\"b\"") && health.contains("\"draining\":false"), health);
-            Assert.assertEquals(client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + b.port() + "/a/health")).build(),
-                    HttpResponse.BodyHandlers.ofString()).statusCode(), 404, "not another slot's path");
+            // Asked under the other slot's path (the tunnel has no slot routes): it says it's b.
+            String other = client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + b.port() + "/a/health")).build(),
+                    HttpResponse.BodyHandlers.ofString()).body();
+            Assert.assertTrue(other.contains("\"slot\":\"b\""), other);
 
             java.util.concurrent.BlockingQueue<String> inbox = new java.util.concurrent.LinkedBlockingQueue<>();
             WebSocket ws = client.newWebSocketBuilder()

@@ -95,7 +95,10 @@ public final class WebServer {
             // (game.commandquest.app), so /health needs CORS. Browsers don't apply CORS to
             // WebSockets, so the upgrade checks Origin itself: another site can't open a socket
             // with a visitor's browser.
-            for (String pre : prefixes) config.routes.get(pre + "/health", ctx -> {
+            // /health also under both slots' paths, naming this server's slot: without the tunnel's slot routes
+            // every path reaches one server, and that's how the deploy script and the site tell.
+            java.util.List<String> healthPrefixes = slot == null ? prefixes : java.util.List.of("", "/a", "/b");
+            for (String pre : healthPrefixes) config.routes.get(pre + "/health", ctx -> {
                 String origin = ctx.header("Origin");
                 if (origin != null && opts.allows(origin)) {
                     ctx.header("Access-Control-Allow-Origin", opts.allowedOrigins().isEmpty() ? "*" : origin);
