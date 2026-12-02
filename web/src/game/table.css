@@ -198,6 +198,12 @@ button.zone-tile:hover .zt-card { outline: 2px solid var(--accent-2); }
 .ctr.down { background: #9a3434; }
 .ctr.other { background: #6a4ca0; }
 .ctr-short, .ctr-compact { display: none; }
+/* Loyalty: large, at the bottom right where a planeswalker prints it; above the P/T box when it's also a creature. */
+.ctr-loyalty { position: absolute; right: 4%; bottom: 3%; display: inline-flex; align-items: center; justify-content: center; gap: .15em; min-width: 30%; padding: 0 5px; border-radius: 6px; background: rgb(13 15 20 / 92%); border: 1.5px solid #d9c08a; color: #fff; font-weight: 800; font-size: max(11px, calc(var(--cw) * .19)); line-height: 1.25; font-variant-numeric: tabular-nums; box-shadow: 0 1px 4px rgb(0 0 0 / 60%); cursor: help; }
+.ctr-loyalty .ms { font-size: .75em; line-height: 1; color: #e8d3a0; }
+.ctr-loyalty.lifted { bottom: calc(3% + max(14px, calc(var(--cw) * .15 * 1.25 + 2px)) + 3px); }
+.ctr-loyalty ~ .ctr-right { bottom: calc(var(--cw) * .34); }
+.ctr-loyalty.lifted ~ .ctr-right { bottom: calc(var(--cw) * .6); }
 .gk-tip strong + p + strong { display: block; margin-top: 6px; }
 .ctr-compact { position: absolute; left: 3%; top: 3%; flex-direction: column; align-items: flex-start; gap: 2px; }
 @container (max-width: 70px) {

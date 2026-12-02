@@ -256,11 +256,16 @@ export function PTOverlay({ card }: { card: CardView }) {
   );
 }
 
+/** Whether PTOverlay shows a P/T box at the card's bottom right on the battlefield. */
+function ptShown(card: CardView): boolean {
+  return card.zone === "battlefield" && !!card.types?.includes("Creature") && card.power !== undefined && card.toughness !== undefined;
+}
+
 export function CardBadges({ card }: { card: CardView }) {
   return (
     <>
       <PTOverlay card={card} />
-      <CounterBadges counters={card.counters} rightRows={keywordRows(card)} />
+      <CounterBadges counters={card.counters} rightRows={keywordRows(card)} ptShown={ptShown(card)} />
       <GainedMarks gained={card.gained?.filter((g) => !g.mutateTrigger)} own={card.keywords} affected={card.affected} battlefield={card.zone === "battlefield"} textCovered={card.abilityText !== undefined} />
       <ChangedMarks card={card} />
       {card.undoMana && <span className="undo-mana" title="Click to untap it: its mana hasn't been spent">↺</span>}
