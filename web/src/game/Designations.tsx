@@ -222,12 +222,21 @@ function PieceImage({ name }: { name: string }) {
   return <div className="pw-card">{url ? <img src={url} alt={name} draggable={false} /> : <div className="pw-card-none">{name}</div>}</div>;
 }
 
-function DungeonMap({ dungeon, who }: { dungeon: NonNullable<Designations["dungeon"]>; who: string }) {
+/** Choosing the next room on the map: the rooms you can go to, the one picked. */
+export interface RoomPick {
+  rooms: string[];
+  picked?: string;
+  onPick: (room: string) => void;
+  /** A double-click picks it and answers. */
+  onGo: (room: string) => void;
+}
+
+export function DungeonMap({ dungeon, who, choose }: { dungeon: NonNullable<Designations["dungeon"]>; who: string; choose?: RoomPick }) {
   const depth = dungeonDepth(dungeon.rooms);
   const levels: DungeonRoom[][] = [];
   for (const r of dungeon.rooms) (levels[depth.get(r.name) ?? 0] ??= []).push(r);
   const current = dungeon.rooms.find((r) => r.name === dungeon.room);
-  const next = new Set(current ? current.next : dungeon.room ? [] : [dungeon.rooms[0]?.name]);
+  const next = new Set(choose ? choose.rooms : current ? current.next : dungeon.room ? [] : [dungeon.rooms[0]?.name]);
   const visited = new Set(dungeon.visited);
   const mapRef = useRef<HTMLDivElement>(null);
   const [lines, setLines] = useState<{ x1: number; y1: number; x2: number; y2: number; on: boolean }[]>([]);
@@ -269,10 +278,23 @@ function DungeonMap({ dungeon, who }: { dungeon: NonNullable<Designations["dunge
           {rooms.map((r) => {
             const here = r.name === dungeon.room;
             const cls = here ? "here" : next.has(r.name) ? "next" : visited.has(r.name) ? "done" : "";
+            const pickable = !!choose && choose.rooms.includes(r.name);
+            const picked = pickable && choose!.picked === r.name;
             return (
-              <div key={r.name} className={`dg-room ${cls}`} data-room={r.name} title={here ? `${who} here` : next.has(r.name) ? "The next venture can go here" : undefined}>
+              <div
+                key={r.name}
+                className={`dg-room ${cls}${pickable ? " pick" : ""}${picked ? " on" : ""}`}
+                data-room={r.name}
+                title={here ? `${who} here` : pickable ? `Venture into ${r.name} (double-click to go)` : next.has(r.name) ? "The next venture can go here" : undefined}
+                role={pickable ? "option" : undefined}
+                aria-selected={pickable ? picked : undefined}
+                tabIndex={pickable ? 0 : undefined}
+                onClick={pickable ? () => choose!.onPick(r.name) : undefined}
+                onDoubleClick={pickable ? () => choose!.onGo(r.name) : undefined}
+                onKeyDown={pickable ? (e) => e.key === "Enter" && choose!.onGo(r.name) : undefined}
+              >
                 {here && <span className="dg-tag">● {who} here</span>}
-                {!here && next.has(r.name) && <span className="dg-tag dg-next">next</span>}
+                {!here && next.has(r.name) && <span className="dg-tag dg-next">{picked ? "✓ going here" : choose ? "choose" : "next"}</span>}
                 <b>{r.name}{visited.has(r.name) && !here && " ✓"}</b>
                 {r.text && <span>{r.text}</span>}
               </div>
@@ -280,7 +302,7 @@ function DungeonMap({ dungeon, who }: { dungeon: NonNullable<Designations["dunge
           })}
         </div>
       ))}
-      <p className="dg-legend">Highlighted: the room {who.toLowerCase().startsWith("you") ? "you're" : "they're"} in. Dashed: where the next venture can go. ✓: rooms already visited.</p>
+      <p className="dg-legend">{choose ? "Click the room to venture into next. " : ""}Highlighted: the room {who.toLowerCase().startsWith("you") ? "you're" : "they're"} in. Dashed: where the next venture can go. ✓: rooms already visited.</p>
     </div>
   );
 }

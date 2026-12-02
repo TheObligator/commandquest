@@ -994,6 +994,7 @@ public final class BrowserSeat implements IRemote {
                 options = (List<?>) a[3];
                 FSerializableFunction<Object, String> display = (FSerializableFunction<Object, String>) a[5];
                 o.set("options", options(gv, options, display));
+                dungeonRooms(o, options);
                 ArrayNode sel = o.putArray("selected");
                 if (a[4] != null) {
                     for (Object s : (Collection<?>) a[4]) {
@@ -1523,6 +1524,62 @@ public final class BrowserSeat implements IRemote {
             a.add(o);
         }
         return a;
+    }
+
+    /**
+     * Venturing on: which room next (Forge asks with the rooms' abilities). Marks the question with
+     * the dungeon ({@code dungeon}: its card id, {@code dungeonOwner}) and each option with its
+     * {@code room} name, so the browser asks on the dungeon's map. Leaves any other question alone.
+     */
+    private void dungeonRooms(ObjectNode o, List<?> items) {
+        Game g = game.get();
+        if (g == null || items.isEmpty()) {
+            return;
+        }
+        Card dungeon = null;
+        List<String> rooms = new ArrayList<>();
+        for (Object item : items) {
+            if (!(item instanceof SpellAbilityView v) || v.getHostCard() == null) {
+                return;
+            }
+            Card host = g.findById(v.getHostCard().getId());
+            if (host == null || !host.getType().isDungeon() || dungeon != null && host != dungeon) {
+                return;
+            }
+            dungeon = host;
+            String room = roomOf(host, v.getDescription());
+            if (room == null) {
+                return;
+            }
+            rooms.add(room);
+        }
+        o.put("dungeon", dungeon.getId());
+        o.put("dungeonOwner", String.valueOf(dungeon.getOwner().getId()));
+        for (int i = 0; i < rooms.size(); i++) {
+            ((ObjectNode) o.path("options").get(i)).put("room", rooms.get(i));
+        }
+    }
+
+    /** The room of a dungeon whose ability reads {@code description}. */
+    static String roomOf(Card dungeon, String description) {
+        if (description == null) {
+            return null;
+        }
+        // Its exact text first, then a room's text within it (a room's text can be part of another's).
+        for (boolean exact : new boolean[] {true, false}) {
+            for (forge.game.trigger.Trigger t : dungeon.getTriggers()) {
+                forge.game.spellability.SpellAbility sa = t.getOverridingAbility();
+                String name = sa == null ? null : sa.getParam("RoomName");
+                String text = sa == null ? null : sa.getParam("SpellDescription");
+                if (name == null) {
+                    continue;
+                }
+                if (exact ? description.equals(sa.getDescription()) || description.equals(text) : text != null && description.contains(text)) {
+                    return name;
+                }
+            }
+        }
+        return null;
     }
 
     private static final java.util.Set<String> COLOR_NAMES = java.util.Set.of("WHITE", "BLUE", "BLACK", "RED", "GREEN", "COLORLESS");

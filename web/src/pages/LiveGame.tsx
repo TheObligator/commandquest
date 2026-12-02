@@ -1379,6 +1379,7 @@ function LiveTable({ game, view, layout, gameMenu, chat }: { game: ReturnType<ty
         nameOf={nameOf}
         colorOf={colorOf}
         completed={view.players.find((p) => p.id === view.viewer)?.designations?.completed}
+        dungeon={game.ask.dungeon === undefined ? undefined : view.players.find((p) => p.id === (game.ask!.dungeonOwner ?? view.viewer))?.designations?.dungeon}
       />
     )}
     {pickKey && pickHidden !== pickKey && !askCards && !windowAsk && piles.length > 0 && game.prompt && (

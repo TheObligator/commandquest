@@ -138,6 +138,25 @@ public class DesignationsTest {
             Assert.assertEquals(texts(first.path("next")), List.of("Forge", "Lost Well"));
             Assert.assertTrue(first.path("text").asText().startsWith("Search your library"), first.toString());
 
+            // Forge asks for the next room with the rooms' wrapped abilities: each one maps back to its room.
+            List<String> mapped = onGameThread(g, () -> {
+                List<String> out = new ArrayList<>();
+                for (forge.game.trigger.Trigger t : dungeon.getTriggers()) {
+                    forge.game.spellability.SpellAbility roomSa = t.getOverridingAbility();
+                    if (roomSa == null || roomSa.getParam("RoomName") == null) {
+                        continue;
+                    }
+                    String text = new forge.game.trigger.WrappedAbility(t, roomSa, me).getView().getDescription();
+                    out.add(roomSa.getParam("RoomName") + "=" + BrowserSeat.roomOf(dungeon, text));
+                }
+                return out;
+            });
+            Assert.assertEquals(mapped.size(), 9, mapped.toString());
+            for (String m : mapped) {
+                String[] kv = m.split("=");
+                Assert.assertEquals(kv[1], kv[0], mapped.toString());
+            }
+
             // Ezuri (2/2) in the command zone: 19 taken, its next hit is lethal; 18 taken, it isn't.
             Card ezuri = opp.getCommanders().get(0);
             onGameThread(g, () -> {

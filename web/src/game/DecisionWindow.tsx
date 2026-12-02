@@ -14,7 +14,8 @@
 // - SplitWindow, PickPileWindow (PilesWindow.tsx): Fact or Fiction's two piles.
 //
 // Each is a ChoiceWindow: floating over the dimmed table, naming whose card is asking.
-import { DUNGEON_VENTURES, pieceCard } from "./Designations";
+import { DUNGEON_VENTURES, DungeonMap, pieceCard } from "./Designations";
+import type { Designations } from "./view";
 import { createContext, useContext, useMemo, useState } from "react";
 import { CardImg } from "../components/CardImg";
 import { FontSymbol } from "../components/ManaCost";
@@ -35,6 +36,8 @@ export interface WindowProps {
   colorOf: (id: string) => string;
   /** Dungeons you've completed this game (one entry each time), to mark when you choose another. */
   completed?: string[];
+  /** Venturing on: the dungeon the question is about (its rooms, where you are), to ask on its map. */
+  dungeon?: Designations["dungeon"];
 }
 
 /** The question's window props, for the frame's "whose card" chip. */
@@ -52,6 +55,8 @@ function Which(props: WindowProps) {
     case "piles":
       return <PickPileWindow {...props} />;
     case "choose":
+      if (props.ask.dungeon !== undefined && props.dungeon && props.ask.options?.every((o) => o.room)) return <RoomWindow {...props} />;
+      return <ChooseWindow {...props} />;
     case "info":
       return <ChooseWindow {...props} />;
     case "text":
@@ -85,6 +90,7 @@ function Frame(props: {
   extra?: React.ReactNode;
   onHide: () => void;
   wide?: boolean;
+  className?: string;
 }) {
   const win = useContext(Win);
   const { ask } = props;
@@ -103,7 +109,7 @@ function Frame(props: {
       from={win ? fromOf(win) : undefined}
       onHide={props.onHide}
       wide={props.wide}
-      className="decision-window"
+      className={`decision-window${props.className ? ` ${props.className}` : ""}`}
       buttons={
         <>
           <button className="btn small ghost" onClick={props.onHide}>Look at the table</button>
@@ -228,6 +234,31 @@ function ChooseWindow({ ask, onAnswer, onHide, viewer, nameOf, colorOf, complete
           {!shown.length && <li className="dw-sub">Nothing matches.</li>}
         </ul>
       )}
+    </Frame>
+  );
+}
+
+/** Which room next: the dungeon's map, where you are, the rooms you can go to clickable. */
+function RoomWindow({ ask, onAnswer, onHide, viewer, nameOf, colorOf, dungeon }: WindowProps) {
+  const options = ask.options ?? [];
+  const rooms = options.map((o) => o.room!);
+  const [picked, setPicked] = useState<string | undefined>(undefined);
+  const go = (room: string) => onAnswer([rooms.indexOf(room)]);
+  const owner = ask.dungeonOwner ?? viewer;
+  const who = owner === viewer ? "You are" : `${nameOf(owner)} is`;
+  return (
+    <Frame
+      ask={ask}
+      wide
+      className="room-window"
+      sub={`${dungeon!.name} · ${owner === viewer ? "You're" : `${nameOf(owner)} is`} in ${dungeon!.room ?? "the entrance"}. Choose the next room.`}
+      ok={{ label: picked ? `Venture into ${picked}` : "Choose a room", enabled: !!picked, onClick: () => picked && go(picked) }}
+      onHide={onHide}
+    >
+      <div className="rw-card"><CardFace card={pieceCard(dungeon!.name, owner)} /></div>
+      <div className="rw-map" style={{ "--seat": colorOf(owner) } as React.CSSProperties}>
+        <DungeonMap dungeon={dungeon!} who={who} choose={{ rooms, picked, onPick: setPicked, onGo: go }} />
+      </div>
     </Frame>
   );
 }

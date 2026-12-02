@@ -91,6 +91,8 @@ export interface LivePay {
 
 export interface AskOption {
   label: string;
+  /** Which room next, when venturing on: this option's room (the question has `dungeon`). */
+  room?: string;
   /** A color of mana to make ("W", "C"): the question is what mana an ability makes. */
   mana?: string;
   /** distribute: the most this option may get. */
@@ -125,6 +127,9 @@ export interface LiveAsk {
   floating?: number;
   /** split, piles (Fact or Fiction): the player whose card it is. */
   from?: string;
+  /** choose, venturing on: the dungeon (card id) and its owner; each option has its `room`. */
+  dungeon?: number;
+  dungeonOwner?: string;
   /** split: who will take one of the piles. */
   chooser?: string;
   /** piles: who split them. */
