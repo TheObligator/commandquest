@@ -10,6 +10,7 @@ import forge.card.CardType.CoreType;
 import forge.game.GameEntityView;
 import forge.game.GameLogEntry;
 import forge.game.GameView;
+import forge.game.card.Card;
 import forge.game.card.CardView;
 import forge.game.card.CardView.CardStateView;
 import forge.game.card.CounterEnumType;
@@ -62,6 +63,77 @@ public final class ViewJson {
 
     void setTokenArt(java.util.function.Function<PlayerView, Map<String, String>> tokenArt) {
         this.tokenArt = tokenArt;
+    }
+
+    /**
+     * Public states of a permanent that Forge keeps on the card, not its view: phased out, goaded
+     * (by whom), suspected, saddled, exerted, and a mutated creature's merged cards ({@code merged},
+     * the cards under the top one, top to bottom; the creature's own card, when a mutating creature
+     * went on top of it, as {@code self}).
+     */
+    private void states(GameView gv, CardView c, ObjectNode o, PlayerView viewer) {
+        forge.game.Game g;
+        Card live;
+        try {
+            g = gv.getGame();
+            live = g == null ? null : g.findById(c.getId());
+        } catch (RuntimeException e) {
+            return;
+        }
+        if (live == null) {
+            return;
+        }
+        if (live.isPhasedOut()) {
+            o.put("phasedOut", true);
+        }
+        if (live.isGoaded()) {
+            ArrayNode by = o.putArray("goadedBy");
+            for (forge.game.player.Player p : live.getGoaded()) {
+                by.add(String.valueOf(p.getId()));
+            }
+        }
+        if (live.isSuspected()) {
+            o.put("suspected", true);
+        }
+        if (live.isSaddled()) {
+            o.put("saddled", true);
+        }
+        if (live.getExertedThisTurn() > 0) {
+            o.put("exerted", true);
+        }
+        if (live.isMutated() && live.getMergedCards().size() > 1) {
+            ArrayNode merged = o.putArray("merged");
+            boolean first = true;
+            for (Card m : live.getMergedCards()) {
+                if (first) {
+                    first = false;   // the top card: the permanent shows it
+                    continue;
+                }
+                if (m == live) {
+                    // The creature's own card, under the one that mutated onto it.
+                    forge.game.card.CardState own = live.getOriginalState(forge.card.CardStateName.Original);
+                    ObjectNode self = merged.addObject();
+                    self.put("id", live.getId());
+                    self.put("owner", id(c.getOwner()));
+                    self.put("controller", id(c.getController() != null ? c.getController() : c.getOwner()));
+                    self.put("zone", "battlefield");
+                    self.put("name", own.getName());
+                    ArrayNode types = self.putArray("types");
+                    for (CoreType t : own.getType().getCoreTypes()) {
+                        types.add(t.name());
+                    }
+                    String art = cardArt(tokenArt.apply(c.getOwner()), own.getName(), own.getSetCode());
+                    if (art != null) {
+                        self.put("art", art);
+                    }
+                    self.put("self", true);
+                } else {
+                    ObjectNode under = card(gv, m.getView(), viewer);
+                    under.put("zone", "battlefield");   // Forge's Merged zone: it's part of the permanent
+                    merged.add(under);
+                }
+            }
+        }
     }
 
     public static String id(PlayerView p) {
@@ -340,6 +412,7 @@ public final class ViewJson {
         if (c.isRingBearer()) {
             o.put("ringBearer", true);   // public: whoever the Ring tempted chose it
         }
+        states(gv, c, o, viewer);
         if (c.isSick() && state.getType().isCreature()) {
             o.put("sick", true);
         }

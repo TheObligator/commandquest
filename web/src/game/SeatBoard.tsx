@@ -516,8 +516,8 @@ function Battlefield(props: Parameters<typeof SeatBoard>[0] & { isMe: boolean; h
               return (
                 <div
                   key={pile.key}
-                  className={["slot", c.tucked?.length && "stacked", c.tapped && "tapped", anySelectable && "selectable", anyChosen && "chosen", leaving.has(c.id) && "leaving", props.playable?.has(c.id) && "playable", marked && "marked", canAttack && (blockMode ? "can-block" : "can-attack"), blockable && "block-target", over && (blockMode ? "block-over" : "attack-over")].filter(Boolean).join(" ")}
-                  style={{ gridColumn: pile.col + 1, "--k": c.tucked?.length ?? 0 } as React.CSSProperties}
+                  className={["slot", c.tucked?.length && "stacked", c.tapped && "tapped", c.phasedOut && "phased", c.goadedBy?.length && "goaded", anySelectable && "selectable", anyChosen && "chosen", leaving.has(c.id) && "leaving", props.playable?.has(c.id) && "playable", marked && "marked", canAttack && (blockMode ? "can-block" : "can-attack"), blockable && "block-target", over && (blockMode ? "block-over" : "attack-over")].filter(Boolean).join(" ")}
+                  style={{ gridColumn: pile.col + 1, "--k": c.tucked?.length ?? 0, "--goad": c.goadedBy?.length ? props.colorOf(c.goadedBy[0]) : undefined } as React.CSSProperties}
                   data-card-ids={pile.cards.map((x) => x.id).join(" ")}
                   draggable={isMe && !canAttack}
                   onPointerDown={canAttack ? (e) => !isMarkClick(e) && atk!.begin(e, ids) : undefined}
@@ -543,7 +543,7 @@ function Battlefield(props: Parameters<typeof SeatBoard>[0] & { isMe: boolean; h
                   onContextMenu={props.onMenu && ((e) => props.onMenu!(e, { kind: "card", card: c, where: "battlefield" }))}
                   {...props.hover(c)}
                 >
-                  {c.tucked?.map((t, i) => <Tucked key={t.id} card={t} host={c} i={i} {...props} isMe={isMe} />)}
+                  {c.tucked?.map((t, i) => <Tucked key={t.mergedInto !== undefined ? `m${t.id}` : t.faceShown ? `f${t.id}` : t.id} card={t} host={c} i={i} {...props} isMe={isMe} />)}
                   <div
                     className={["bf-card", n > 1 && "pile", c.sick && "sick", c.attacking && "attacking", c.blocking && "blocking"].filter(Boolean).join(" ")}
                     style={{ "--n": Math.min(n, 4) } as React.CSSProperties}
@@ -578,18 +578,20 @@ function Tucked(props: Parameters<typeof SeatBoard>[0] & { card: CardView; host:
   const setPreview = usePreview();
   const marks = useMarks();
   const exiled = t.zone === "exile";
+  // A card merged under a mutated creature is part of it: clicks and menus act on the creature.
+  const merged = t.mergedInto !== undefined;
   // Someone else's aura on this permanent (Pacifism on your creature): whose it is, in their colour.
-  const other = !exiled && !t.faceShown && t.controller !== host.controller;
-  const tag = exiled ? "Exiled" : other ? (t.controller === viewer ? "You" : nameOf(t.controller)) : null;
+  const other = !exiled && !t.faceShown && !merged && t.controller !== host.controller;
+  const tag = merged ? "Mutate" : exiled ? "Exiled" : other ? (t.controller === viewer ? "You" : nameOf(t.controller)) : null;
   // What it's actually under: the pile is keyed by the bottom permanent, but a card can be held by
   // (or attached to) another card in the pile (the land under Strata Scythe, on a creature).
   const w = t.exileStatus?.find((s) => s.kind === "with");
   const heldBy = w?.kind === "with" ? w.source : undefined;
   const attachedTo = t.attachedTo === host.id ? host.name : host.tucked?.find((c) => c.id === t.attachedTo)?.name;
-  const id = t.id;
+  const id = merged ? host.id : t.id;
   return (
     <div
-      className={["tucked-card", exiled && "exiled", other && "foreign", props.selectable?.has(id) && "selectable", props.chosen?.has(id) && "chosen", props.playable?.has(id) && "playable", marks.marked.has(id) && "marked"].filter(Boolean).join(" ")}
+      className={["tucked-card", exiled && "exiled", other && "foreign", merged && "merged", t.phasedOut && "phased", props.selectable?.has(id) && "selectable", props.chosen?.has(id) && "chosen", props.playable?.has(id) && "playable", marks.marked.has(id) && "marked"].filter(Boolean).join(" ")}
       style={{ "--i": props.i, "--from": other ? props.colorOf(t.controller) : undefined } as React.CSSProperties}
       data-card-ids={id}
       onMouseEnter={() => setPreview(previewFor(t, viewer, nameOf))}
@@ -599,10 +601,10 @@ function Tucked(props: Parameters<typeof SeatBoard>[0] & { card: CardView; host:
         e.stopPropagation();
         if (isMarkClick(e)) return marks.toggle([id]);
         if (props.onCardClick) props.onCardClick(id);
-        else if (!exiled && t.controller === viewer) props.onTap?.(id);
+        else if (!exiled && (merged ? host : t).controller === viewer) props.onTap?.(id);
       }}
-      onContextMenu={props.onMenu && ((e) => props.onMenu!(e, { kind: "card", card: t, where: exiled ? "zone" : "battlefield" }))}
-      aria-label={t.faceShown ? `${t.name}, face down under its token` : `${t.name ?? "Face-down card"}, ${exiled ? `exiled with ${heldBy ?? host.name ?? "a face-down card"}` : `attached to ${attachedTo ?? host.name ?? "a face-down card"}`}`}
+      onContextMenu={props.onMenu && ((e) => props.onMenu!(e, { kind: "card", card: merged ? host : t, where: exiled ? "zone" : "battlefield" }))}
+      aria-label={merged ? `${t.name ?? "Face-down card"}, mutated under ${host.name ?? "a face-down card"}` : t.faceShown ? `${t.name}, face down under its token` : `${t.name ?? "Face-down card"}, ${exiled ? `exiled with ${heldBy ?? host.name ?? "a face-down card"}` : `attached to ${attachedTo ?? host.name ?? "a face-down card"}`}`}
     >
       <CardFace card={t} knownFaceDown={t.faceDown && !t.hidden && !t.faceShown} />
       {tag && <span className="tucked-tag">{tag}</span>}

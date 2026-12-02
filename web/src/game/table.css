@@ -1246,3 +1246,24 @@ button.zt-label:hover { border-color: var(--accent); color: #fff; }
 .dmg-left.ok { color: var(--ok); }
 .dmg-left.bad { color: var(--danger); }
 .dmg-cap { font-size: .72rem; margin-top: -1px; }
+
+/* A permanent's states (cards.tsx StateRibbons): phased out, goaded, suspected, saddled, exerted, a mutate pile. */
+.state-ribbons { position: absolute; left: 5%; right: 5%; bottom: 4%; z-index: 2; display: flex; flex-direction: column-reverse; gap: 2px; pointer-events: none; }
+.exile-ribbon ~ .state-ribbons { bottom: calc(4% + max(7px, calc(var(--cw) * .075)) * 1.25 + 8px); }
+.state-ribbon { display: flex; align-items: center; justify-content: center; gap: 4px; font-size: max(7px, calc(var(--cw) * .075)); font-weight: 700; letter-spacing: .03em;
+  text-transform: uppercase; line-height: 1.25; padding: 2px 3px; border-radius: 4px; background: rgb(13 15 21 / 90%); border: 1px solid #5a6178; color: #e0e4ee;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.state-ribbon i { width: .8em; height: .8em; border-radius: 50%; flex: none; box-shadow: 0 0 0 1px #0008; }
+.sr-phased { color: #9fd3ff; border-color: #4b7fa8; }
+.sr-goaded { color: #ff9d8a; border-color: #b0503d; }
+.sr-suspected { color: #ffcf7f; border-color: #a0782f; }
+.sr-saddled { color: #d8c39a; border-color: #8a7650; }
+.sr-exerted, .sr-more { color: #c0c6d4; border-color: #6a7180; }
+.sr-mutated { color: #d6c2ff; border-color: #7754b0; }
+/* Goaded: a glow in the (first) goader's seat color. */
+.slot.goaded > .bf-card { box-shadow: 0 0 0 2px var(--goad, #ff9d8a), 0 0 12px color-mix(in srgb, var(--goad, #ff9d8a) 50%, transparent); border-radius: 6px; }
+/* Phased out: ghosted where it stands, with a dashed outline; what's tucked under it phases out with it. */
+.slot.phased > .bf-card .card-face, .tucked-card.phased .card-face { opacity: .32; filter: grayscale(.6) saturate(.5) brightness(.9); }
+.slot.phased::after { content: ""; position: absolute; inset: -3px; border: 2px dashed #4b7fa8; border-radius: 8px; z-index: 2; pointer-events: none; }
+/* A card merged under a mutated creature. */
+.tucked-card.merged .tucked-tag { background: #3a2a5c; color: #e2d4ff; }

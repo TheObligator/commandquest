@@ -32,7 +32,7 @@ const CATALOG: Record<string, CardDef> = {
   "Eternal Witness": C(2, 1), "Sakura-Tribe Elder": C(1, 1), "Craterhoof Behemoth": C(5, 5),
   "Krenko, Mob Boss": C(3, 3), "Goblin Chieftain": C(2, 2), "Skirk Prospector": C(1, 1), "Goblin Matron": C(1, 1), "Siege-Gang Commander": C(2, 2),
   "The Ur-Dragon": C(10, 10), "Miirym, Sentinel Wyrm": C(6, 6), "Old Gnawbone": C(7, 7), "Dragonlord's Servant": C(1, 3), "Scion of the Ur-Dragon": C(4, 4),
-  "Yuriko, the Tiger's Shadow": C(1, 3), "Gonti, Lord of Luxury": C(2, 3), "Ninja of the Deep Hours": C(2, 2), "Changeling Outcast": C(1, 1),
+  "Yuriko, the Tiger's Shadow": C(1, 3), "Gonti, Lord of Luxury": C(2, 3), "Ninja of the Deep Hours": C(2, 2), "Changeling Outcast": C(1, 1), "Nethroi, Apex of Death": C(5, 5),
   "Thassa's Oracle": C(1, 3),
   // Instants and sorceries
   "Swords to Plowshares": { types: I }, Counterspell: { types: I }, "Mana Drain": { types: I }, "Cyclonic Rift": { types: I },
@@ -324,6 +324,30 @@ export function midGame(names: string[], count: number): GameState {
     if (has("opp1")) {
       s.players[1].commanderDamage = { opp3: 20 };
       s.players[1].commanderDamageFrom = [{ owner: "opp3", card: yuriko.id, name: yuriko.name, damage: 20, hit: 1, onField: true }];
+    }
+  }
+  // Phasing, goad and mutate: Yuriko's Changeling Outcast phased out, its Ninja goaded by you and
+  // Opponent 1, and a mutate pile on Opponent 1's side (Nethroi on Gemrazer and Dreamtail Heron).
+  const outcast = find("opp3", "Changeling Outcast");
+  if (outcast) outcast.phasedOut = true;
+  const ninja = find("opp3", "Ninja of the Deep Hours");
+  if (ninja) ninja.goadedBy = has("opp1") ? [ME, "opp1"] : [ME];
+  if (has("opp1")) {
+    put("opp1", "battlefield", ["Nethroi, Apex of Death"]);
+    const nethroi = find("opp1", "Nethroi, Apex of Death");
+    if (nethroi) {
+      nethroi.merged = [
+        { id: 9001, owner: "opp1", controller: "opp1", zone: "battlefield", name: "Gemrazer", types: ["Creature"] },
+        { id: 9002, owner: "opp1", controller: "opp1", zone: "battlefield", name: "Dreamtail Heron", types: ["Creature"] },
+      ];
+      nethroi.keywords = [{ text: "Deathtouch", keyword: "Deathtouch" }, { text: "Lifelink", keyword: "Lifelink" }];
+      nethroi.gained = [
+        { text: "Reach", keyword: "Reach", source: "Gemrazer", mutate: true },
+        { text: "Trample", keyword: "Trample", source: "Gemrazer", mutate: true },
+        { text: "Whenever this creature mutates, destroy target artifact or enchantment an opponent controls.", source: "Gemrazer", mutate: true, mutateTrigger: true },
+        { text: "Flying", keyword: "Flying", source: "Dreamtail Heron", mutate: true },
+        { text: "Whenever this creature mutates, draw a card.", source: "Dreamtail Heron", mutate: true, mutateTrigger: true },
+      ];
     }
   }
   log(s, "Turn 9 · your turn.");

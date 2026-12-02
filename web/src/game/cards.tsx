@@ -1,6 +1,6 @@
 // Card tiles for the game table: Scryfall images, card backs for hidden cards, styled tiles for
 // tokens, and the hover preview shared across the table.
-import { createContext, useContext, useEffect, useState, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { exileLines } from "./exileStatus";
 import { CardImg, CardNone, CardWait } from "../components/CardImg";
 import { ManaCost } from "../components/ManaCost";
@@ -9,7 +9,7 @@ import { CounterBadges } from "./Counters";
 import { CopyMark } from "./CopyMark";
 import { ChangedMarks } from "./ChangedMarks";
 import { GainedMarks, keywordRows } from "./GainedMarks";
-import { artOf, isFaceDownPermanent, type CardView } from "./view";
+import { artOf, cardStates, isFaceDownPermanent, stateLines, type CardView, type StateKind } from "./view";
 
 /** Loads Scryfall data for these card names once; re-renders when it arrives. */
 export function useCardData(names: string[]) {
@@ -86,6 +86,8 @@ export interface Preview {
   status?: string[];
 }
 export const PreviewContext = createContext<(p: Preview | null) => void>(() => {});
+/** A player's seat color, for marks that name players (who goaded a creature). */
+export const SeatColorContext = createContext<(id: string) => string>(() => "#888");
 export const usePreview = () => useContext(PreviewContext);
 
 // ---- Tiles -------------------------------------------------------------------------------------
@@ -259,13 +261,14 @@ export function CardBadges({ card }: { card: CardView }) {
     <>
       <PTOverlay card={card} />
       <CounterBadges counters={card.counters} rightRows={keywordRows(card)} />
-      <GainedMarks gained={card.gained} own={card.keywords} affected={card.affected} battlefield={card.zone === "battlefield"} textCovered={card.abilityText !== undefined} />
+      <GainedMarks gained={card.gained?.filter((g) => !g.mutateTrigger)} own={card.keywords} affected={card.affected} battlefield={card.zone === "battlefield"} textCovered={card.abilityText !== undefined} />
       <ChangedMarks card={card} />
       {card.undoMana && <span className="undo-mana" title="Click to untap it: its mana hasn't been spent">↺</span>}
       {card.commander && <span className="crown" title="Commander">♛</span>}
       {card.ringBearer && <span className="ring-bearer" title="Ring-bearer: the Ring tempted its controller and they chose it">💍</span>}
       {card.faceDown && !card.hidden && <span className="fd-eye" title="Face down. You can see it.">👁</span>}
       <ExileRibbon card={card} />
+      <StateRibbons card={card} />
       <CopyMark card={card} />
     </>
   );
@@ -283,8 +286,31 @@ export function faceDownNote(card: CardView, viewer: string, nameOf: (id: string
 }
 
 export function previewFor(card: CardView, viewer: string, nameOf: (id: string) => string): Preview {
-  const status = card.zone === "exile" ? exileLines(card, viewer, nameOf).map((l) => l.long) : [];
+  const status = card.zone === "exile" ? exileLines(card, viewer, nameOf).map((l) => l.long) : card.zone === "battlefield" && !card.mergedInto ? stateLines(card, nameOf, viewer) : [];
   return { card, note: faceDownNote(card, viewer, nameOf), status: status.length ? status : undefined };
+}
+
+const STATE_WORD: Record<StateKind, string> = { phased: "Phased out", goaded: "Goaded", suspected: "Suspected", saddled: "Saddled", exerted: "Exerted" };
+
+/**
+ * On a permanent: ribbons for its states (phased out, goaded with a dot per goader in their seat
+ * color, suspected, saddled, exerted), and for a mutated creature how many cards it is. Two at
+ * most; the second says how many more there are. The hover says what each means.
+ */
+function StateRibbons({ card }: { card: CardView }) {
+  const colorOf = useContext(SeatColorContext);
+  if (card.zone !== "battlefield" || card.mergedInto) return null;
+  const kinds = cardStates(card);
+  const items: ReactNode[] = kinds.map((k) => (
+    <span key={k} className={`state-ribbon sr-${k}`}>
+      {k === "goaded" && card.goadedBy?.map((id) => <i key={id} style={{ background: colorOf(id) }} />)}
+      {STATE_WORD[k]}
+    </span>
+  ));
+  if (card.merged?.length) items.push(<span key="mutated" className="state-ribbon sr-mutated">Mutated · {card.merged.length + 1} cards</span>);
+  if (!items.length) return null;
+  const shown = items.length > 2 ? [items[0], <span key="more" className="state-ribbon sr-more">{STATE_WORD[kinds[1]] ?? "Mutated"} +{items.length - 2}</span>] : items;
+  return <span className="state-ribbons">{shown}</span>;
 }
 
 /** On an exiled card: its most important status (suspended, foretold, can play…), the rest on hover. */

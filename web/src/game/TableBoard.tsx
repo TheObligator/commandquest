@@ -11,7 +11,7 @@ import { Log } from "./ActionRail";
 import { CombatArrows, useAttackDrag, type AttackTarget, type CombatDragMode } from "./AttackArrows";
 import { ContextMenu, type ContextMenuState } from "../components/ContextMenu";
 import type { MenuSection } from "../components/CardMenu";
-import { PreviewContext, type Preview } from "./cards";
+import { PreviewContext, SeatColorContext, type Preview } from "./cards";
 import { HandBar } from "./HandBar";
 import { MarkContext, type BoxPick, type Marks } from "./marks";
 import { StackArrows, StackWindow } from "./StackWindow";
@@ -490,6 +490,7 @@ export function TableBoard(props: {
   return (
     <MarkContext.Provider value={marks}>
     <PreviewContext.Provider value={setPreview}>
+    <SeatColorContext.Provider value={colorOf}>
       {/* The table has its own right-click menus, so the browser's is off here. */}
       <div
         className="game-main"
@@ -657,6 +658,7 @@ export function TableBoard(props: {
       )}
       {/* Inside an open dialog (the zone viewer) so it shows above it: dialogs sit on the top layer. */}
       {menu && <TopLayer><ContextMenu menu={menu} onClose={() => setMenu(null)} /></TopLayer>}
+    </SeatColorContext.Provider>
     </PreviewContext.Provider>
     </MarkContext.Provider>
   );

@@ -233,7 +233,7 @@ export function GainedList({ gained, reminders }: { gained?: Gained[]; reminders
                 <SymText text={g.text} />
                 {reminders && g.reminder && <span className="gl-rem"><SymText text={g.reminder} /></span>}
               </span>
-              {g.source && <span className="gl-src">from {g.source}</span>}
+              {g.source && <span className="gl-src">from {g.source}{g.mutate ? " (under it)" : ""}</span>}
             </li>
           );
         })}

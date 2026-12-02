@@ -59,6 +59,10 @@ export interface Gained {
   reminder?: string;
   /** The card that gave it, when known. */
   source?: string;
+  /** Printed on a card merged under this mutated creature (`source`). */
+  mutate?: boolean;
+  /** Its "whenever this creature mutates" trigger: listed in the hover and details, not marked on the card. */
+  mutateTrigger?: boolean;
 }
 
 /**

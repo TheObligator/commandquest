@@ -69,6 +69,18 @@ export interface CardState {
   attachedTo?: number;
   /** Its controller's Ring-bearer. */
   ringBearer?: boolean;
+  /** Phased out: treated as though it doesn't exist until it phases in (it keeps its place on the table). */
+  phasedOut?: boolean;
+  /** Goaded: the players who goaded it (it attacks each combat, and not them if able). */
+  goadedBy?: string[];
+  suspected?: boolean;
+  saddled?: boolean;
+  /** Exerted this turn (it won't untap during its controller's next untap step). */
+  exerted?: boolean;
+  /** A mutated creature: the cards merged under its top card, top to bottom (`self`: the creature's own card, under one that mutated onto it). */
+  merged?: CardView[];
+  /** A card in a mutate pile: the creature's own card, under the top one. */
+  self?: boolean;
 }
 
 /**
@@ -183,6 +195,8 @@ export interface CardView {
    * face (the permanent itself shows its Morph or Manifest token).
    */
   faceShown?: boolean;
+  /** Client only: a card merged under this mutated creature (its id), tucked under it. */
+  mergedInto?: number;
   name?: string;
   types?: string[];
   tapped?: boolean;
@@ -246,6 +260,18 @@ export interface CardView {
   transformable?: boolean;
   /** Live games: its controller's Ring-bearer. */
   ringBearer?: boolean;
+  /** Phased out: treated as though it doesn't exist until it phases in (it keeps its place on the table). */
+  phasedOut?: boolean;
+  /** Goaded: the players who goaded it (it attacks each combat, and not them if able). */
+  goadedBy?: string[];
+  suspected?: boolean;
+  saddled?: boolean;
+  /** Exerted this turn (it won't untap during its controller's next untap step). */
+  exerted?: boolean;
+  /** A mutated creature: the cards merged under its top card, top to bottom (`self`: the creature's own card, under one that mutated onto it). */
+  merged?: CardView[];
+  /** A card in a mutate pile: the creature's own card, under the top one. */
+  self?: boolean;
 }
 
 export interface PlayerView extends PlayerState {
@@ -423,6 +449,12 @@ function redactFace(card: CardState, viewer: string): CardView {
     if (card.blocking) v.blocking = card.blocking;
     if (card.blockingIds) v.blockingIds = [...card.blockingIds];
     if (card.attachedTo !== undefined) v.attachedTo = card.attachedTo;
+    // Phased out, goaded, suspected, saddled, exerted: public, face down or not.
+    if (card.phasedOut) v.phasedOut = true;
+    if (card.goadedBy) v.goadedBy = [...card.goadedBy];
+    if (card.suspected) v.suspected = true;
+    if (card.saddled) v.saddled = true;
+    if (card.exerted) v.exerted = true;
   }
   return v;
 }
@@ -503,7 +535,7 @@ export interface Pile {
 
 function pileKey(c: CardView): string {
   if (c.hidden || c.commander || c.tucked?.length) return `#${c.id}`;
-  return JSON.stringify([c.name, !!c.tapped, !!c.token, c.copyOf ?? null, c.original?.name ?? null, !!c.sick, c.power, c.toughness, c.damage ?? 0, c.counters ?? null, c.attacking ?? null, c.attackingCard ?? null, c.blocking ?? null, c.blockingIds ?? null, c.gained?.map((g) => g.text) ?? null, c.affected?.map((a) => a.text) ?? null, c.keywords?.map((g) => g.text) ?? null, !!c.undoMana]);
+  return JSON.stringify([c.name, !!c.tapped, !!c.token, c.copyOf ?? null, c.original?.name ?? null, !!c.sick, c.power, c.toughness, c.damage ?? 0, c.counters ?? null, c.attacking ?? null, c.attackingCard ?? null, c.blocking ?? null, c.blockingIds ?? null, c.gained?.map((g) => g.text) ?? null, c.affected?.map((a) => a.text) ?? null, c.keywords?.map((g) => g.text) ?? null, !!c.undoMana, !!c.phasedOut, c.goadedBy ?? null, !!c.suspected, !!c.saddled, !!c.exerted]);
 }
 
 /**
@@ -757,7 +789,9 @@ export function boardCards(battlefield: CardView[], tucked: Map<number, CardView
     const under = tucked.get(c.id) ?? [];
     // A face-down permanent you can see: its token on top, its hidden face tucked right under it.
     const face = c.faceDown && !c.hidden ? [{ ...c, faceShown: true, tucked: undefined }] : [];
-    return under.length || face.length ? { ...c, tucked: [...under, ...face] } : c;
+    // A mutated creature: the cards merged under its top card, the bottom one furthest back.
+    const merged = (c.merged ?? []).map((m) => ({ ...m, mergedInto: c.id, tucked: undefined, phasedOut: c.phasedOut })).reverse();
+    return under.length || face.length || merged.length ? { ...c, tucked: [...under, ...face, ...merged] } : c;
   });
 }
 
@@ -778,3 +812,34 @@ export function artOf(card: CardView): CardView {
   if (!card.token && /^Emblem\s*[—-]/.test(card.name ?? "")) return { ...card, token: true };
   return card;
 }
+
+/** A permanent's states worth a ribbon, most important first: phased out, goaded, suspected, saddled, exerted. */
+export type StateKind = "phased" | "goaded" | "suspected" | "saddled" | "exerted";
+export function cardStates(c: Pick<CardView, "phasedOut" | "goadedBy" | "suspected" | "saddled" | "exerted">): StateKind[] {
+  const out: StateKind[] = [];
+  if (c.phasedOut) out.push("phased");
+  if (c.goadedBy?.length) out.push("goaded");
+  if (c.suspected) out.push("suspected");
+  if (c.saddled) out.push("saddled");
+  if (c.exerted) out.push("exerted");
+  return out;
+}
+
+/** What each state means, for the card's hover: `whose` is its controller ("your", "Alex's"), `name` a player's name. */
+export function stateLines(c: CardView, nameOf: (id: string) => string, viewer: string): string[] {
+  const whose = c.controller === viewer ? "your" : `${nameOf(c.controller)}'s`;
+  const who = (id: string) => (id === viewer ? "you" : nameOf(id));
+  const list = (ids: string[]) => (ids.length < 3 ? ids.map(who).join(" and ") : `${ids.slice(0, -1).map(who).join(", ")} and ${who(ids[ids.length - 1])}`);
+  const lines: string[] = [];
+  if (c.phasedOut) lines.push(`Phased out: it's treated as though it doesn't exist (no abilities, can't be targeted, doesn't attack or block). It phases back in during ${whose} next untap step.`);
+  if (c.goadedBy?.length) lines.push(`Goaded by ${list(c.goadedBy)}: it attacks each combat if able, and attacks a player other than ${list(c.goadedBy)} if able.`);
+  if (c.suspected) lines.push("Suspected: it has menace and can't block.");
+  if (c.saddled) lines.push("Saddled until end of turn.");
+  if (c.exerted) lines.push(`Exerted: it won't untap during ${whose} next untap step.`);
+  if (c.merged?.length) {
+    const names = c.merged.map((m) => m.name ?? "a face-down card");
+    lines.push(`Mutated: ${c.name ?? "this creature"} on top of ${list2(names)}. It has all their abilities, and they all leave the battlefield together.`);
+  }
+  return lines;
+}
+const list2 = (xs: string[]) => (xs.length < 3 ? xs.join(" and ") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);

@@ -301,6 +301,12 @@ export function CardInspect({ card, loadDetails, ownerName, onClose }: {
   if (card.untapLock === "never") facts.push("Never untaps by itself");
   else if (card.untapLock === "next") facts.push("Doesn't untap during its next untap step");
   if (card.faceDown) facts.push("Face down");
+  if (inPlay && card.phasedOut) facts.push("Phased out");
+  if (inPlay && card.goadedBy?.length) facts.push("Goaded");
+  if (inPlay && card.suspected) facts.push("Suspected");
+  if (inPlay && card.saddled) facts.push("Saddled");
+  if (inPlay && card.exerted) facts.push("Exerted");
+  if (inPlay && card.merged?.length) facts.push(`Mutated over ${card.merged.map((m) => m.name ?? "a face-down card").join(", ")}`);
   // Forge's text has what was gained mixed in; that's listed on its own below it.
   const forgeText = details?.text ? withoutGained(details.text, card.gained).trim() : undefined;
   return (

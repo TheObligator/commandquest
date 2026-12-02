@@ -18,6 +18,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -62,13 +63,17 @@ final class Gained {
                     if (!own.isEmpty()) {
                         ((ObjectNode) c).set("keywords", own);
                     }
-                    if (card.getChangedCardKeywords().isEmpty() && card.getChangedCardTraits().isEmpty()) {
+                    boolean mutated = card.isMutated() && card.getMergedCards().size() > 1;
+                    if (card.getChangedCardKeywords().isEmpty() && card.getChangedCardTraits().isEmpty() && !mutated) {
                         continue;
                     }
                     if (statics == null) {
                         statics = staticHosts(g);
                     }
                     ArrayNode list = of(card, statics, json);
+                    if (mutated) {
+                        mutated(card, list, json);
+                    }
                     if (!list.isEmpty()) {
                         ((ObjectNode) c).set("gained", list);
                     }
@@ -142,10 +147,12 @@ final class Gained {
             }
         }
         Set<String> seen = new LinkedHashSet<>();
+        // A mutated creature's keywords from the cards under it are listed with what it gained, from those cards.
+        Set<String> fromUnder = card.isMutated() && card.getMergedCards().size() > 1 ? underKeywords(card) : Set.of();
         for (KeywordInterface ki : card.getUnhiddenKeywords(card.getCurrentState()).getValues()) {
             Keyword k = ki.getKeyword();
             if (changed.contains(ki) || k == Keyword.UNDEFINED || wanted != null && !wanted.contains(k)
-                    || wanted == null && NOT_ON_BATTLEFIELD.contains(k)) {
+                    || wanted == null && NOT_ON_BATTLEFIELD.contains(k) || fromUnder.contains(ki.getOriginal())) {
                 continue;
             }
             String title;
@@ -160,6 +167,111 @@ final class Gained {
             add(out, seen, card, title, k.toString(), reminder, null);
         }
         return out;
+    }
+
+    /** The face a card under a mutated creature gives it: its own card's face (the creature's original one for itself). */
+    private static forge.game.card.CardState underState(Card card, Card m) {
+        return m == card ? card.getOriginalState(forge.card.CardStateName.Original) : m.getCurrentState();
+    }
+
+    /** The top card's own face, whose keywords stay the creature's own. */
+    private static forge.game.card.CardState topState(Card card) {
+        Card top = card.getMergedCards().get(0);
+        return top == card ? card.getOriginalState(forge.card.CardStateName.Original) : top.getCurrentState();
+    }
+
+    /** Keywords (as written) the cards under a mutated creature give it, minus the ones its top card has too. */
+    private static Set<String> underKeywords(Card card) {
+        Set<String> top = new java.util.HashSet<>();
+        for (KeywordInterface ki : topState(card).getIntrinsicKeywords()) {
+            top.add(ki.getOriginal());
+        }
+        Set<String> out = new java.util.HashSet<>();
+        for (Card m : card.getMergedCards().subList(1, card.getMergedCards().size())) {
+            for (KeywordInterface ki : underState(card, m).getIntrinsicKeywords()) {
+                if (!top.contains(ki.getOriginal())) {
+                    out.add(ki.getOriginal());
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * A mutated creature's abilities from the cards under it (all but Mutate itself), listed like what
+     * it gained, each from the card it's printed on ({@code source}, with {@code mutate}).
+     */
+    static void mutated(Card card, ArrayNode out, ObjectMapper json) {
+        Set<String> seen = new LinkedHashSet<>();
+        out.forEach(e -> seen.add(e.path("text").asText()));
+        Set<String> top = new java.util.HashSet<>();
+        for (KeywordInterface ki : topState(card).getIntrinsicKeywords()) {
+            top.add(ki.getOriginal());
+        }
+        for (Card m : card.getMergedCards().subList(1, card.getMergedCards().size())) {
+            forge.game.card.CardState st = underState(card, m);
+            String from = st.getName();
+            int before = out.size();
+            for (KeywordInterface ki : st.getIntrinsicKeywords()) {
+                Keyword k = ki.getKeyword();
+                if (k == Keyword.MUTATE || NOT_ON_BATTLEFIELD.contains(k) || top.contains(ki.getOriginal())) {
+                    continue;
+                }
+                String title;
+                String reminder;
+                try {
+                    title = ki.getTitle();
+                    reminder = ki.getReminderText();
+                } catch (RuntimeException e) {
+                    title = ki.getOriginal();
+                    reminder = null;
+                }
+                if (k == Keyword.UNDEFINED && (title == null || title.contains(":"))) {
+                    continue;
+                }
+                addFrom(out, seen, card, title, k == Keyword.UNDEFINED ? null : k.toString(), reminder, from);
+            }
+            List<CardTraitBase> traits = new java.util.ArrayList<>();
+            st.getTriggers().forEach(traits::add);
+            st.getStaticAbilities().forEach(traits::add);
+            st.getReplacementEffects().forEach(traits::add);
+            for (var sa : st.getSpellAbilities()) {
+                if (!sa.isSpell()) {
+                    traits.add(sa);
+                }
+            }
+            for (CardTraitBase t : traits) {
+                if (t == null || t.isSecondary() || t.getKeyword() != null) {
+                    continue;   // keyword parts are listed as their keyword
+                }
+                String text;
+                try {
+                    text = t.toString();
+                } catch (RuntimeException e) {
+                    continue;
+                }
+                if (text != null && !text.isBlank()) {
+                    int n = out.size();
+                    addFrom(out, seen, card, text, null, null, from);
+                    // "Whenever this creature mutates": rarely matters once it's on the battlefield, so
+                    // the table leaves it off the card (the hover and the card's details still list it).
+                    if (out.size() > n && t instanceof forge.game.trigger.Trigger tr && tr.getMode() == forge.game.trigger.TriggerType.Mutates) {
+                        ((ObjectNode) out.get(n)).put("mutateTrigger", true);
+                    }
+                }
+            }
+            for (int i = before; i < out.size(); i++) {
+                ((ObjectNode) out.get(i)).put("mutate", true);
+            }
+        }
+    }
+
+    private static void addFrom(ArrayNode out, Set<String> seen, Card card, String text, String keyword, String reminder, String from) {
+        int n = out.size();
+        add(out, seen, card, text, keyword, reminder, null);
+        if (out.size() > n) {
+            ((ObjectNode) out.get(n)).put("source", from);
+        }
     }
 
     /** The card behind each static ability in the game, by the ability's id. */
