@@ -77,6 +77,8 @@ export function SeatBoard(props: {
   onArrange: (a: Arrangement) => void;
   nameOf: (id: string) => string;
   colorOf: (id: string) => string;
+  /** Watching, not playing: the bottom board isn't "you". */
+  spectating?: boolean;
   onOpenZone: (owner: string, zone: ZoneName) => void;
   /** Open a zone in its own window over the table (graveyard, exile, the top of the library when you can see it). */
   onPopOut?: (owner: string, zone: PopZone) => void;
@@ -146,7 +148,7 @@ export function SeatBoard(props: {
       } : undefined}
       style={{ "--seat": p.color } as React.CSSProperties}
       data-seat={p.id}
-      aria-label={isMe ? "Your board" : `${p.name}'s board`}
+      aria-label={isMe && !props.spectating ? "Your board" : `${p.name}'s board`}
       onDoubleClick={(e) => {
         // Double-click empty board space to enlarge it (or go back); cards and controls keep their own clicks.
         if (!props.onFocus || (e.target as Element).closest(BOARD_CONTROLS)) return;
@@ -157,10 +159,10 @@ export function SeatBoard(props: {
       <header className="sb-head">
         {props.onPlayerClick ? (
           <button className={`sb-name sb-pick${props.targetable ? " sb-target" : ""}`} data-player-id={p.id} onClick={() => props.onPlayerClick?.(p.id)} title={`Choose ${isMe ? "yourself" : p.name}`}>
-            {isMe ? `${p.name} (you)` : p.name}
+            {isMe && !props.spectating ? `${p.name} (you)` : p.name}
           </button>
         ) : (
-          <span className="sb-name" data-player-id={p.id}>{isMe ? `${p.name} (you)` : p.name}</span>
+          <span className="sb-name" data-player-id={p.id}>{isMe && !props.spectating ? `${p.name} (you)` : p.name}</span>
         )}
         {p.lost && (
           <span className="sb-out" title="Out of the game: lost or conceded">Out</span>

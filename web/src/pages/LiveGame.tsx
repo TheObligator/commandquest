@@ -25,6 +25,7 @@ import type { BoxPick } from "../game/marks";
 import { findCard, LAYOUTS, LayoutPicker, TableBoard, useStored, useTableStops, type LayoutId, type MenuPart, type MenuTarget } from "../game/TableBoard";
 import { useHotkeys } from "../game/useHotkeys";
 import { useTablePresence } from "../game/useTablePresence";
+import { ChatPanel, useTableChat } from "../game/TableChat";
 import { useLiveGame, type DeckPayload, type ManaOptions, type StandIn } from "../game/useLiveGame";
 import * as scry from "../scryfall";
 import { ManaDialog, type ManaDialogCard } from "../game/ManaDialog";
@@ -105,6 +106,13 @@ export function LiveGame() {
   const tableParam = query.get("table") ?? "";
   const table = useQuery(api.tables.get, isAuthenticated && tableParam ? { id: tableParam } : "skip");
   useTablePresence(table?._id);
+  // A table's game: its chat, as a tab beside the log.
+  const chatMe = table?.players.find((p) => p.me)?.userId ?? null;
+  const chatState = useTableChat(table?._id, chatMe);
+  const tableChat = table ? {
+    panel: <ChatPanel chat={chatState} me={chatMe} canWrite watchers={table.watchers.map((w) => w.name)} />,
+    unread: chatState.unread,
+  } : undefined;
   const deckId = tableParam
     ? (table?.me.deckId ?? "")
     : urlDeck || (ready?.some((d) => d._id === lastDeck) ? lastDeck : ready?.[0]?._id) || "";
@@ -273,7 +281,7 @@ export function LiveGame() {
       )}
 
       {playing ? (
-        <LiveTable game={game} view={game.view!} layout={layout} gameMenu={gameMenu} />
+        <LiveTable game={game} view={game.view!} layout={layout} gameMenu={gameMenu} chat={tableChat} />
       ) : tableParam ? (
         <TableJoin game={game} table={table} tableId={tableParam} hasDeck={!!deck} />
       ) : (
@@ -441,7 +449,7 @@ const STATUS: Record<ReturnType<typeof useLiveGame>["status"], string> = {
   offline: "Game server offline, retrying…",
 };
 
-function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof useLiveGame>; view: GameView; layout: LayoutId; gameMenu: MenuSection[] }) {
+function LiveTable({ game, view, layout, gameMenu, chat }: { game: ReturnType<typeof useLiveGame>; view: GameView; layout: LayoutId; gameMenu: MenuSection[]; chat?: { panel: React.ReactNode; unread: number } }) {
   const oppIds = useMemo(() => view.players.slice(1).map((p) => p.id), [view.players.map((p) => p.id).join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
   const st = useTableStops(view.viewer, oppIds);
   const names = useMemo(() => {
@@ -1430,6 +1438,7 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
       />
     )}
     <TableBoard
+      chat={chat}
       // Reveal windows sit inside the table (its hover preview and selection), on the top layer like other popups.
       windows={(table) => (game.shown.length > 0 || exileShown) && (
         <TopLayer>

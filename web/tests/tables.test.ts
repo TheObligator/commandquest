@@ -4,7 +4,10 @@ import assert from "node:assert/strict";
 import {
   aiSeats,
   cantStart,
+  chatAllowed,
   checkSettings,
+  cleanChat,
+  MAX_CHAT,
   CODE_LENGTH,
   defaultSettings,
   GAME_KEY_RE,
@@ -72,4 +75,31 @@ test("empty seats get AI only when the table fills them", () => {
   assert.equal(aiSeats(2, { seats: 4, fillWithAI: true }), 2);
   assert.equal(aiSeats(4, { seats: 4, fillWithAI: true }), 0);
   assert.equal(aiSeats(2, { seats: 4, fillWithAI: false }), 0);
+});
+
+test("defaultSettings and checkSettings: spectators allowed and may chat, see only what players see", () => {
+  const base = defaultSettings("Ana");
+  assert.equal(base.allowSpectators, true);
+  assert.equal(base.spectatorChat, true);
+  assert.equal(base.spectatorsSeeAll, false);
+  const next = checkSettings({ spectatorsSeeAll: true, allowSpectators: false }, base);
+  assert.equal(next.spectatorsSeeAll, true);
+  assert.equal(next.allowSpectators, false);
+  assert.equal(next.spectatorChat, true);
+});
+
+test("cleanChat: tidies a message, refuses empty and too long ones", () => {
+  assert.equal(cleanChat("  gg   wp \u0007 "), "gg wp");
+  assert.equal(cleanChat("a\n\n\n\nb"), "a\n\nb");
+  assert.throws(() => cleanChat("   "), TableError);
+  assert.equal(cleanChat("x".repeat(MAX_CHAT)).length, MAX_CHAT);
+  assert.throws(() => cleanChat("x".repeat(MAX_CHAT + 1)), /at most/);
+});
+
+test("chatAllowed: five messages in five seconds, then wait", () => {
+  const now = 100_000;
+  assert.equal(chatAllowed([], now), true);
+  assert.equal(chatAllowed([now - 1000, now - 900, now - 800, now - 700], now), true);
+  assert.equal(chatAllowed([now - 1000, now - 900, now - 800, now - 700, now - 600], now), false);
+  assert.equal(chatAllowed([now - 9000, now - 8000, now - 7000, now - 6000, now - 5001], now), true);
 });

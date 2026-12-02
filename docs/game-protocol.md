@@ -78,6 +78,15 @@ player isn't on it. While others are still to come, everyone already in gets
 no such game (it ended, or it started without you). One game per user applies: joining ends any
 other game you're in.
 
+## Watching a table's game
+
+`{t:"watch", key}` watches a table's game as a spectator (docs/tables.md). The server reads the
+roster again and answers `error` unless the table lists you as watching (or if you're playing at
+it). Before the game has started it answers `{t:"watchWaiting"}`, and the browser asks again.
+Then `{t:"watching", seeAll}` and `state` messages follow as the game goes on. Their `view` has
+`spectating: true` (and `seeAll` when every card is face up), and is laid out from the first
+player's seat. `{t:"unwatch"}` stops.
+
 ## Server → browser
 
 | `t` | Meaning |

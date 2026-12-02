@@ -350,6 +350,25 @@ public final class GameSession {
         return gui == null ? null : gui.getGameController(player);
     }
 
+    private SpectatorFeed spectators;
+
+    /**
+     * The feed this game's spectators watch it through, made the first time someone watches
+     * ({@code seeAll}: every card face up; the first watcher's table setting holds for the game).
+     * Null before Forge has made the game.
+     */
+    public synchronized SpectatorFeed spectators(boolean seeAll) {
+        if (spectators == null) {
+            Game g = match.getGame();
+            if (g == null) {
+                return null;
+            }
+            spectators = new SpectatorFeed(g, seeAll, owner -> owner == null ? null : tokenArt.get(owner.getName()));
+            g.subscribeToEvents(spectators);
+        }
+        return spectators;
+    }
+
     public boolean isOver() {
         GameView v = view();
         return v == null || v.isGameOver();

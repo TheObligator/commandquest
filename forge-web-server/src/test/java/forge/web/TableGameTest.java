@@ -56,7 +56,8 @@ public class TableGameTest {
             if (!issuer.equals(TestTokens.ISSUER) || !key.equals(KEY)) {
                 return null;
             }
-            return new Roster("Friday", List.of(new Player("ana", "Ana"), new Player("bob", "Bob")), 1, true, 0);
+            return new Roster("Friday", List.of(new Player("ana", "Ana"), new Player("bob", "Bob")), 1, true, 0,
+                    List.of(new Player("sam", "Sam")), false);
         }
 
         @Override
@@ -260,6 +261,80 @@ public class TableGameTest {
             Thread.sleep(100);
         }
         return null;
+    }
+
+    /**
+     * Someone watching the table: told to wait until the game starts, then sent the game as every
+     * player sees it (no hand shown) while it goes on. Only people the table lists as watching may.
+     */
+    @Test(timeOut = 240_000)
+    public void aSpectatorWatchesTheGame() throws Exception {
+        MyRandom.setRandom(new Random(4));
+        TestTokens tokens = new TestTokens();
+        FakeRosters rosters = new FakeRosters();
+        Javalin app = WebServer.create(new WebServer.Options(null, Set.of(), null, tokens.auth(), 2, rosters),
+                hub -> hub.setReconnectGrace(Duration.ofSeconds(1))).start(0);
+        Browser ana = new Browser();
+        Browser bob = new Browser();
+        Browser sam = new Browser();
+        Browser eve = new Browser();
+        WebSocket wa = connect(app, ana);
+        WebSocket wb = connect(app, bob);
+        WebSocket ws = connect(app, sam);
+        WebSocket we = connect(app, eve);
+        String watch = "{\"t\":\"watch\",\"key\":\"" + KEY + "\"}";
+        try {
+            for (var p : List.of(java.util.Map.entry(wa, "ana"), java.util.Map.entry(wb, "bob"), java.util.Map.entry(ws, "sam"), java.util.Map.entry(we, "eve"))) {
+                p.getKey().sendText("{\"t\":\"hello\",\"token\":\"" + tokens.valid(p.getValue()) + "\"}", true);
+            }
+            next(ana, "hello", 10_000);
+            next(bob, "hello", 10_000);
+            next(sam, "hello", 10_000);
+            next(eve, "hello", 10_000);
+
+            // Before the game: wait. Eve isn't watching this table; Ana is playing at it.
+            ws.sendText(watch, true);
+            next(sam, "watchWaiting", 10_000);
+            we.sendText(watch, true);
+            Assert.assertTrue(next(eve, "error", 10_000).path("message").asText().contains("not watching"));
+            wa.sendText(watch, true);
+            Assert.assertTrue(next(ana, "error", 10_000).path("message").asText().contains("playing at this table"));
+
+            wa.sendText(join(KEY, "Isamaru, Hound of Konda"), true);
+            wb.sendText(join(KEY, "Thalia, Guardian of Thraben"), true);
+            next(ana, "state", 90_000);
+            next(bob, "state", 60_000);
+
+            // Sam watches: the table as everyone sees it.
+            ws.sendText(watch, true);
+            Assert.assertFalse(next(sam, "watching", 10_000).path("seeAll").asBoolean());
+            JsonNode view = next(sam, "state", 20_000).path("view");
+            Assert.assertTrue(view.path("spectating").asBoolean(), view.toString());
+            Assert.assertEquals(view.path("players").size(), 3);
+            for (JsonNode p : view.path("players")) {
+                for (JsonNode c : p.path("hand")) {
+                    Assert.assertTrue(c.path("hidden").asBoolean(), "a spectator can't see " + p.path("name") + "'s hand: " + c);
+                }
+            }
+            // The game goes on (Ana and Bob keep their hands, someone passes): Sam is sent more of it.
+            Thread players = new Thread(() -> {
+                try {
+                    play(bob, wb, 60_000, m -> false);
+                } catch (Exception ignored) {
+                    // the test is over
+                }
+            });
+            players.setDaemon(true);
+            players.start();
+            play(ana, wa, 20_000, m -> false);
+            Assert.assertNotNull(next(sam, "state", 30_000), "more of the game reaches the spectator");
+        } finally {
+            for (WebSocket w : new WebSocket[] {wa, wb, ws, we}) {
+                w.sendClose(WebSocket.NORMAL_CLOSURE, "done");
+            }
+            Thread.sleep(500);
+            app.stop();
+        }
     }
 
     @Test

@@ -1319,3 +1319,25 @@ dialog.share-dialog { width: min(440px, calc(100vw - 32px)); display: grid; gap:
 
 /* The second role of a two-role token printing ("Royal // Virtuous"): Scryfall's one image has it upside down. */
 img[data-upside-down] { transform: rotate(180deg); }
+
+/* A table's chat (src/game/TableChat.tsx): the game's Chat tab and the lobby's chat card; the invite page. */
+.chat { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+.chat-watchers { margin: 0; font-size: .72rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-list { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 60px; overflow-y: auto; display: grid; align-content: start; gap: 4px; font-size: .8rem; line-height: 1.35; }
+.chat-list li { overflow-wrap: anywhere; white-space: pre-wrap; }
+.chat-note, .chat-empty { color: var(--muted); font-style: italic; font-size: .74rem; }
+.chat-name { border: 0; background: none; padding: 0; margin-right: 6px; font: inherit; font-weight: 700; color: var(--accent-2); cursor: pointer; }
+.chat-list li.mine .chat-name { cursor: default; }
+.chat-tag { font-size: .62rem; padding: 0 5px; margin-right: 5px; border-radius: 4px; background: var(--line); color: var(--muted); }
+.chat-mute { margin-left: 6px; }
+.chat-muted { margin: 0; }
+.chat-quick { display: flex; flex-wrap: wrap; gap: 4px; }
+.chat-chip { padding: 1px 8px; border-radius: 99px; border: 1px solid var(--line); background: none; color: var(--text); font-size: .72rem; cursor: pointer; }
+.chat-chip:hover:not(:disabled) { border-color: var(--accent); }
+.chat-input { display: flex; gap: 4px; align-items: flex-end; }
+.chat-input textarea { flex: 1; min-width: 0; resize: none; max-height: 90px; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; font-size: .8rem; }
+.chat-readonly { margin: 0; }
+.lobby-chat .chat-list { max-height: 260px; }
+.lobby-sub { margin: 14px 0 4px; font-size: .9rem; }
+.lobby-watch-actions { display: flex; gap: 8px; }
+.join-table .join-choices { display: flex; gap: 8px; margin: 12px 0 6px; }

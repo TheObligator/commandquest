@@ -1267,3 +1267,13 @@ button.zt-label:hover { border-color: var(--accent); color: #fff; }
 .slot.phased::after { content: ""; position: absolute; inset: -3px; border: 2px dashed #4b7fa8; border-radius: 8px; z-index: 2; pointer-events: none; }
 /* A card merged under a mutated creature. */
 .tucked-card.merged .tucked-tag { background: #3a2a5c; color: #e2d4ff; }
+
+/* The log's Chat tab (a table's game) and the chat itself (TableChat.tsx), also in the lobby. */
+.log-tabs { display: flex; gap: 4px; margin-bottom: 4px; }
+.log-tabs button { padding: 2px 9px; border-radius: 6px; border: 0; background: none; font: 700 .66rem system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+.log-tabs button.on { background: var(--panel-2); color: var(--text); }
+.log-badge { min-width: 16px; height: 16px; padding: 0 4px; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font-size: .62rem; letter-spacing: 0; display: inline-grid; place-items: center; }
+.rail-col > .ar-log.chat-open { min-height: 220px; }
+/* Watching a game (WatchGame.tsx): the rail shows whose turn it is and everyone's life. */
+.watch-life { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 3px; font-size: .82rem; }
+.watch-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }

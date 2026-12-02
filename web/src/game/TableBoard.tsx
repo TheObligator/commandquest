@@ -222,6 +222,10 @@ export function TableBoard(props: {
   };
   /** Free play: move your cards between your zones by dragging them (zone windows, tiles, hand, board). */
   onMoveCards?: MoveCards;
+  /** A table's game: its chat, as a tab beside the log. */
+  chat?: { panel: ReactNode; unread: number };
+  /** Watching, not playing: nobody's "(you)". */
+  spectating?: boolean;
 }) {
   const { view: v, layout, stops: st } = props;
   const me = v.viewer;
@@ -420,6 +424,7 @@ export function TableBoard(props: {
         <SeatBoard
           player={p}
           viewer={me}
+          spectating={props.spectating}
           active={v.active === id}
           maxCard={big ? 150 : isMe ? 130 : layout === "stacked" ? 110 : 100}
           tucked={tucked}
@@ -501,7 +506,7 @@ export function TableBoard(props: {
       >
         {/* Left: the log, then (by your hand) the decision and the auto-pass skips. */}
         <div className="rail-col">
-          <Log lines={v.log} cardOf={logCard} viewer={me} nameOf={nameOf} />
+          <Log lines={v.log} cardOf={logCard} viewer={me} nameOf={nameOf} chat={props.chat} />
           {props.rail(preview)}
         </div>
 
@@ -526,7 +531,7 @@ export function TableBoard(props: {
             {v.players.map((p) => seat(p.id, { area: area(p.id) }))}
             {focused && seatOf(focused) && <div className="focus-overlay">{seat(focused, { focusedView: true })}</div>}
           </div>
-          <HandBar
+          {!props.spectating && <HandBar
             cards={v.players[0].hand}
             viewer={me}
             nameOf={nameOf}
@@ -542,7 +547,7 @@ export function TableBoard(props: {
             onMoveCards={props.onMoveCards}
             order={handOrder}
             onReorder={setHandOrder}
-          />
+          />}
         </div>
 
         <div className="strip-col">
@@ -571,12 +576,17 @@ export function TableBoard(props: {
             onPerOpponent={st.setPerOpponent}
             pick={props.pickStep}
             dayNight={v.dayNight}
+            spectating={props.spectating}
           />
-          <div className="strip-actions">
-            <button className="btn small" onClick={() => void st.save()} title="Use these stops in every new game (per seat, in turn order after you)">Save stops</button>
-            <button className="btn small ghost" onClick={() => void st.reset()}>Reset</button>
-          </div>
-          <HoldPriority on={st.holdPriority} onChange={st.setHoldPriority} />
+          {!props.spectating && (
+            <>
+              <div className="strip-actions">
+                <button className="btn small" onClick={() => void st.save()} title="Use these stops in every new game (per seat, in turn order after you)">Save stops</button>
+                <button className="btn small ghost" onClick={() => void st.reset()}>Reset</button>
+              </div>
+              <HoldPriority on={st.holdPriority} onChange={st.setHoldPriority} />
+            </>
+          )}
         </div>
       </div>
 

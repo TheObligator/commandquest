@@ -11,6 +11,7 @@ import { navigate } from "../app/router";
 import { Loading, Waiting } from "../components/Spinner";
 import { toast } from "../dom";
 import { REWIND_LEVELS } from "../game/RewindPanel";
+import { ChatPanel, useTableChat } from "../game/TableChat";
 import { useTablePresence } from "../game/useTablePresence";
 import { useGameChecks } from "../useGameDecks";
 
@@ -29,7 +30,9 @@ export function TableLobby({ id }: { id: string }) {
   const lastStatus = useRef<string | null>(null);
   useEffect(() => {
     if (!table) return;
-    if (lastStatus.current === "open" && table.status === "playing") navigate(`/game?table=${table._id}`);
+    // Watching: the game is watched on its own page (also when you open the lobby during the game).
+    if (table.watching && table.status === "playing") navigate(`/watch?table=${table._id}`, true);
+    else if (lastStatus.current === "open" && table.status === "playing") navigate(`/game?table=${table._id}`);
     lastStatus.current = table.status;
   }, [table]);
 
@@ -62,6 +65,11 @@ function Lobby({ table }: { table: TableView }) {
   const setReady = useMutation(api.tables.setReady);
   const start = useMutation(api.tables.start);
   const backToLobby = useMutation(api.tables.backToLobby);
+  const sit = useMutation(api.tables.sit);
+  const unwatch = useMutation(api.tables.unwatch);
+  const watching = table.watching;
+  const me = watching ? table.watchers.find((w) => w.me)?.userId : table.players.find((p) => p.me)?.userId;
+  const chat = useTableChat(table._id, me);
 
   const decks = useQuery(api.decks.forPlay);
   const checks = useGameChecks(decks);
@@ -96,6 +104,11 @@ function Lobby({ table }: { table: TableView }) {
     }
   };
 
+  const stopWatching = async () => {
+    await unwatch({ id }).catch(() => undefined);
+    navigate("/play");
+  };
+
   const doLeave = async () => {
     const others = table.players.length - 1;
     const msg = table.isHost && others > 0 ? "Leave this table? Someone else at it becomes the host." : "Leave this table?";
@@ -119,14 +132,21 @@ function Lobby({ table }: { table: TableView }) {
             {table.isHost ? "You're the host" : `Host: ${table.players.find((s) => s.host)?.name ?? "?"}`}
           </p>
         </div>
-        <button className="btn ghost" onClick={doLeave}>Leave table</button>
+        {watching ? (
+          <span className="lobby-watch-actions">
+            {!playing && table.players.length < table.seats && <button className="btn" onClick={() => call(sit({ id }))}>Sit down</button>}
+            <button className="btn ghost" onClick={stopWatching}>Stop watching</button>
+          </span>
+        ) : (
+          <button className="btn ghost" onClick={doLeave}>Leave table</button>
+        )}
       </div>
 
       {playing && (
         <div className="card lobby-playing">
           <strong>The game has started.</strong>
           <span className="sb-spacer" />
-          <a className="btn" href={`#/game?table=${id}`}>Go to the game</a>
+          <a className="btn" href={watching ? `#/watch?table=${id}` : `#/game?table=${id}`}>{watching ? "Watch the game" : "Go to the game"}</a>
           {table.isHost && (
             <button className="btn ghost" title="If the game never got going, or the game server went away" onClick={() => confirm("End the game for everyone and go back to the lobby?") && call(backToLobby({ id }))}>
               Back to the lobby
@@ -187,7 +207,37 @@ function Lobby({ table }: { table: TableView }) {
         </ul>
       </section>
 
-      {!playing && (
+      <section className="card lobby-chat">
+        <h2>Chat</h2>
+        <ChatPanel
+          chat={chat}
+          me={me}
+          canWrite={!watching || table.spectatorChat}
+          readOnlyNote="The host has turned off chat for spectators. You can still read it."
+        />
+      </section>
+
+      {(table.watchers.length > 0 || watching) && (
+        <section className="card lobby-watchers">
+          <h2>Watching</h2>
+          {table.watchers.length === 0 ? <p className="muted small">Nobody yet.</p> : (
+            <ul className="lobby-seats">
+              {table.watchers.map((w) => (
+                <li key={w.userId} className={w.me ? "me" : undefined}>
+                  <span className="lobby-seat-name">👁 {w.name}{w.me && <span className="muted"> (you)</span>}</span>
+                  {table.isHost && (
+                    <span className="lobby-seat-actions">
+                      <button className="btn small ghost danger" onClick={() => confirm(`Remove ${w.name}? They can't come back with the invite link.`) && call(kick({ id, userId: w.userId as Id<"users"> }))}>Remove</button>
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {!playing && !watching && (
         <section className="card lobby-me">
           <h2>Your deck</h2>
           {decks === undefined || (decks.length > 0 && !playable) ? (
@@ -257,12 +307,14 @@ function Lobby({ table }: { table: TableView }) {
         </section>
       )}
 
-      <Settings table={table} editable={editable} update={(patch) => call(update({ id, ...patch }))} />
+      <Settings table={table} editable={editable} spectatorsEditable={table.isHost} update={(patch) => call(update({ id, ...patch }))} />
     </div>
   );
 }
 
-function Settings({ table, editable, update }: { table: TableView; editable: boolean; update: (patch: { name?: string; seats?: number; fillWithAI?: boolean; freePlay?: boolean; rewind?: number }) => void }) {
+type SettingsPatch = { name?: string; seats?: number; fillWithAI?: boolean; freePlay?: boolean; rewind?: number; allowSpectators?: boolean; spectatorChat?: boolean; spectatorsSeeAll?: boolean };
+
+function Settings({ table, editable, spectatorsEditable, update }: { table: TableView; editable: boolean; spectatorsEditable: boolean; update: (patch: SettingsPatch) => void }) {
   const [name, setName] = useState(table.name);
   useEffect(() => setName(table.name), [table.name]);
   const rewind = REWIND_LEVELS[table.rewind];
@@ -312,6 +364,29 @@ function Settings({ table, editable, update }: { table: TableView; editable: boo
             ))}
           </select>
           <span className="muted small"> {rewind?.hint} Everyone else in the game has to agree to a rewind.</span>
+        </span>
+      </label>
+      <h3 className="lobby-sub">Spectators</h3>
+      {!spectatorsEditable && <p className="muted small">The host decides these.</p>}
+      <label className="live-option">
+        <input type="checkbox" checked={table.allowSpectators} disabled={!spectatorsEditable} onChange={(e) => update({ allowSpectators: e.target.checked })} />
+        <span>
+          Allow spectators
+          <span className="muted small"> Anyone with the invite link can watch, in the lobby and during the game. Turning it off sends spectators away.</span>
+        </span>
+      </label>
+      <label className="live-option">
+        <input type="checkbox" checked={table.spectatorChat} disabled={!spectatorsEditable || !table.allowSpectators} onChange={(e) => update({ spectatorChat: e.target.checked })} />
+        <span>
+          Spectators can chat
+          <span className="muted small"> Off: they read the chat but can't write in it.</span>
+        </span>
+      </label>
+      <label className="live-option">
+        <input type="checkbox" checked={table.spectatorsSeeAll} disabled={!spectatorsEditable || !table.allowSpectators} onChange={(e) => update({ spectatorsSeeAll: e.target.checked })} />
+        <span>
+          Spectators see every hand
+          <span className="muted small"> For teaching. Off: they see only what every player can see. Set it before the game starts: it holds for the whole game.</span>
         </span>
       </label>
     </section>

@@ -57,6 +57,8 @@ export function PhaseStrip(props: {
   pick?: StepPick;
   /** Day or night, once a card has made it one. */
   dayNight?: "day" | "night";
+  /** Watching, not playing: no "Your turn". */
+  spectating?: boolean;
 }) {
   const setPreview = usePreview();
   const { dayNight } = props;
@@ -64,7 +66,7 @@ export function PhaseStrip(props: {
   const { me, opponents, stops, onChange, activePlayer, step: current, turn, priority, perOpponent } = props;
   const oppIds = opponents.map((o) => o.id);
   const active = activePlayer === me.id ? me : opponents.find((o) => o.id === activePlayer);
-  const myTurn = activePlayer === me.id;
+  const myTurn = activePlayer === me.id && !props.spectating;
 
   return (
     <aside className={`phase-strip${pick ? " picking" : ""}`} style={{ "--active": active?.color } as React.CSSProperties} aria-label="Phases and stops">

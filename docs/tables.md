@@ -62,8 +62,28 @@ game over ──► POST <issuer>/tables/ended?key=… ──► table back to "
   back to the lobby (*Back to the lobby*). The server also sends the table back when it can't
   start the game.
 
+## Spectators and chat
+
+- The invite link offers **Sit down** and **Watch**. A spectator (`tableWatchers` in Convex) sees
+  the lobby, then the game on its own page (`#/watch?table=<id>`, `src/pages/WatchGame.tsx`): the
+  table read only, with no hand, decisions or stops. They see what every player can see (hands,
+  libraries and face-down cards stay hidden), or every card face up when the host turns on
+  *Spectators see every hand*. That setting holds for the game once someone has started watching it.
+- Spectators can watch a game that's already on, and take a free seat from the lobby before a game.
+  Their page checks in like a player's, and they're let go after a minute away. The host can
+  remove a spectator like a player, and turning off *Allow spectators* sends them all away. The
+  host can change the spectator settings during the game.
+- The game server checks each spectator against the table's roster (`watchers`) when they start
+  watching, then sends them the game through one feed per game (`SpectatorFeed`), at most every
+  quarter second.
+- **Chat** (`tableMessages`, `tables.messages` / `tables.say`) is stored with the table, so it works
+  in the lobby and during the game and survives game-server restarts. It's deleted with the table.
+  In the game it's a tab beside the Log. Messages are 1 to 300 characters, at most five per five
+  seconds per person. Spectators write in it unless the host turns that off. The table adds notes
+  ("Sam is watching", "Ana sat down", "Bob left the table"). Muting someone is kept in your browser.
+
 ## Not yet
 
-- Spectators, and joining a game that's already on.
+- Joining a game that's already on as a player.
 - A seat for someone who didn't make it in time (it isn't given to an AI).
 - Public table lists. Tables are invite-only.

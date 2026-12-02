@@ -17,6 +17,7 @@ import { HotkeysSync } from "../game/useHotkeys";
 import { PrintingPrefSync } from "../usePrintingPref";
 import { SignIn, takeNextPath } from "../pages/SignIn";
 import { LiveGame } from "../pages/LiveGame";
+import { WatchGame } from "../pages/WatchGame";
 import { Replays } from "../pages/Replays";
 import { ReplayViewer } from "../pages/ReplayViewer";
 import { Table } from "../pages/Table";
@@ -73,6 +74,7 @@ export function App() {
   else if (route.path === "/table") page = <Table />;
   else if (route.path === "/settings") page = <Settings />;
   else if (route.path === "/game") page = <RequireAuth><LiveGame /></RequireAuth>;
+  else if (route.path === "/watch") page = <RequireAuth><WatchGame /></RequireAuth>;
   else if (route.path === "/replays") page = <RequireAuth><Replays /></RequireAuth>;
   else if (route.path === "/replay") page = <RequireAuth><ReplayViewer /></RequireAuth>;
   else if ((params = match("/tables/:id", route.path))) page = <RequireAuth><TableLobby key={params.id} id={params.id} /></RequireAuth>;
@@ -89,7 +91,7 @@ export function App() {
   else page = <p className="empty">Page not found.</p>;
 
   return (
-    <Layout full={route.path === "/table" || route.path === "/game" || route.path === "/replay"}>
+    <Layout full={route.path === "/table" || route.path === "/game" || route.path === "/watch" || route.path === "/replay"}>
       <HotkeysSync />
       <PrintingPrefSync />
       {page}

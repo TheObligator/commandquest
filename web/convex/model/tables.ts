@@ -50,6 +50,12 @@ export interface TableSettings {
   fillWithAI: boolean;
   freePlay: boolean;
   rewind: number;
+  /** Others may watch with the invite link. */
+  allowSpectators: boolean;
+  /** Spectators may write in the table's chat (they always read it). */
+  spectatorChat: boolean;
+  /** Spectators see every hand and face-down card (for teaching); otherwise only what every player sees. */
+  spectatorsSeeAll: boolean;
 }
 
 export interface TableSettingsInput {
@@ -58,7 +64,13 @@ export interface TableSettingsInput {
   fillWithAI?: boolean;
   freePlay?: boolean;
   rewind?: number;
+  allowSpectators?: boolean;
+  spectatorChat?: boolean;
+  spectatorsSeeAll?: boolean;
 }
+
+/** Settings about spectators, which the host may change while the game is on. */
+export const SPECTATOR_SETTINGS = ["allowSpectators", "spectatorChat", "spectatorsSeeAll"] as const;
 
 /** Checks and tidies settings; `seated` players must still fit. */
 export function checkSettings(input: TableSettingsInput, base: TableSettings, seated = 0): TableSettings {
@@ -77,12 +89,18 @@ export function checkSettings(input: TableSettingsInput, base: TableSettings, se
     fillWithAI: input.fillWithAI ?? base.fillWithAI,
     freePlay: input.freePlay ?? base.freePlay,
     rewind,
+    allowSpectators: input.allowSpectators ?? base.allowSpectators,
+    spectatorChat: input.spectatorChat ?? base.spectatorChat,
+    spectatorsSeeAll: input.spectatorsSeeAll ?? base.spectatorsSeeAll,
   };
 }
 
+/** Tables made before spectators existed have none of these set: these apply. */
+export const SPECTATOR_DEFAULTS = { allowSpectators: true, spectatorChat: true, spectatorsSeeAll: false };
+
 export function defaultSettings(hostName: string): TableSettings {
   const owner = hostName.trim() || "Player";
-  return { name: `${owner.slice(0, 32)}'s table`, seats: 4, fillWithAI: true, freePlay: true, rewind: 2 };
+  return { name: `${owner.slice(0, 32)}'s table`, seats: 4, fillWithAI: true, freePlay: true, rewind: 2, ...SPECTATOR_DEFAULTS };
 }
 
 /**
@@ -119,4 +137,26 @@ export function cantStart(seats: readonly SeatState[], hostId: string, settings:
 /** How many AI seats a game starting now gets. */
 export function aiSeats(humans: number, settings: Pick<TableSettings, "seats" | "fillWithAI">): number {
   return settings.fillWithAI ? Math.max(0, settings.seats - humans) : 0;
+}
+
+// ---- Chat ----
+
+export const MAX_CHAT = 300;
+/** At most this many messages from one person in `CHAT_WINDOW_MS`. */
+export const CHAT_BURST = 5;
+export const CHAT_WINDOW_MS = 5_000;
+/** Messages a table's chat shows (older ones stay until the table closes, but aren't sent). */
+export const CHAT_SHOWN = 100;
+
+/** A chat message tidied (spaces collapsed, control characters dropped); throws if it's empty or too long. */
+export function cleanChat(text: string): string {
+  const t = text.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+  if (!t) throw new TableError("Say something first.");
+  if (t.length > MAX_CHAT) throw new TableError(`Messages are at most ${MAX_CHAT} characters.`);
+  return t;
+}
+
+/** May someone who sent messages at `recent` (times, ms) send another at `now`? */
+export function chatAllowed(recent: readonly number[], now: number): boolean {
+  return recent.filter((t) => now - t < CHAT_WINDOW_MS).length < CHAT_BURST;
 }

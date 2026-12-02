@@ -52,13 +52,38 @@ public final class ViewJson {
 
     /** {@code seeAll}: show every card face up, whoever the viewer is (replays, after the game). */
     public ViewJson(ObjectMapper json, boolean seeAll) {
+        this(json, seeAll, false);
+    }
+
+    /**
+     * {@code publicOnly}: a spectator's view. A card's face shows only when every player may see it
+     * (the battlefield, graveyards, revealed cards), whoever the viewer it's laid out for is.
+     */
+    public ViewJson(ObjectMapper json, boolean seeAll, boolean publicOnly) {
         this.json = json;
         this.seeAll = seeAll;
+        this.publicOnly = publicOnly;
     }
+
+    /** Spectators: see {@link #ViewJson(ObjectMapper, boolean, boolean)}. */
+    private final boolean publicOnly;
+    /** The game's players, for {@link #publicOnly} (set by {@link #game}). */
+    private volatile List<PlayerView> everyone = List.of();
 
     /** May {@code viewer} see this card's face? */
     private boolean sees(CardView c, PlayerView viewer) {
-        return seeAll || c.canBeShownTo(viewer) && (!c.isFaceDown() || c.canFaceDownBeShownTo(viewer));
+        if (seeAll) {
+            return true;
+        }
+        if (publicOnly) {
+            for (PlayerView p : everyone) {
+                if (!(c.canBeShownTo(p) && (!c.isFaceDown() || c.canFaceDownBeShownTo(p)))) {
+                    return false;
+                }
+            }
+            return !everyone.isEmpty();
+        }
+        return c.canBeShownTo(viewer) && (!c.isFaceDown() || c.canFaceDownBeShownTo(viewer));
     }
 
     void setTokenArt(java.util.function.Function<PlayerView, Map<String, String>> tokenArt) {
@@ -145,6 +170,9 @@ public final class ViewJson {
         List<PlayerView> seating = new ArrayList<>();
         gv.getPlayers().forEach(seating::add);
         int me = Math.max(0, seating.indexOf(viewer));
+        if (publicOnly) {
+            everyone = List.copyOf(seating);
+        }
 
         o.put("viewer", id(viewer));
         ArrayNode players = o.putArray("players");

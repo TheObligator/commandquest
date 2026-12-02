@@ -285,6 +285,10 @@ export default defineSchema({
     gameKey: v.optional(v.string()),
     /** Players the host removed: the invite link doesn't let them back in. */
     kicked: v.array(v.id("users")),
+    /** Spectators (model/tables.ts SPECTATOR_DEFAULTS when absent: allowed, may chat, see what every player sees). */
+    allowSpectators: v.optional(v.boolean()),
+    spectatorChat: v.optional(v.boolean()),
+    spectatorsSeeAll: v.optional(v.boolean()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -308,6 +312,30 @@ export default defineSchema({
   })
     .index("by_table", ["tableId", "joinedAt"])
     .index("by_user", ["userId"]),
+
+  /** Someone watching a table (its lobby, then its game) without a seat. One table at a time. */
+  tableWatchers: defineTable({
+    tableId: v.id("tables"),
+    userId: v.id("users"),
+    name: v.string(),
+    joinedAt: v.number(),
+    /** Last check-in from their watching page (tables.heartbeat). */
+    lastSeen: v.number(),
+  })
+    .index("by_table", ["tableId", "joinedAt"])
+    .index("by_user", ["userId"]),
+
+  /** A table's chat (convex/chat.ts): players' and spectators' messages, and notes like "Sam is watching". */
+  tableMessages: defineTable({
+    tableId: v.id("tables"),
+    /** Who wrote it; absent for a note from the table itself. */
+    userId: v.optional(v.id("users")),
+    name: v.string(),
+    text: v.string(),
+    /** Written by a spectator. */
+    watcher: v.optional(v.boolean()),
+    at: v.number(),
+  }).index("by_table", ["tableId", "at"]),
 
   /** Per-user settings (convex/settings.ts). One row per user; absent = the defaults. */
   settings: defineTable({

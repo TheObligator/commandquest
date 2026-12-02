@@ -1,6 +1,6 @@
 // Left side of the table: the decision the game wants from you and
 // quick auto-pass skips. (The log is under the phase strip, on the right.)
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { HotkeyAction } from "./hotkeys";
 import { Kbd, useHotkeys } from "./useHotkeys";
 import { previewFor, usePreview, type Preview } from "./cards";
@@ -143,21 +143,51 @@ function Decision({ sim, nameOf, bottomIds, onError }: Parameters<typeof ActionR
  * The game log, newest at the bottom. Cards it names ("Forgotten Cave (1138)") show as their name,
  * and hovering one shows the card, for spells, lands and the sources of triggered abilities alike.
  */
-export function Log({ lines, cardOf, viewer = "", nameOf = (id) => id }: {
+export function Log({ lines, cardOf, viewer = "", nameOf = (id) => id, chat }: {
   lines: string[];
   /** The card with this id, if you can see it (or have seen it). */
   cardOf?: (id: number) => CardView | undefined;
   viewer?: string;
   nameOf?: (id: string) => string;
+  /** A table's game: the table's chat, as a tab beside the log (`unread`: its badge while the log shows). */
+  chat?: { panel: ReactNode; unread: number };
 }) {
   const ref = useRef<HTMLOListElement>(null);
   const setPreview = usePreview();
+  const [tab, setTab] = useState<"log" | "chat">(() => {
+    try {
+      return localStorage.getItem(LOG_TAB_KEY) === "chat" ? "chat" : "log";
+    } catch {
+      return "log";
+    }
+  });
+  const pick = (t: "log" | "chat") => {
+    setTab(t);
+    try {
+      localStorage.setItem(LOG_TAB_KEY, t);
+    } catch {
+      // private window: the log shows next time
+    }
+  };
+  const showChat = !!chat && tab === "chat";
   useEffect(() => {
-    ref.current?.scrollTo({ top: ref.current.scrollHeight });
-  }, [lines.length]);
+    if (!showChat) ref.current?.scrollTo({ top: ref.current.scrollHeight });
+  }, [lines.length, showChat]);
   return (
-    <section className="ar-log">
-      <header><h3>Log</h3></header>
+    <section className={`ar-log${showChat ? " chat-open" : ""}`}>
+      <header>
+        {chat ? (
+          <div className="log-tabs" role="tablist">
+            <button type="button" role="tab" aria-selected={!showChat} className={showChat ? undefined : "on"} onClick={() => pick("log")}>Log</button>
+            <button type="button" role="tab" aria-selected={showChat} className={showChat ? "on" : undefined} onClick={() => pick("chat")}>
+              Chat{!showChat && chat.unread > 0 && <span className="log-badge">{chat.unread > 9 ? "9+" : chat.unread}</span>}
+            </button>
+          </div>
+        ) : (
+          <h3>Log</h3>
+        )}
+      </header>
+      {showChat ? chat!.panel : (
       <ol ref={ref}>
         {lines.slice(-60).map((l, i) => (
           <li key={i}>
@@ -179,6 +209,9 @@ export function Log({ lines, cardOf, viewer = "", nameOf = (id) => id }: {
           </li>
         ))}
       </ol>
+      )}
     </section>
   );
 }
+
+const LOG_TAB_KEY = "cq.log.tab";

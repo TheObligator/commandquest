@@ -25,10 +25,18 @@ public interface TableRosters {
     /** A player at the table: their Convex user id (without the issuer) and display name. */
     record Player(String user, String name) {}
 
-    /** The game a table started: its players, how many AI seats, and the table's settings. */
-    record Roster(String tableName, List<Player> players, int ai, boolean freePlay, int rewind) {
+    /**
+     * The game a table started: its players, how many AI seats, and the table's settings; who may
+     * watch it, and whether spectators see every card.
+     */
+    record Roster(String tableName, List<Player> players, int ai, boolean freePlay, int rewind, List<Player> watchers, boolean spectatorsSeeAll) {
         public Roster {
             players = List.copyOf(players);
+            watchers = List.copyOf(watchers);
+        }
+
+        public Roster(String tableName, List<Player> players, int ai, boolean freePlay, int rewind) {
+            this(tableName, players, ai, freePlay, rewind, List.of(), false);
         }
     }
 
@@ -98,8 +106,12 @@ public interface TableRosters {
             for (JsonNode p : r.path("players")) {
                 players.add(new Player(p.path("user").asText(), p.path("name").asText("Player")));
             }
+            List<Player> watchers = new ArrayList<>();
+            for (JsonNode p : r.path("watchers")) {
+                watchers.add(new Player(p.path("user").asText(), p.path("name").asText("Spectator")));
+            }
             return new Roster(r.path("name").asText("Table"), players, r.path("ai").asInt(0),
-                    r.path("freePlay").asBoolean(true), r.path("rewind").asInt(0));
+                    r.path("freePlay").asBoolean(true), r.path("rewind").asInt(0), watchers, r.path("spectatorsSeeAll").asBoolean(false));
         }
 
         @Override

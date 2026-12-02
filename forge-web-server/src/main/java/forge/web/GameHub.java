@@ -73,6 +73,8 @@ public final class GameHub {
     private final TableRosters rosters;
     /** Table games waiting for their players, by game key. */
     private final Map<String, Gathering> gathering = new ConcurrentHashMap<>();
+    /** Tables' games that started, by game key (spectators find them here). */
+    private final Map<String, TableGame> tableGames = new ConcurrentHashMap<>();
     /** How long a table's game waits for all its players before starting with whoever's there. */
     private volatile Duration gatherWait = Duration.ofSeconds(60);
     /** How long a game waits for its player after their socket closes. */
@@ -94,6 +96,8 @@ public final class GameHub {
         volatile String user;
         /** The game this socket is playing, if any. */
         volatile Hosted game;
+        /** The game this socket is watching, if any. */
+        volatile forge.web.engine.SpectatorFeed watching;
 
         Conn(WsContext ws) {
             this.ws = ws;
@@ -134,6 +138,8 @@ public final class GameHub {
         final String key;
         final List<Hosted> players = new java.util.concurrent.CopyOnWriteArrayList<>();
         final java.util.concurrent.atomic.AtomicBoolean reported = new java.util.concurrent.atomic.AtomicBoolean();
+        /** The game, once it started (spectators watch it). */
+        volatile GameSession session;
 
         TableGame(String issuer, String key) {
             this.issuer = issuer;
@@ -217,6 +223,10 @@ public final class GameHub {
 
     public void onClose(WsContext ws) {
         Conn c = conns.remove(ws.sessionId());
+        if (c != null && c.watching != null) {
+            c.watching.remove(ws.sessionId());
+            c.watching = null;
+        }
         Hosted h = c == null ? null : c.game;
         if (h == null) {
             return;
@@ -279,6 +289,8 @@ public final class GameHub {
         switch (t) {
             case "start" -> start(c, m);
             case "table" -> table(c, m);
+            case "watch" -> watch(c, m.path("key").asText(""));
+            case "unwatch" -> unwatch(c);
             case "ok" -> act(c, ctl -> {
                 note(c, m);
                 ok(c, ctl);
@@ -553,6 +565,65 @@ public final class GameHub {
         });
     }
 
+    /**
+     * Watch a table's game as a spectator: someone the table lists as watching (its roster, fetched
+     * now, so people who started watching after the game began are there). Before the game has
+     * started they're told to wait ({@code watchWaiting}) and the browser asks again.
+     */
+    private void watch(Conn c, String key) {
+        int hash = c.user.lastIndexOf('#');
+        if (!GAME_KEY.matcher(key).matches() || hash <= 0) {
+            error(c, "That isn't a table's game.");
+            return;
+        }
+        String issuer = c.user.substring(0, hash);
+        String userId = c.user.substring(hash + 1);
+        work.execute(() -> {
+            try {
+                TableRosters.Roster roster = rosters.fetch(issuer, key);
+                if (roster == null) {
+                    ObjectNode gone = msg("tableGone");
+                    gone.put("message", "This table's game isn't on any more.");
+                    send(c, gone);
+                    return;
+                }
+                if (roster.players().stream().anyMatch(p -> p.user().equals(userId))) {
+                    error(c, "You're playing at this table.");
+                    return;
+                }
+                if (roster.watchers().stream().noneMatch(p -> p.user().equals(userId))) {
+                    error(c, "You're not watching this table.");
+                    return;
+                }
+                TableGame table = tableGames.get(key);
+                GameSession session = table == null ? null : table.session;
+                forge.web.engine.SpectatorFeed feed = session == null ? null : session.spectators(roster.spectatorsSeeAll());
+                if (feed == null) {
+                    send(c, msg("watchWaiting"));
+                    return;
+                }
+                unwatch(c);
+                c.watching = feed;
+                ObjectNode ok = msg("watching");
+                ok.put("seeAll", feed.seeAll());
+                send(c, ok);
+                feed.add(c.ws.sessionId(), s -> sendRaw(c, s));
+                Logger.info("Someone is watching a table's game ({} watching)", feed.size());
+            } catch (Exception e) {
+                Logger.warn(e, "Couldn't watch a table's game");
+                error(c, "Couldn't reach the table: " + e.getMessage());
+            }
+        });
+    }
+
+    private void unwatch(Conn c) {
+        forge.web.engine.SpectatorFeed feed = c.watching;
+        if (feed != null) {
+            feed.remove(c.ws.sessionId());
+            c.watching = null;
+        }
+    }
+
     private Gathering gather(String issuer, String key, TableRosters.Roster roster) {
         Gathering g = new Gathering(issuer, key, roster);
         g.timeout = timers.schedule(() -> work.execute(() -> launch(g)), gatherWait.toMillis(), TimeUnit.MILLISECONDS);
@@ -662,6 +733,8 @@ public final class GameHub {
             for (Hosted h : table.players) {
                 h.session = session;
             }
+            table.session = session;
+            tableGames.put(table.key, table);
             session.onOver(() -> tableOver(table));
             if (!missing.isEmpty()) {
                 ObjectNode note = msg("notice");
@@ -1621,6 +1694,7 @@ public final class GameHub {
 
     /** Tells Convex a table's game is over, once: the table goes back to its lobby. */
     private void tableOver(TableGame table) {
+        tableGames.remove(table.key, table);
         if (table.reported.compareAndSet(false, true)) {
             rosters.ended(table.issuer, table.key);
         }
