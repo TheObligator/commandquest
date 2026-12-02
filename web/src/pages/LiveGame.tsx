@@ -48,6 +48,8 @@ import { LibraryDialog, type LibraryCountAction } from "../game/LibraryDialog";
 import { AskPick, PickDialog } from "../game/PickDialog";
 import { askBoard, askPickCards, pickPiles, pilesFor } from "../game/pickZones";
 import { askInWindow, DecisionWindow } from "../game/DecisionWindow";
+import { EnterWindow } from "../game/EnterWindow";
+import { isEnterQuestion } from "../game/entering";
 import { TargetBar, type ArrowTo } from "../game/TargetBar";
 import type { Pick as TablePick } from "../game/useLiveGame";
 import { ScryDialog, type ArrangeKind } from "../game/ScryDialog";
@@ -663,6 +665,9 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
   const windowAsk = !!game.ask && !askCards && !board && askInWindow(game.ask);
   const pickKey = (askCards || windowAsk) && game.ask ? `ask:${game.ask.id}` : piles.length ? `${game.prompt?.message}|${piles.map((p) => p.key).join(",")}` : "";
   const [pickHidden, setPickHidden] = useState("");
+  // A yes/no as a permanent enters (Unleash, Riot, Devour…): its own window (EnterWindow).
+  const enterQ = !game.ask && isEnterQuestion(game.prompt) ? game.prompt : null;
+  const enterKey = enterQ ? `enter:${enterQ.entering.card}:${enterQ.entering.title}` : ""; // not the message: Forge sends the buttons before the text
   /** The reveal window clicked last, and the newest reveal open then. */
   const [shownFront, setShownFront] = useState<{ n: number; newest: number } | null>(null);
   // Exiled cards you may play, with the card as the table has it. "Hide" puts the window away
@@ -1344,6 +1349,18 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
       <AskPick key={pickKey} ask={game.ask} cards={askCards} piles={askPiles} onAnswer={(i) => game.answer(game.ask!.id, i)} onHide={() => setPickHidden(pickKey)}
         from={game.ask.card?.controller ? { player: game.ask.card.controller, viewer: view.viewer, nameOf, colorOf } : undefined} />
     )}
+    {enterQ && pickHidden !== enterKey && (
+      <EnterWindow
+        key={enterKey}
+        prompt={enterQ}
+        card={findCard(view, enterQ.entering.card)}
+        from={enterQ.entering.player ? { player: enterQ.entering.player, viewer: view.viewer, nameOf, colorOf } : undefined}
+        sent={game.sent}
+        onOk={ok}
+        onCancel={cancel}
+        onHide={() => setPickHidden(enterKey)}
+      />
+    )}
     {pickKey && pickHidden !== pickKey && windowAsk && game.ask && (
       <DecisionWindow
         key={pickKey}
@@ -1456,7 +1473,7 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
         },
         onCancel: () => setStepPick(null),
       } : undefined}
-      rail={(preview) => <LiveRail priority={priorityPrompt} knownCombos={knownCombos} myZones={myZones} game={{ ...game, prompt: railPrompt, ok, cancel, setAutoPass, clickCard: click }} nameOf={nameOf} colorOf={colorOf} preview={preview} barKeys={!!(board && game.ask) || !!(targeting && game.prompt)} boardAsk={board && game.ask ? { onOk: boardPicked.length >= game.ask.min && boardPicked.length <= game.ask.max ? answerBoard : null } : undefined} pickAsk={!!askCards || windowAsk} onShowPick={pickKey && pickHidden === pickKey ? () => setPickHidden("") : undefined} exileHidden={fromExile.length > 0 && !exileShown ? { count: fromExile.length, onShow: () => setExileHidden(null) } : undefined} />}
+      rail={(preview) => <LiveRail priority={priorityPrompt} knownCombos={knownCombos} myZones={myZones} game={{ ...game, prompt: railPrompt, ok, cancel, setAutoPass, clickCard: click }} nameOf={nameOf} colorOf={colorOf} preview={preview} barKeys={!!(board && game.ask) || !!(targeting && game.prompt)} boardAsk={board && game.ask ? { onOk: boardPicked.length >= game.ask.min && boardPicked.length <= game.ask.max ? answerBoard : null } : undefined} pickAsk={!!askCards || windowAsk} promptWindow={enterQ ? `${enterQ.entering.name} is entering: ${enterQ.entering.title}` : undefined} onShowPick={(pickKey && pickHidden === pickKey) || (enterKey && pickHidden === enterKey) ? () => setPickHidden("") : undefined} exileHidden={fromExile.length > 0 && !exileShown ? { count: fromExile.length, onShow: () => setExileHidden(null) } : undefined} />}
       hand={{
         onPlay: click,
         onClick: click,
@@ -1487,7 +1504,7 @@ function LiveTable({ game, view, layout, gameMenu }: { game: ReturnType<typeof u
         ) : targeting && game.prompt ? (
           <TargetBar
             sent={game.sent}
-            message={game.prompt.message}
+            message={game.prompt.entering?.pick ? `${game.prompt.entering.name} is entering: ${game.prompt.entering.title}\n${game.prompt.entering.pick}` : game.prompt.message}
             card={game.prompt.card}
             preview={game.prompt.card && previewFor(game.prompt.card, view.viewer, nameOf)}
             ok={batch ? { label: "Confirm", enabled: pickOk, onClick: ok } : { ...game.prompt.ok, onClick: ok }}

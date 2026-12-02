@@ -129,7 +129,50 @@ public class WebPlayerController extends PlayerControllerHuman {
                 return d == TriggerDecision.ACCEPT;
             }
         }
-        return super.confirmAction(sa, mode, message, options, cardToShow, params);
+        Entering e = Entering.of(Entering.replacement(sa), Entering.Ask.CONFIRM, 0);
+        return asEntering(e, () -> super.confirmAction(sa, mode, message, options, cardToShow, params));
+    }
+
+    // ---- Questions asked as a permanent enters (Unleash, Riot, Devour…): see Entering ----
+
+    /** What's entering while Forge asks this player about it, for the prompt; null otherwise. */
+    private volatile Entering entering;
+
+    /** The card entering that the question on screen is about, or null. */
+    public Entering entering() {
+        return entering;
+    }
+
+    private <T> T asEntering(Entering e, java.util.function.Supplier<T> ask) {
+        if (e == null) {
+            return ask.get();
+        }
+        Entering before = entering;
+        entering = e;
+        try {
+            return ask.get();
+        } finally {
+            entering = before;
+        }
+    }
+
+    @Override
+    public boolean confirmReplacementEffect(forge.game.replacement.ReplacementEffect replacementEffect, SpellAbility effectSA,
+                                            GameEntity affected, String question) {
+        Entering e = Entering.of(replacementEffect, Entering.Ask.APPLY, 0);
+        return asEntering(e, () -> super.confirmReplacementEffect(replacementEffect, effectSA, affected, question));
+    }
+
+    @Override
+    public boolean payCostToPreventEffect(forge.game.cost.Cost cost, SpellAbility sa, boolean alreadyPaid, FCollectionView<Player> allPayers) {
+        Entering e = Entering.of(Entering.replacement(sa), Entering.Ask.UNLESS, 0);
+        return asEntering(e, () -> super.payCostToPreventEffect(cost, sa, alreadyPaid, allPayers));
+    }
+
+    @Override
+    public CardCollectionView choosePermanentsToSacrifice(SpellAbility sa, int min, int max, CardCollectionView valid, String message) {
+        Entering e = Entering.of(Entering.replacement(sa), Entering.Ask.SACRIFICE, max);
+        return asEntering(e, () -> super.choosePermanentsToSacrifice(sa, min, max, valid, message));
     }
 
     /** Forge's "Cancel search? Up to N more cards can be selected.", up to the number. */

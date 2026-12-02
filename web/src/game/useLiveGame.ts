@@ -33,6 +33,26 @@ export interface LivePrompt {
   card?: CardView;
   /** While you declare blockers: who may block each creature attacking you, and how many it takes. */
   blocks?: LiveBlock[];
+  /** Asked as a permanent enters (Unleash, Riot, Devour…): which one, and the question in plain words. */
+  entering?: LiveEntering;
+}
+
+/**
+ * A question Forge asks as a permanent enters, from its "as this enters" ability. `question`, `ok`
+ * and `cancel` are plain words for the ones the server knows (Unleash: "With counter" / "No counter");
+ * otherwise Forge's message and buttons. `pick`: what a pick on the table is for (Devour's sacrifices).
+ */
+export interface LiveEntering {
+  card: number;
+  player?: string;
+  name: string;
+  /** The keyword, "Devour 1", or the card's name. */
+  title: string;
+  reminder: string;
+  question?: string;
+  ok?: string;
+  cancel?: string;
+  pick?: string;
 }
 
 /**

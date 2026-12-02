@@ -269,6 +269,11 @@ public final class BrowserSeat implements IRemote {
                 ObjectNode o = msg("prompt");
                 o.put("message", promptMessage);
                 promptCard(o);
+                WebPlayerController asking = webController();
+                Entering entering = asking == null ? null : asking.entering();
+                if (entering != null) {
+                    entering.into(o);
+                }
                 o.set("ok", button((String) a[1], (Boolean) a[3]));
                 o.set("cancel", button((String) a[2], (Boolean) a[4]));
                 forgeOk = (ObjectNode) o.get("ok").deepCopy();

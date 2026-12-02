@@ -18,9 +18,9 @@ export { placeIn } from "./cardMoves";
 
 const BOX_KEY = "cq.choice.box";
 /** First time: centered near the top of the screen. */
-const firstBox = (wide: boolean) => (area: Area) => {
-  const w = Math.min(wide ? 860 : 600, area.w - 32);
-  return { x: Math.max(8, (area.w - w) / 2), y: Math.max(8, Math.round(area.h * 0.08)), w, h: Math.min(560, area.h - 40) };
+const firstBox = (wide: boolean, compact: boolean) => (area: Area) => {
+  const w = Math.min(compact ? 460 : wide ? 860 : 600, area.w - 32);
+  return { x: Math.max(8, (area.w - w) / 2), y: Math.max(8, Math.round(area.h * 0.08)), w, h: Math.min(compact ? 300 : 560, area.h - 40) };
 };
 
 /** Who the choice comes from, as the title bar's chip: "Your spell", "Alex's spell". */
@@ -43,9 +43,11 @@ export function ChoiceWindow(props: {
   buttons: ReactNode;
   onHide: () => void;
   wide?: boolean;
+  /** A short question (yes / no): a smaller window, remembered on its own. */
+  compact?: boolean;
   className?: string;
 }) {
-  const { box, ref, startDrag, onResizeEnd } = useFloatingBox(`${BOX_KEY}${props.wide ? ".wide" : ""}`, firstBox(!!props.wide));
+  const { box, ref, startDrag, onResizeEnd } = useFloatingBox(`${BOX_KEY}${props.wide ? ".wide" : props.compact ? ".compact" : ""}`, firstBox(!!props.wide, !!props.compact));
   const setPreview = usePreview();
   const hide = useRef(props.onHide);
   hide.current = props.onHide;

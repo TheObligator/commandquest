@@ -39,6 +39,8 @@ export function LiveRail(props: {
   barKeys?: boolean;
   /** The question (`game.ask`) is answered in a window over the table (pick window, DecisionWindow). */
   pickAsk?: boolean;
+  /** The prompt is answered in a window over the table (EnterWindow): its title. */
+  promptWindow?: string;
 }) {
   const { game, nameOf } = props;
   return (
@@ -67,6 +69,8 @@ export function LiveRail(props: {
         <BoardPanel title={game.ask.title || game.ask.message.split("\n")[0] || "Decision"} onOk={props.barKeys ? null : props.boardAsk.onOk} />
       ) : game.ask && props.pickAsk ? (
         <WindowPanel title={game.ask.title || game.ask.message.split("\n")[0] || "Decision"} onShow={props.onShowPick} />
+      ) : game.prompt && props.promptWindow ? (
+        <WindowPanel title={props.promptWindow} onShow={props.onShowPick} />
       ) : game.ask ? (
         <AskPanel ask={game.ask} game={game} nameOf={nameOf} />
       ) : game.prompt && isAttackPrompt(game.prompt) && game.view?.active === game.view?.viewer ? (
