@@ -1340,6 +1340,39 @@ public final class BrowserSeat implements IRemote {
         return answer instanceof Boolean b ? b : null;
     }
 
+    /** What a number question ({@link #chooseNumber}) shows besides its range. */
+    public record AmountInfo(CardView source, PlayerView caster, boolean cancel, String cost, int xShards, Integer most, int floating) { }
+
+    /**
+     * Choose a number from {@code min} to {@code max} (kind {@code number}): a stepper, and for an
+     * X in a mana cost the cost and the most X you can pay ({@code info}). The browser answers
+     * with [n]; [] cancels when {@code info.cancel()}. Null without an answer, or when cancelled.
+     */
+    public Integer chooseNumber(String title, int min, int max, AmountInfo info) {
+        if (closed) {
+            return null;
+        }
+        GameView gv = gui == null ? null : gui.getGameView();
+        ObjectNode o = msg("ask");
+        o.put("kind", "number");
+        o.put("title", title);
+        o.put("message", title);
+        o.put("min", min);
+        o.put("max", max);
+        pileSource(o, gv, info.source(), info.caster());
+        o.put("cancel", info.cancel());
+        if (info.cost() != null && info.xShards() > 0) {
+            o.put("cost", info.cost());
+            o.put("xShards", info.xShards());
+            if (info.most() != null) {
+                o.put("most", info.most());
+            }
+            o.put("floating", info.floating());
+        }
+        Object answer = waitFor(o, null, null);
+        return answer instanceof Integer n ? n : null;
+    }
+
     private void pileSource(ObjectNode o, GameView gv, CardView source, PlayerView caster) {
         if (source != null && gv != null) {
             o.set("card", views.card(gv, source, me, true));
@@ -1547,6 +1580,18 @@ public final class BrowserSeat implements IRemote {
                     }
                 }
                 p.answer().complete(pile1);
+                return;
+            }
+            if (kind.equals("number")) {
+                JsonNode ask = p.ask();
+                if (choice != null && choice.isArray() && choice.size() == 1 && choice.get(0).canConvertToInt()) {
+                    int n = choice.get(0).asInt();
+                    if (n >= ask.path("min").asInt() && n <= ask.path("max").asInt()) {
+                        p.answer().complete(n);
+                    }
+                } else if (ask.path("cancel").asBoolean()) {
+                    p.answer().complete(null);
+                }
                 return;
             }
             if (kind.equals("piles")) {

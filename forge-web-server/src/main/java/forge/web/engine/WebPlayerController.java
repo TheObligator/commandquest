@@ -14,6 +14,7 @@ import forge.game.phase.PhaseType;
 import forge.game.player.DelayedReveal;
 import forge.game.player.Player;
 import forge.game.player.PlayerActionConfirmMode;
+import forge.game.player.PlayerController.FullControlFlag;
 import forge.game.player.PlayerView;
 import forge.game.spellability.SpellAbility;
 import forge.game.zone.ZoneType;
@@ -742,6 +743,70 @@ public class WebPlayerController extends PlayerControllerHuman {
         }
         getGame().getUndoManager().barrier("Surveil");
         return topOrAway(topN, "Surveil " + topN.size(), "graveyard");
+    }
+
+    // ---- Numbers (X, "choose a number", how many times): one stepper window ----
+
+    /**
+     * Choosing X or another announced number: Forge's limits, as in {@code PlayerControllerHuman},
+     * asked in the browser's number window. For an X in a mana cost it shows the most X you can pay.
+     */
+    @Override
+    public Integer announceRequirements(SpellAbility ability, int min, int max, String announce) {
+        if (seat == null || restoring()) {
+            return super.announceRequirements(ability, min, max, announce);
+        }
+        Card host = ability.getHostCard();
+        forge.game.cost.Cost cost = ability.getPayCosts();
+        boolean isX = "X".equals(announce);
+        if (isX && cost != null) {
+            Integer costX = cost.getMaxForNonManaX(ability, getPlayer(), false);
+            if (costX != null && !isFullControl(FullControlFlag.AllowPaymentStartWithMissingResources)) {
+                max = Math.min(max, costX);
+            }
+        }
+        if (min > max) {
+            return null;
+        }
+        boolean mandatory = cost != null && cost.isMandatory();
+        String name = isX ? ability.getParamOrDefault("XAnnounceTitle", announce) : ability.getParamOrDefault("AnnounceTitle", announce);
+        String title = "NumTimes".equals(announce) && cost != null
+                ? Localizer.getInstance().getMessage("lblHowManyTimesToPay", cost.getTotalMana(), host.getTranslatedName())
+                : Localizer.getInstance().getMessage("lblChooseAnnounceForCard", name, host.getTranslatedName());
+        if (min == max) {
+            return min;
+        }
+        int xs = isX ? ChooseAmount.xShards(ability) : 0;
+        Integer most = xs > 0 ? ChooseAmount.mostX(ability, getPlayer(), min, max) : null;
+        Integer n = seat.chooseNumber(title, min, max, new BrowserSeat.AmountInfo(host.getView(), getPlayer().getView(), !mandatory,
+                xs > 0 ? ChooseAmount.manaCost(ability) : null, xs, most, getPlayer().getManaPool().totalMana()));
+        return n == null && mandatory ? Integer.valueOf(min) : n;
+    }
+
+    /** "Choose a number" and amounts for a cost (Forge's list of numbers): the number window. */
+    @Override
+    public int chooseNumber(SpellAbility sa, String title, int min, int max) {
+        if (seat == null || restoring() || min >= max) {
+            return super.chooseNumber(sa, title, min, max);
+        }
+        Integer n = seat.chooseNumber(title, min, max, amountInfo(sa));
+        return n == null ? min : n;
+    }
+
+    /** How many times to pay a keyword's cost (multikicker, replicate…): the number window. */
+    @Override
+    public int chooseNumberForKeywordCost(SpellAbility sa, forge.game.cost.Cost cost, forge.game.keyword.KeywordInterface keyword, String prompt, int max) {
+        if (seat == null || restoring() || max <= 1) {
+            return super.chooseNumberForKeywordCost(sa, cost, keyword, prompt, max);
+        }
+        Integer n = seat.chooseNumber(prompt, 0, max, amountInfo(sa));
+        return n == null ? 0 : n;
+    }
+
+    private BrowserSeat.AmountInfo amountInfo(SpellAbility sa) {
+        Card host = sa == null ? null : sa.getHostCard();
+        Player by = sa == null ? null : sa.getActivatingPlayer();
+        return new BrowserSeat.AmountInfo(host == null ? null : host.getView(), by == null ? null : by.getView(), false, null, 0, null, 0);
     }
 
     /**

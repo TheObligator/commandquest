@@ -110,12 +110,19 @@ export type { LiveShown, ShownSection } from "./shownQueue";
 export interface LiveAsk {
   id: number;
   /**
-   * choose: pick min..max options; text: type an answer; info: a list to look at, then OK;
+   * choose: pick min..max options; text: type an answer; number: a number from min to max; info: a list to look at, then OK;
    * order: put options in order (answer: their indexes in order, min..max of them);
    * distribute: divide `amount` among the options (answer: one number per option);
    * damage: split an attacker's `amount` combat damage among its blockers and the defender (answer: one number per option).
    */
-  kind: "choose" | "text" | "info" | "order" | "distribute" | "damage" | "arrange" | "scry" | "split" | "piles";
+  kind: "choose" | "text" | "number" | "info" | "order" | "distribute" | "damage" | "arrange" | "scry" | "split" | "piles";
+  /** number (choose X…; answer: [n], or [] to cancel): whether it can be cancelled (backs out of casting). */
+  cancel?: boolean;
+  /** number, for an X in a mana cost: the cost with its X ("{X}{R}"), how many X it has, the most X you can pay now, your floating mana. */
+  cost?: string;
+  xShards?: number;
+  most?: number;
+  floating?: number;
   /** split, piles (Fact or Fiction): the player whose card it is. */
   from?: string;
   /** split: who will take one of the piles. */

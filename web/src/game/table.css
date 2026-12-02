@@ -1277,3 +1277,23 @@ button.zt-label:hover { border-color: var(--accent); color: #fff; }
 /* Watching a game (WatchGame.tsx): the rail shows whose turn it is and everyone's life. */
 .watch-life { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 3px; font-size: .82rem; }
 .watch-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+/* Choose X (NumberWindow): a big number with ▲ ▼, quick steps and Max */
+.dw-number { display: grid; gap: 12px; justify-items: center; padding: 6px 0 2px; }
+.dw-stepper { display: grid; grid-template-columns: auto auto; gap: 6px; align-items: center; }
+.dw-stepper input { width: 120px; height: 74px; border-radius: 10px; border: 1px solid var(--line); background: #0f0d0a; color: var(--text); font: 800 2.6rem/1 system-ui, sans-serif; text-align: center; font-variant-numeric: tabular-nums; }
+.dw-stepper input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px rgb(224 161 58 / 35%); }
+.dw-stepper input.over { border-color: #d9534f; color: #ff9b8f; }
+.dw-arrows { display: grid; gap: 4px; }
+.dw-arrows button { width: 38px; height: 35px; border-radius: 7px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font-size: 14px; cursor: pointer; }
+.dw-arrows button:hover:not(:disabled) { border-color: var(--accent); }
+.dw-arrows button:disabled { opacity: .3; cursor: default; }
+.dw-quick { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.dw-quick button { padding: 5px 11px; border-radius: 99px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font: inherit; font-size: .8rem; cursor: pointer; }
+.dw-quick button:hover { border-color: #6a7180; }
+.dw-quick button.max { border-color: var(--accent); color: var(--accent-2); background: rgb(224 161 58 / 10%); font-weight: 700; }
+.dw-pays { display: flex; align-items: center; gap: 6px; font-size: .82rem; color: var(--muted); }
+.dw-pays .mana { display: inline-flex; gap: 3px; align-items: center; }
+.dw-bignum { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 99px; background: #cbc2b0; color: #111; font: 800 .72rem system-ui, sans-serif; }
+.dw-note, .dw-warn { margin: 0; max-width: 300px; text-align: center; font-size: .76rem; line-height: 1.45; color: var(--muted); }
+.dw-note b { color: var(--accent-2); }
+.dw-warn { color: #ff9b8f; }

@@ -6,6 +6,7 @@
 // - ChooseWindow: pick options (modes, "choose an ability") as rows, or short ones (a color, a
 //   player, a creature type) as tiles; a filter for long lists (name a card). Also Forge's reveals.
 // - TextWindow: type a number (with − and +) or some text.
+// - NumberWindow: choose X or another number with ▲ ▼; for X in a mana cost, a Max (the most you can pay).
 // - OrderWindow: put things in order (triggers, cards on top of your library), dragging or ▲ ▼.
 // - ArrangeWindow: each card to the top or the bottom of your library.
 // - DistributeWindow: divide an amount (damage, counters) among cards and players.
@@ -15,6 +16,7 @@
 // Each is a ChoiceWindow: floating over the dimmed table, naming whose card is asking.
 import { createContext, useContext, useMemo, useState } from "react";
 import { CardImg } from "../components/CardImg";
+import { FontSymbol } from "../components/ManaCost";
 import { cardImage, CardFace, previewFor, usePreview, useTableCards } from "./cards";
 import { ChoiceWindow } from "./ChoiceWindow";
 import { DamageWindow } from "./DamageWindow";
@@ -51,6 +53,8 @@ function Which(props: WindowProps) {
       return <ChooseWindow {...props} />;
     case "text":
       return <TextWindow {...props} />;
+    case "number":
+      return <NumberWindow {...props} />;
     case "order":
       return <OrderWindow {...props} />;
     case "arrange":
@@ -67,7 +71,7 @@ function Which(props: WindowProps) {
 /** Is this question asked in a DecisionWindow? (Yes/no stays in the Decision panel.) */
 export function askInWindow(ask: LiveAsk | null | undefined): boolean {
   if (!ask || ask.yesNo || ask.mana || ask.abilities) return false;
-  return ["choose", "info", "text", "order", "arrange", "distribute", "damage", "split", "piles"].includes(ask.kind);
+  return ["choose", "info", "text", "number", "order", "arrange", "distribute", "damage", "split", "piles"].includes(ask.kind);
 }
 
 function Frame(props: {
@@ -216,6 +220,107 @@ function TextWindow({ ask, onAnswer, onHide }: WindowProps) {
         {ask.numeric && <button type="button" className="dw-step" aria-label="More" onClick={() => step(1)}>+</button>}
       </form>
     </Frame>
+  );
+}
+
+/** Biggest number the window offers to step to when Forge sets no real limit. */
+const NO_LIMIT = 999_999;
+
+function NumberWindow({ ask, onAnswer, onHide }: WindowProps) {
+  const min = ask.min;
+  const max = Math.min(ask.max, NO_LIMIT);
+  const xs = ask.cost ? ask.xShards ?? 0 : 0;
+  const most = xs > 0 && ask.most !== undefined && ask.most >= min ? Math.min(ask.most, max) : undefined;
+  const cantPayRest = xs > 0 && ask.most !== undefined && ask.most < min;
+  const [text, setText] = useState(String(min));
+  const n = /^\d+$/.test(text.trim()) ? Number(text.trim()) : NaN;
+  const valid = Number.isInteger(n) && n >= min && n <= max;
+  const clamp = (v: number) => Math.max(min, Math.min(max, v));
+  const set = (v: number) => setText(String(clamp(v)));
+  const step = (by: number) => set((Number.isFinite(n) ? n : min) + by);
+  const answer = () => valid && onAnswer([n]);
+  const over = valid && most !== undefined && n > most;
+  const verb = ask.card?.zone === "battlefield" ? "Activate" : "Cast";
+  const label = xs > 0 ? (valid ? `${verb} with X = ${n}` : verb) : "OK";
+  return (
+    <Frame
+      ask={ask}
+      ok={{ label, enabled: valid, onClick: answer }}
+      extra={ask.cancel ? <button className="btn small ghost" onClick={() => onAnswer([])}>Cancel</button> : undefined}
+      onHide={onHide}
+    >
+      <form
+        className="dw-number"
+        onSubmit={(e) => {
+          e.preventDefault();
+          answer();
+        }}
+      >
+        <div className="dw-stepper">
+          <input
+            autoFocus
+            inputMode="numeric"
+            aria-label="Amount"
+            className={over || (!valid && text.trim() !== "") ? "over" : undefined}
+            value={text}
+            onChange={(e) => setText(e.target.value.replace(/[^\d]/g, ""))}
+            onFocus={(e) => e.currentTarget.select()}
+            onKeyDown={(e) => {
+              const by = e.shiftKey ? 5 : 1;
+              if (e.key === "ArrowUp") step(by);
+              else if (e.key === "ArrowDown") step(-by);
+              else if ((e.key === "m" || e.key === "M") && most !== undefined) set(most);
+              else return;
+              e.preventDefault();
+            }}
+            onWheel={(e) => {
+              if (e.deltaY) step(e.deltaY < 0 ? 1 : -1);
+            }}
+          />
+          <div className="dw-arrows">
+            <button type="button" aria-label="More" disabled={valid && n >= max} onClick={() => step(1)}>▲</button>
+            <button type="button" aria-label="Less" disabled={valid && n <= min} onClick={() => step(-1)}>▼</button>
+          </div>
+        </div>
+        <div className="dw-quick">
+          <button type="button" onClick={() => set(min)}>{min}</button>
+          <button type="button" onClick={() => step(-5)}>−5</button>
+          <button type="button" onClick={() => step(5)}>+5</button>
+          {most !== undefined && (
+            <button type="button" className="max" title="All the mana you can make (M)" onClick={() => set(most)}>Max · {most}</button>
+          )}
+        </div>
+        {xs > 0 && valid && <PaysLine cost={ask.cost!} xs={xs} n={n} spare={most !== undefined && !over ? (most - n) * xs : undefined} />}
+        {cantPayRest ? (
+          <p className="dw-warn">You can't pay the rest of this cost right now, even with X = {min}.</p>
+        ) : over ? (
+          <p className="dw-warn">You can make enough for X = {most}; X = {n} needs more. You'd have to find more mana while paying.</p>
+        ) : most !== undefined ? (
+          <p className="dw-note">
+            Max = all the mana you can make: your untapped sources{ask.floating ? <> + <b>{ask.floating}</b> floating</> : null}, after the rest of the cost.
+          </p>
+        ) : !valid && text.trim() !== "" ? (
+          <p className="dw-warn">Choose {max >= NO_LIMIT ? `${min} or more` : `from ${min} to ${max}`}.</p>
+        ) : null}
+      </form>
+    </Frame>
+  );
+}
+
+/** What X = n makes the mana cost: "Pays {6}{R}", generic and X added up. */
+function PaysLine({ cost, xs, n, spare }: { cost: string; xs: number; n: number; spare?: number }) {
+  const syms = [...cost.matchAll(/\{([^}]+)\}/g)].map((m) => m[1]);
+  const generic = syms.filter((s) => /^\d+$/.test(s)).reduce((a, s) => a + Number(s), 0) + xs * n;
+  const rest = syms.filter((s) => s !== "X" && !/^\d+$/.test(s));
+  return (
+    <div className="dw-pays">
+      Pays
+      <span className="mana">
+        {(generic > 0 || rest.length === 0) && (generic <= 20 ? <FontSymbol sym={String(generic)} /> : <span className="dw-bignum">{generic}</span>)}
+        {rest.map((s, i) => <FontSymbol key={i} sym={s} />)}
+      </span>
+      {spare !== undefined && spare > 0 && <span>· {spare} mana to spare</span>}
+    </div>
   );
 }
 
