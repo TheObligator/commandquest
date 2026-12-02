@@ -101,4 +101,57 @@ public class WebServerTest {
         Assert.assertEquals(reply.get(5, TimeUnit.SECONDS), "{\"t\":\"pong\"}");
         ws.sendClose(WebSocket.NORMAL_CLOSURE, "done");
     }
+
+    /**
+     * A server in a deploy slot answers under /<slot>/ too (the tunnel routes those to it) and says
+     * which slot it is. Draining (a newer server took over) refuses new games with serverMoved and
+     * reports it in /health; once it has no games it calls back (WebServer exits there).
+     */
+    @Test
+    public void aSlotServerAnswersUnderItsSlotAndDrains() throws Exception {
+        TestTokens tokens = new TestTokens();
+        GameHub[] hub = new GameHub[1];
+        Javalin b = WebServer.create(new WebServer.Options(null, Set.of(), "v2", tokens.auth(), 2, null, "b"), h -> hub[0] = h).start(0);
+        try {
+            String health = client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + b.port() + "/b/health")).build(),
+                    HttpResponse.BodyHandlers.ofString()).body();
+            Assert.assertTrue(health.contains("\"slot\":\"b\"") && health.contains("\"draining\":false"), health);
+            Assert.assertEquals(client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + b.port() + "/a/health")).build(),
+                    HttpResponse.BodyHandlers.ofString()).statusCode(), 404, "not another slot's path");
+
+            java.util.concurrent.BlockingQueue<String> inbox = new java.util.concurrent.LinkedBlockingQueue<>();
+            WebSocket ws = client.newWebSocketBuilder()
+                    .buildAsync(URI.create("ws://localhost:" + b.port() + "/b/ws"), new WebSocket.Listener() {
+                        @Override
+                        public CompletionStage<?> onText(WebSocket w, CharSequence data, boolean last) {
+                            inbox.add(data.toString());
+                            w.request(1);
+                            return null;
+                        }
+                    })
+                    .get(5, TimeUnit.SECONDS);
+            ws.sendText("{\"t\":\"hello\",\"token\":\"" + tokens.valid("ana") + "\"}", true);
+            Assert.assertTrue(inbox.poll(10, TimeUnit.SECONDS).contains("\"hello\""));
+
+            CompletableFuture<Void> empty = new CompletableFuture<>();
+            hub[0].drain(() -> empty.complete(null), 200);
+            ws.sendText("{\"t\":\"start\",\"deck\":{}}", true);
+            Assert.assertEquals(inbox.poll(10, TimeUnit.SECONDS), "{\"t\":\"serverMoved\"}");
+            health = client.send(HttpRequest.newBuilder(URI.create("http://localhost:" + b.port() + "/health")).build(),
+                    HttpResponse.BodyHandlers.ofString()).body();
+            Assert.assertTrue(health.contains("\"draining\":true"), health);
+            empty.get(10, TimeUnit.SECONDS);
+            ws.sendClose(WebSocket.NORMAL_CLOSURE, "done");
+        } finally {
+            b.stop();
+        }
+    }
+
+    @Test
+    public void drainNeedsTheToken() throws Exception {
+        HttpResponse<String> res = client.send(
+                HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/admin/drain")).POST(HttpRequest.BodyPublishers.noBody()).build(),
+                HttpResponse.BodyHandlers.ofString());
+        Assert.assertEquals(res.statusCode(), 403);
+    }
 }

@@ -287,8 +287,19 @@ public final class GameHub {
             return;
         }
         switch (t) {
-            case "start" -> start(c, m);
-            case "table" -> table(c, m);
+            case "start" -> {
+                if (!refuseWhileDraining(c)) {
+                    start(c, m);
+                }
+            }
+            case "table" -> {
+                // Already playing it here (a reload): fine. Otherwise the newer server starts it.
+                Hosted cur = games.get(c.user);
+                boolean resuming = cur != null && cur.table != null && cur.running() && cur.table.key.equals(m.path("key").asText(""));
+                if (resuming || !refuseWhileDraining(c)) {
+                    table(c, m);
+                }
+            }
             case "watch" -> watch(c, m.path("key").asText(""));
             case "unwatch" -> unwatch(c);
             case "ok" -> act(c, ctl -> {
@@ -444,6 +455,45 @@ public final class GameHub {
         FThreads.invokeInEdtLater(h.seat::replay); // reads the game view, like every other action
     }
 
+    private volatile boolean draining;
+
+    /** A newer server has taken over: no new games here. */
+    public boolean draining() {
+        return draining;
+    }
+
+    /**
+     * Stops taking new games (a deploy's handover: a newer server takes them) and runs {@code onEmpty}
+     * once no game is left, after a grace period for players coming back to one.
+     */
+    public void drain(Runnable onEmpty) {
+        drain(onEmpty, 30_000);
+    }
+
+    /** {@code graceMs}: how long before the first check (tests shorten it). */
+    void drain(Runnable onEmpty, long graceMs) {
+        if (draining) {
+            return;
+        }
+        draining = true;
+        Logger.info("Draining: {} game(s) left; new games go to the newer server", activeGames());
+        java.util.concurrent.atomic.AtomicBoolean done = new java.util.concurrent.atomic.AtomicBoolean();
+        timers.scheduleWithFixedDelay(() -> {
+            if (activeGames() == 0 && gathering.isEmpty() && done.compareAndSet(false, true)) {
+                onEmpty.run();
+            }
+        }, graceMs, Math.max(100, Math.min(10_000, graceMs)), TimeUnit.MILLISECONDS);
+    }
+
+    /** A draining server takes no new games: the browser reconnects to the newer server and asks again. */
+    private boolean refuseWhileDraining(Conn c) {
+        if (!draining) {
+            return false;
+        }
+        send(c, msg("serverMoved"));
+        return true;
+    }
+
     /** Games that haven't ended, including ones waiting for their players to reconnect. */
     public long activeGames() {
         return games.values().stream().filter(Hosted::running).map(h -> h.session).distinct().count();
@@ -596,6 +646,10 @@ public final class GameHub {
                     return;
                 }
                 TableGame table = tableGames.get(key);
+                if (table == null && draining) {
+                    send(c, msg("serverMoved"));   // a new game starts on the newer server
+                    return;
+                }
                 GameSession session = table == null ? null : table.session;
                 forge.web.engine.SpectatorFeed feed = session == null ? null : session.spectators(roster.spectatorsSeeAll());
                 if (feed == null) {

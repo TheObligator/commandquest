@@ -3,7 +3,7 @@
 // on the server it asks again every few seconds; a dropped connection reconnects by itself.
 import { useAuthToken } from "@convex-dev/auth/react";
 import { useEffect, useRef, useState } from "react";
-import { gameSocketUrl } from "./useLiveGame";
+import { currentSlots, socketUrl, type Slot } from "./gameServer";
 import type { GameView } from "./view";
 
 export type WatchStatus = "connecting" | "waiting" | "watching" | "over" | "gone" | "error";
@@ -37,8 +37,23 @@ export function useWatchGame(key: string | null): WatchState {
     let retryMs = 1000;
     const set = (patch: Partial<WatchState>) => !closed && setState((s) => ({ ...s, ...patch }));
     const watch = () => socket?.readyState === WebSocket.OPEN && socket.send(JSON.stringify({ t: "watch", key }));
-    const connect = () => {
-      const s = new WebSocket(gameSocketUrl());
+    // During a deploy's handover the game may be on either server: try the next one while it isn't found.
+    let slots: Slot[] = [];
+    let at = 0;
+    /** Servers that said the game isn't there, since it was last found. */
+    let missing = 0;
+    const next = () => {
+      at++;
+      if (slots.length > 1) {
+        socket?.close();   // onclose reconnects, to the next slot
+        return true;
+      }
+      return false;
+    };
+    const connect = async () => {
+      if (at === 0 || at % Math.max(1, slots.length) === 0) slots = await currentSlots();
+      if (closed) return;
+      const s = new WebSocket(socketUrl(slots.length ? slots[at % slots.length] : null));
       socket = s;
       s.onopen = () => {
         retryMs = 1000;
@@ -55,16 +70,24 @@ export function useWatchGame(key: string | null): WatchState {
           case "watchWaiting":
             set({ status: "waiting" });
             clearTimeout(again);
-            again = window.setTimeout(watch, ASK_AGAIN_MS);
+            again = window.setTimeout(() => next() || watch(), ASK_AGAIN_MS);
+            break;
+          case "serverMoved":
+            if (!next()) {
+              clearTimeout(again);
+              again = window.setTimeout(watch, ASK_AGAIN_MS);
+            }
             break;
           case "watching":
+            missing = 0;
             set({ status: "watching", seeAll: !!m.seeAll, error: null });
             break;
           case "state":
             set({ view: m.view as GameView, status: m.view?.gameOver ? "over" : "watching" });
             break;
           case "tableGone":
-            set({ status: "gone", error: m.message ?? null });
+            // Not on this server: maybe on the other one (a handover), unless that said so too.
+            if (++missing >= Math.max(1, slots.length) || !next()) set({ status: "gone", error: m.message ?? null });
             break;
           case "restart":
             set({ restartAt: Date.now() + (m.seconds ?? 0) * 1000 });
@@ -77,12 +100,11 @@ export function useWatchGame(key: string | null): WatchState {
       s.onclose = () => {
         clearInterval(ping);
         if (closed || socket !== s) return;
-        set({ status: "connecting" });
         retry = window.setTimeout(connect, retryMs);
         retryMs = Math.min(retryMs * 2, 15_000);
       };
     };
-    connect();
+    void connect();
     return () => {
       closed = true;
       clearTimeout(retry);

@@ -16,6 +16,11 @@
 #                                                             when no game is running
 #   forge-web-server/scripts/game-service.sh auto-off        stop doing that
 #
+# Deploys hand over (docs/game-host.md): each site has two slots, a (PORT) and b (PORT + 2). A deploy
+# starts the new build in the idle slot and, once the tunnel reaches it at <site>/<slot>/, tells the
+# old one to drain: it takes no new games and stops when its games are over, so nobody's game is cut
+# short. Until the tunnel routes /a/ and /b/, deploys restart slot a in place as before.
+#
 # e.g. `SITE=production forge-web-server/scripts/game-service.sh status`.
 # `deploy` builds a commit, not this working tree: it checks out REF (default the pushed branch) in its
 # own worktree, so switching branches here never changes what players are on. Separate from the dev
@@ -49,6 +54,9 @@ TOKEN="$SHARED/tunnel-token"
 # The secret Convex accepts replay uploads with (docs/replays.md); the server reads it from this file.
 REPLAY_SECRET_FILE="$SHARED/replay-secret"
 LOGS="$HOME/Library/Logs"
+# Deploy slots: a is the server as it always was (its label, port, jar and log); b is the second one.
+PORT_A=$PORT PORT_B=$((PORT + 2))
+SLOT_FILE="$HOME_DIR/slot"
 # The auto-deploy job runs a copy of this script from $HOME_DIR, so it passes REPO explicitly.
 REPO=${REPO:-$(cd "$(dirname "$0")/../.." && pwd)}
 JAVA_HOME=${JAVA_HOME:-/opt/homebrew/opt/openjdk@17}
@@ -59,6 +67,21 @@ TUNNEL=com.commandquest.tunnel
 AUTO=com.commandquest.autodeploy$SUFFIX
 OTHER_SERVER=com.commandquest.game$([ "$SITE" = production ] || echo -production)
 GAME_LOG="$LOGS/commandquest-game$SUFFIX.log"
+# The slot serving new games (a until the first handover).
+cur_slot() { s=$(cat "$SLOT_FILE" 2>/dev/null || echo a); [ "$s" = b ] && echo b || echo a; }
+other_slot() { [ "$1" = a ] && echo b || echo a; }
+port_of() { [ "$1" = b ] && echo "$PORT_B" || echo "$PORT_A"; }
+label_of() { [ "$1" = b ] && echo "$SERVER-b" || echo "$SERVER"; }
+jar_of() { [ "$1" = b ] && echo "$HOME_DIR/forge-web-server-b.jar" || echo "$JAR"; }
+log_of() { [ "$1" = b ] && echo "$LOGS/commandquest-game$SUFFIX-b.log" || echo "$GAME_LOG"; }
+health_of() { curl -fsS -m 5 "http://127.0.0.1:$(port_of "$1")/health" 2>/dev/null; }
+# Does the tunnel route <site>/<slot>/ to each slot? Without those routes every path reaches slot a,
+# so the other slot's path answers as the current one.
+routed() {
+  c=$(cur_slot) o=$(other_slot "$(cur_slot)")
+  curl -fsS -m 10 "$PUBLIC/$o/health" 2>/dev/null | grep -q "\"slot\":\"$c\"" && return 1
+  curl -fsS -m 10 "$PUBLIC/$c/health" 2>/dev/null | grep -q "\"slot\":\"$c\""
+}
 # The secret the server takes restart warnings with (POST /admin/restart-notice).
 RESTART_TOKEN="$HOME_DIR/restart-token"
 # Staging updates don't wait for games to end: players get this long a warning. Production waits for none running.
@@ -74,13 +97,18 @@ ci() {
   case "$v" in success | pending | none) echo "$v" ;; "") echo none ;; *) echo failure ;; esac
 }
 
-# Games in progress, from /health (empty if the server isn't answering).
+# Games in progress on the current slot's server, from /health (empty if it isn't answering).
 games() {
-  curl -fsS -m 5 "http://127.0.0.1:$PORT/health" 2>/dev/null | sed -n 's/.*"games":\([0-9]*\).*/\1/p'
+  health_of "$(cur_slot)" | sed -n 's/.*"games":\([0-9]*\).*/\1/p'
 }
 
-plist() { # label, log file, then the program and its arguments
+plist() { # label, log file, then the program and its arguments. P_PORT, P_SLOT: a game server's port and slot.
   label=$1 log=$2; shift 2
+  # A game server that drained exits 0 and stays down (until the next deploy to its slot); a crash restarts it.
+  keep='<dict><key>SuccessfulExit</key><false/></dict>'
+  [ -z "${P_SLOT:-}" ] && keep='<true/>'
+  slotenv=
+  [ -n "${P_SLOT:-}" ] && slotenv="<key>SLOT</key><string>$P_SLOT</string><key>SLOT_FILE</key><string>$SLOT_FILE</string>"
   args=""
   for a in "$@"; do args="$args<string>$a</string>"; done
   mkdir -p "$HOME/Library/LaunchAgents" "$LOGS"
@@ -94,15 +122,16 @@ plist() { # label, log file, then the program and its arguments
   <key>WorkingDirectory</key><string>$SRC</string>
   <key>EnvironmentVariables</key>
   <dict>
-    <key>PORT</key><string>$PORT</string>
+    <key>PORT</key><string>${P_PORT:-$PORT}</string>
+    $slotenv
     <key>ALLOWED_ORIGINS</key><string>$ORIGINS</string>
     <key>CONVEX_ISSUERS</key><string>$ISSUERS</string>
-    <key>GIT_SHA</key><string>$(cat "$HOME_DIR/version" 2>/dev/null || echo unknown)</string>
+    <key>GIT_SHA</key><string>${P_VERSION:-$(cat "$HOME_DIR/version" 2>/dev/null || echo unknown)}</string>
     <key>REPLAY_SECRET_FILE</key><string>$REPLAY_SECRET_FILE</string>
     <key>RESTART_TOKEN_FILE</key><string>$RESTART_TOKEN</string>
   </dict>
   <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
+  <key>KeepAlive</key>$keep
   <key>ThrottleInterval</key><integer>10</integer>
   <key>StandardOutPath</key><string>$log</string>
   <key>StandardErrorPath</key><string>$log</string>
@@ -181,6 +210,40 @@ deploy)
       waited=$((waited + 15))
     done
   fi
+  [ -s "$RESTART_TOKEN" ] || (umask 077 && openssl rand -hex 24 > "$RESTART_TOKEN")
+  ver=$(git -C "$SRC" rev-parse --short HEAD)
+  # Installed: what's running (auto-deploy compares it), and the copy of this script auto-deploy runs
+  # (replaced by rename, so a running copy keeps reading the old file).
+  installed() {
+    echo "$ver" > "$HOME_DIR/version"
+    cp "$SRC/forge-web-server/scripts/game-service.sh" "$HOME_DIR/game-service.sh.new"
+    mv "$HOME_DIR/game-service.sh.new" "$HOME_DIR/game-service.sh"
+  }
+  # Hand over: start the build in the idle slot and, once the tunnel reaches it, drain the old one.
+  old=$(cur_slot) new=$(other_slot "$(cur_slot)")
+  handed=
+  if [ -z "${NO_HANDOVER:-}" ] && [ -s "$TOKEN" ] && health_of "$old" > /dev/null && routed; then
+    cp "$SRC"/forge-web-server/target/forge-web-server-*-all.jar "$(jar_of "$new").new"
+    mv "$(jar_of "$new").new" "$(jar_of "$new")"
+    P_VERSION=$ver P_PORT=$(port_of "$new") P_SLOT=$new plist "$(label_of "$new")" "$(log_of "$new")" "$JAVA_HOME/bin/java" -jar "$(jar_of "$new")"
+    i=0
+    until health_of "$new" > /dev/null || [ $i -ge 90 ]; do sleep 1; i=$((i + 1)); done
+    if curl -fsS -m 10 "$PUBLIC/$new/health" 2>/dev/null | grep -q "\"slot\":\"$new\""; then
+      echo "$new" > "$SLOT_FILE"
+      installed
+      curl -fsS -m 5 -X POST -H "X-Restart-Token: $(cat "$RESTART_TOKEN")" "http://127.0.0.1:$(port_of "$old")/admin/drain" > /dev/null 2>&1 \
+        || echo "(slot $old didn't take the drain request; it keeps running until the next deploy)"
+      echo "Handed over: slot $new (port $(port_of "$new")) takes new games; slot $old finishes its $(health_of "$old" | sed -n 's/.*"games":\([0-9]*\).*/\1/p') game(s), then stops."
+      handed=1
+    else
+      echo "Slot $new started but the tunnel doesn't reach $PUBLIC/$new/ (docs/game-host.md): restarting in place instead." >&2
+      stop "$(label_of "$new")"
+    fi
+  fi
+  if [ -n "$handed" ]; then
+    "$0" status
+    exit 0
+  fi
   # Auto-deploy: a game may have started during the build. Don't cut it off; try again later.
   if [ -n "${IF_IDLE:-}" ]; then
     n=$(games)
@@ -195,47 +258,52 @@ deploy)
     if [ -n "$n" ] && [ "$n" != 0 ]; then
       echo "$n game(s) in progress: warning players, restarting in $WARN s"
       curl -fsS -m 5 -X POST -H "X-Restart-Token: $(cat "$RESTART_TOKEN" 2>/dev/null)" \
-        "http://127.0.0.1:$PORT/admin/restart-notice?seconds=$WARN" > /dev/null 2>&1 \
+        "http://127.0.0.1:$(port_of "$(cur_slot)")/admin/restart-notice?seconds=$WARN" > /dev/null 2>&1 \
         || echo "(the running server couldn't show the warning)"
       sleep "$WARN"
     fi
   fi
-  [ -s "$RESTART_TOKEN" ] || (umask 077 && openssl rand -hex 24 > "$RESTART_TOKEN")
+  # In place: slot a, which the tunnel's plain address reaches. A slot b server (from an earlier
+  # handover) finishes its games and stops.
   cp "$SRC"/forge-web-server/target/forge-web-server-*-all.jar "$JAR.new"
   mv "$JAR.new" "$JAR"
-  git -C "$SRC" rev-parse --short HEAD > "$HOME_DIR/version"
-  # The copy auto-deploy runs. Replaced by rename, so a running copy keeps reading the old file.
-  cp "$SRC/forge-web-server/scripts/game-service.sh" "$HOME_DIR/game-service.sh.new"
-  mv "$HOME_DIR/game-service.sh.new" "$HOME_DIR/game-service.sh"
-  plist "$SERVER" "$GAME_LOG" "$JAVA_HOME/bin/java" -jar "$JAR"
+  P_VERSION=$ver P_PORT=$PORT_A P_SLOT=a plist "$SERVER" "$GAME_LOG" "$JAVA_HOME/bin/java" -jar "$JAR"
+  installed
+  if [ "$(cur_slot)" = b ]; then
+    curl -fsS -m 5 -X POST -H "X-Restart-Token: $(cat "$RESTART_TOKEN")" "http://127.0.0.1:$PORT_B/admin/drain" > /dev/null 2>&1 || true
+  fi
+  echo a > "$SLOT_FILE"
   # The tunnel carries both servers, so a deploy only starts it if it isn't running: restarting it
   # would drop the other server's games too.
   if [ -s "$TOKEN" ]; then
-    loaded "$TUNNEL" || plist "$TUNNEL" "$LOGS/commandquest-tunnel.log" "$CLOUDFLARED" tunnel --no-autoupdate run --token-file "$TOKEN"
+    loaded "$TUNNEL" || P_SLOT= P_PORT= plist "$TUNNEL" "$LOGS/commandquest-tunnel.log" "$CLOUDFLARED" tunnel --no-autoupdate run --token-file "$TOKEN"
   else
     echo "No tunnel token yet (set-token), so the server is only on localhost:$PORT." >&2
   fi
   "$0" status
   ;;
 restart)
-  launchctl kickstart -k "$DOMAIN/$SERVER"
+  launchctl kickstart -k "$DOMAIN/$(label_of "$(cur_slot)")"
   ;;
 restart-tunnel)
   launchctl kickstart -k "$DOMAIN/$TUNNEL"
   ;;
 status)
-  for l in "$SERVER" "$TUNNEL" "$AUTO"; do
+  for l in "$SERVER" "$SERVER-b" "$TUNNEL" "$AUTO"; do
     printf '%s: ' "$l"
     launchctl print "$DOMAIN/$l" 2>/dev/null | awk '/^\tstate =/ {s=substr($0, index($0, "=") + 2)} /^\tpid =/ {p=$3} END {print (s ? s : "not installed") (p ? " (pid " p ")" : "")}'
   done
-  echo "site:   $SITE (builds $BRANCH, port $PORT)"
+  echo "site:   $SITE (builds $BRANCH; slot a port $PORT_A, slot b port $PORT_B; new games: slot $(cur_slot))"
   echo "built:  $(cat "$HOME_DIR/version" 2>/dev/null || echo never)"
   sleep 1
-  printf 'local:  '; curl -fsS "http://127.0.0.1:$PORT/health" || echo "not answering"; echo
+  printf 'slot a: '; health_of a || echo "not running"; echo
+  printf 'slot b: '; health_of b || echo "not running"; echo
+  printf 'routes: '; if routed; then echo "the tunnel routes /a/ and /b/: deploys hand over"; else echo "no /a/ and /b/ routes: deploys restart in place"; fi
   printf 'public: '; curl -fsS -m 10 "$PUBLIC/health" || echo "not answering ($PUBLIC)"; echo
   ;;
 logs)
-  tail -n 50 -f "$GAME_LOG" "$LOGS/commandquest-tunnel.log"
+  touch "$(log_of b)"
+  tail -n 50 -f "$GAME_LOG" "$(log_of b)" "$LOGS/commandquest-tunnel.log"
   ;;
 auto-deploy)
   # Run by launchd (auto-on). Deploys origin/$BRANCH when it has moved past what's running. Production
@@ -273,7 +341,10 @@ auto-deploy)
     ;;
   esac
   status=0
-  if [ -n "$WARN_DEFAULT" ]; then
+  if routed; then
+    # Handover: games in progress carry on on the old server; nobody waits, nobody's warned.
+    REF=$want AWAIT_CI=$gate "$0" deploy || status=$?
+  elif [ -n "$WARN_DEFAULT" ]; then
     REF=$want AWAIT_CI=$gate WARN=$WARN_DEFAULT "$0" deploy || status=$?
   else
     n=$(games)
@@ -332,6 +403,7 @@ auto-off)
 uninstall)
   remove "$AUTO"
   remove "$SERVER"
+  remove "$SERVER-b"
   if loaded "$OTHER_SERVER"; then
     echo "Removed the $SITE server. The tunnel stays for the other one."
   else

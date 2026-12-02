@@ -82,7 +82,42 @@ The site finds the server through `VITE_GAME_SERVER` in `web/.env.production` an
 
 ## Updating
 
-Games in progress end when the server restarts.
+### Handing over (games carry on)
+
+Each site has two **slots**, two copies of its server: slot `a` on the port above, and slot `b`
+on that port plus 2 (8092 for staging, 8093 for production; launchd `com.commandquest.game-b` and
+`com.commandquest.game-production-b`, logs `commandquest-game-b.log` and
+`commandquest-game-production-b.log`). A deploy starts the new build in the idle slot. Once the
+tunnel reaches it at `<address>/<slot>/`, it tells the old slot to drain: the old server takes no new
+games, finishes the ones it has (players reconnect to it as before), then stops. New games, and
+everyone opening the Play page, go to the newer server. The browser finds out which that is from
+`/a/health` and `/b/health` (`slot`, `draining`, `startedAt`; `web/src/game/gameServer.ts`),
+and remembers which slot its game is on. `<folder>/slot` says which slot is current. A server
+started while the other slot is current (after logging in again, or launchd restarting a crashed
+one) drains straight away.
+
+This needs two path routes per site in the tunnel. Until they're there, `status` says
+"deploys restart in place", and deploys restart slot `a` as below. To add them (Cloudflare
+dashboard, Zero Trust → Networks → Tunnels → `commandquest` → Public hostnames), add four public
+hostnames:
+
+| Subdomain | Domain | Path | Service |
+|---|---|---|---|
+| `game-staging` | `commandquest.app` | `^/a/` | `HTTP` `localhost:8090` |
+| `game-staging` | `commandquest.app` | `^/b/` | `HTTP` `localhost:8092` |
+| `game` | `commandquest.app` | `^/a/` | `HTTP` `localhost:8091` |
+| `game` | `commandquest.app` | `^/b/` | `HTTP` `localhost:8093` |
+
+They must come **before** the existing `game-staging` and `game` hostnames without a path, which
+catch everything else. The tunnel tries the routes from the top. If the dashboard lists the new ones
+last, move them up, or delete the two plain ones and add them again so they end up last. Then
+`game-service.sh status` (and `SITE=production … status`) should say "the tunnel routes /a/ and /b/".
+The first deploy after that still restarts in place, because the running server doesn't answer
+under `/a/` yet. Every deploy after it hands over.
+
+### Restarting in place
+
+Without the slot routes (or with `NO_HANDOVER=1`), games in progress end when the server restarts.
 
 With `auto-on`, a launchd job per server (`com.commandquest.autodeploy` and `…autodeploy-production`,
 logs in `~/Library/Logs/`) checks for a new commit on the server's branch (`origin/staging` or
@@ -94,7 +129,8 @@ and so does a newer commit. With no CI run to go by 10 minutes after the commit 
 say), it builds and tests the commit on the Mac as before (once more if the tests fail, since a
 timing-sensitive test can fail while the Mac is busy).
 
-- **Staging** checks every minute and doesn't wait for games to end. If games are in progress after
+- With the slot routes, both sites hand over (above): nobody waits and nobody is warned.
+- Otherwise **staging** checks every minute and doesn't wait for games to end. If games are in progress after
   the build, it warns them (`POST /admin/restart-notice?seconds=300`, with the secret in
   `<folder>/restart-token`; the server sends every signed-in browser a `restart` countdown banner),
   waits 5 minutes, then restarts.

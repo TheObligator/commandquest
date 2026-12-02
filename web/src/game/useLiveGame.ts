@@ -5,6 +5,7 @@ import type { CardAbility, Decision } from "./abilities";
 import { useAuthToken } from "@convex-dev/auth/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { setGameInProgress } from "../app/busy";
+import { pickServer, setGameSlot, socketUrl, type Slot } from "./gameServer";
 import { Sending, type Sent } from "./sending";
 import { addShown, type LiveShown } from "./shownQueue";
 import type { LaterSpec, SavedLater } from "./later";
@@ -12,9 +13,9 @@ import type { AutoPassMode, StepId } from "./phases";
 import type { CardView, GameView, RewindLevel } from "./view";
 
 /** Socket URL of the game server: VITE_GAME_SERVER in builds, this origin (Vite's proxy) in dev. */
+/** The game server's plain socket (no deploy slot): see gameServer.ts for picking a slot. */
 export function gameSocketUrl(): string {
-  const base = new URL(import.meta.env.VITE_GAME_SERVER || location.origin);
-  return `${base.protocol === "https:" ? "wss" : "ws"}://${base.host}/ws`;
+  return socketUrl(null);
 }
 
 export interface LiveButton {
@@ -331,6 +332,8 @@ export function useLiveGame() {
   statusRef.current = status;
   /** Opens a fresh socket now (set by the connection effect). */
   const reconnect = useRef<() => void>(() => {});
+  /** The last start or table join sent: asked again on the newer server when a draining one refuses it. */
+  const lastStart = useRef<object | null>(null);
 
   // A staging deploy doesn't reload the page under a game (src/app/UpdateNotice.tsx).
   useEffect(() => {
@@ -369,6 +372,12 @@ export function useLiveGame() {
     let retry: number | undefined;
     let retryMs = 1000;
     let heard = Date.now();
+    /** The deploy slot this socket is on (null: no slots). */
+    let socketSlot: Slot | null = null;
+    /** A draining server refused a new game: avoid it, and ask the newer one again once signed in. */
+    let avoid: Slot | null = null;
+    let resend: object | null = null;
+    let failures = 0;
     const lost = (s: WebSocket) => {
       s.onopen = s.onmessage = s.onclose = null;
       s.close();
@@ -385,23 +394,31 @@ export function useLiveGame() {
       }
       // Mid-game, keep the table up: signing in again resumes the game.
       setStatus((st) => (st === "playing" || st === "reconnecting" ? "reconnecting" : "offline"));
+      failures++;
       clearTimeout(retry);
       retry = window.setTimeout(connect, retryMs);
       retryMs = Math.min(retryMs * 2, 15_000);
     };
-    const connect = () => {
+    const connect = async () => {
       clearTimeout(retry);
       const old = ws.current;
       if (old) {
         old.onopen = old.onmessage = old.onclose = null;
         old.close();
+        ws.current = null;
       }
       setStatus((st) => (st === "reconnecting" ? st : "connecting"));
-      const s = new WebSocket(gameSocketUrl());
+      // A server that keeps failing (it finished its games and stopped): forget the game was there.
+      if (failures >= 2) setGameSlot(null);
+      const picked = await pickServer(avoid);
+      if (closed || ws.current) return;   // closed, or another connect got there first
+      socketSlot = picked.slot;
+      const s = new WebSocket(picked.url);
       ws.current = s;
       heard = Date.now();
       s.onopen = () => {
         retryMs = 1000;
+        failures = 0;
         heard = Date.now();
         setStatus((st) => (st === "reconnecting" ? st : "signing-in"));
         if (tokenRef.current) s.send(JSON.stringify({ t: "hello", token: tokenRef.current }));
@@ -416,6 +433,13 @@ export function useLiveGame() {
             // `game`: we're back in a running game; its state, prompt and questions follow.
             setPrompt(null);
             setAsk(null);
+            if (resend && !m.game) {
+              // The game we asked a draining server for: ask this one.
+              s.send(JSON.stringify(resend));
+              resend = null;
+              setStatus("starting");
+              break;
+            }
             if (m.game) {
               setStatus("playing");
               setAutoPassState(m.autoPass ?? null);
@@ -431,6 +455,13 @@ export function useLiveGame() {
             parked = true;
             lost(s);
             break;
+          case "serverMoved":
+            // This server is handing over to a newer one (a deploy): start the game there.
+            avoid = socketSlot;
+            resend = lastStart.current;
+            setGameSlot(null);
+            void connect();
+            break;
           case "tableWaiting":
             setTableWaiting({ joined: m.joined, total: m.total, waitingFor: m.waitingFor ?? [], seconds: m.seconds ?? 60 });
             break;
@@ -443,6 +474,8 @@ export function useLiveGame() {
             setTableWaiting(null);
             setView(m.view as GameView);
             setStatus(m.view.gameOver ? "over" : "playing");
+            // Remember which server the game is on, so a reload during a handover comes back to it.
+            setGameSlot(m.view.gameOver ? null : socketSlot);
             if (m.view.gameOver) {
               setPrompt(null);
               setAsk(null);
@@ -599,7 +632,8 @@ export function useLiveGame() {
       setAutoPassState(null);
       setShown([]);
       setStatus("starting");
-      send({ t: "start", deck, name, opponents, freePlay, rewind });
+      lastStart.current = { t: "start", deck, name, opponents, freePlay, rewind };
+      send(lastStart.current);
     },
     /** Join a table's game with your deck (`key`: the table's game key, from tables.get). */
     joinTable(key: string, deck: DeckPayload) {
@@ -611,7 +645,8 @@ export function useLiveGame() {
       setAutoPassState(null);
       setShown([]);
       setStatus("starting");
-      send({ t: "table", key, deck });
+      lastStart.current = { t: "table", key, deck };
+      send(lastStart.current);
     },
     ok: () => press(sending.prompt, "ok", { t: "ok" }),
     /** Picks made on the table, sent together (each as a click on Forge's prompt, so a chosen one comes back out), then OK. */

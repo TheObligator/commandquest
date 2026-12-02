@@ -24,7 +24,11 @@ import org.tinylog.Logger;
  *   <li>{@code WS  /ws} — the game socket (docs/game-protocol.md, {@link GameHub})</li>
  * </ul>
  *
- * <p>Environment: {@code PORT} (default 8080), {@code WEB_DIST} (also serve the built frontend
+ * <p>Deploys hand over between two servers, slots {@code a} and {@code b} (docs/game-host.md): each
+ * also answers under {@code /<slot>/} ({@code /a/ws}, {@code /a/health}), which the tunnel routes to it,
+ * and {@code POST /admin/drain} makes the old one take no new games and exit once its games are over.
+ *
+ * <p>Environment: {@code SLOT} ({@code a} or {@code b}; unset: no slot), {@code PORT} (default 8080), {@code WEB_DIST} (also serve the built frontend
  * from this directory), {@code ALLOWED_ORIGINS} (comma-separated site origins that may open the
  * WebSocket and read {@code /health}; unset allows any, for local dev), {@code GIT_SHA} (reported
  * by {@code /health}), {@code CONVEX_ISSUERS} (Convex deployments whose sign-ins are accepted),
@@ -46,9 +50,13 @@ public final class WebServer {
      * @param version reported by /health, so the site can tell which build is running
      * @param tables where multiplayer tables' rosters come from; null: the Convex deployment each player signed in with
      */
-    public record Options(Path webDist, Set<String> allowedOrigins, String version, ConvexAuth auth, int maxGames, TableRosters tables) {
+    public record Options(Path webDist, Set<String> allowedOrigins, String version, ConvexAuth auth, int maxGames, TableRosters tables, String slot) {
+        public Options(Path webDist, Set<String> allowedOrigins, String version, ConvexAuth auth, int maxGames, TableRosters tables) {
+            this(webDist, allowedOrigins, version, auth, maxGames, tables, null);
+        }
+
         public Options(Path webDist, Set<String> allowedOrigins, String version, ConvexAuth auth, int maxGames) {
-            this(webDist, allowedOrigins, version, auth, maxGames, null);
+            this(webDist, allowedOrigins, version, auth, maxGames, null, null);
         }
 
         public Options(Path webDist) {
@@ -73,6 +81,10 @@ public final class WebServer {
         ObjectMapper mapper = new ObjectMapper();
         GameHub hub = new GameHub(opts.auth() != null ? opts.auth() : ConvexAuth.fromEnv(), opts.maxGames(), ReplayUploads.fromEnv(), opts.tables());
         setup.accept(hub);
+        long startedAt = System.currentTimeMillis();
+        String slot = opts.slot();
+        // Each route also under /<slot>/, which the tunnel sends to this server during a handover.
+        java.util.List<String> prefixes = slot == null ? java.util.List.of("") : java.util.List.of("", "/" + slot);
         return Javalin.create(config -> {
             config.startup.showJavalinBanner = false;
             config.jsonMapper(new JavalinJackson(mapper, false));
@@ -83,7 +95,7 @@ public final class WebServer {
             // (game.commandquest.app), so /health needs CORS. Browsers don't apply CORS to
             // WebSockets, so the upgrade checks Origin itself: another site can't open a socket
             // with a visitor's browser.
-            config.routes.get("/health", ctx -> {
+            for (String pre : prefixes) config.routes.get(pre + "/health", ctx -> {
                 String origin = ctx.header("Origin");
                 if (origin != null && opts.allows(origin)) {
                     ctx.header("Access-Control-Allow-Origin", opts.allowedOrigins().isEmpty() ? "*" : origin);
@@ -97,26 +109,36 @@ public final class WebServer {
                 // Games in progress, including ones waiting for a player to reconnect. The nightly
                 // auto-deploy (scripts/game-service.sh auto-deploy) only restarts at zero.
                 body.put("games", hub.activeGames());
+                if (slot != null) {
+                    body.put("slot", slot);
+                }
+                body.put("draining", hub.draining());
+                body.put("startedAt", startedAt);
                 ctx.json(body);
             });
             // The deploy script announces a restart (scripts/game-service.sh): players get a countdown. It needs the
             // token in RESTART_TOKEN_FILE (requests through the tunnel come from localhost too).
+            // A newer server took over (a deploy's handover): take no new games, exit once these are over.
+            config.routes.post("/admin/drain", ctx -> {
+                checkToken(ctx);
+                hub.drain(() -> {
+                    Logger.info("Drained: no games left, exiting");
+                    System.exit(0);
+                });
+                ctx.result("ok");
+            });
             config.routes.post("/admin/restart-notice", ctx -> {
-                String want = restartToken();
-                String got = ctx.header("X-Restart-Token");
-                if (want == null || got == null || !java.security.MessageDigest.isEqual(want.getBytes(), got.getBytes())) {
-                    throw new ForbiddenResponse("No");
-                }
+                checkToken(ctx);
                 int seconds = Math.max(0, Math.min(3600, Integer.parseInt(ctx.queryParamAsClass("seconds", String.class).getOrDefault("300"))));
                 hub.announceRestart(seconds);
                 ctx.result("ok");
             });
-            config.routes.wsBeforeUpgrade("/ws", ctx -> {
+            for (String pre : prefixes) config.routes.wsBeforeUpgrade(pre + "/ws", ctx -> {
                 if (!opts.allows(ctx.header("Origin"))) {
                     throw new ForbiddenResponse("Origin not allowed");
                 }
             });
-            config.routes.ws("/ws", ws -> {
+            for (String pre : prefixes) config.routes.ws(pre + "/ws", ws -> {
                 ws.onConnect(ctx -> {
                     ctx.enableAutomaticPings();
                     hub.onConnect(ctx);
@@ -125,6 +147,25 @@ public final class WebServer {
                 ws.onClose(hub::onClose);
             });
         });
+    }
+
+    /** Admin calls come from the deploy script with the secret in RESTART_TOKEN_FILE (tunnel requests come from localhost too). */
+    private static void checkToken(io.javalin.http.Context ctx) {
+        String want = restartToken();
+        String got = ctx.header("X-Restart-Token");
+        if (want == null || got == null || !java.security.MessageDigest.isEqual(want.getBytes(), got.getBytes())) {
+            throw new ForbiddenResponse("No");
+        }
+    }
+
+    /** The slot serving new games, from the deploy script's SLOT_FILE; null if unknown. */
+    static String currentSlot(String file) {
+        try {
+            String s = file == null ? null : java.nio.file.Files.readString(java.nio.file.Path.of(file)).trim();
+            return s != null && s.matches("[ab]") ? s : null;
+        } catch (java.io.IOException e) {
+            return null;
+        }
     }
 
     /** The secret in RESTART_TOKEN_FILE, or null when there's none. */
@@ -170,7 +211,21 @@ public final class WebServer {
             Logger.warn("ALLOWED_ORIGINS is unset: any website may connect (fine for local dev only)");
         }
         int maxGames = env("MAX_GAMES") != null ? Integer.parseInt(env("MAX_GAMES")) : 4;
-        Javalin app = create(new Options(dist, origins, env("GIT_SHA"), ConvexAuth.fromEnv(), maxGames));
+        String slot = env("SLOT");
+        if (slot != null && !slot.matches("[ab]")) {
+            Logger.warn("SLOT {} isn't a or b; ignoring it", slot);
+            slot = null;
+        }
+        String theSlot = slot;
+        Javalin app = create(new Options(dist, origins, env("GIT_SHA"), ConvexAuth.fromEnv(), maxGames, null, slot), hub -> {
+            // Started while another slot is current (the Mac logged in again, or launchd restarted a server
+            // that was draining): take no new games, and stop once any are over.
+            String current = currentSlot(env("SLOT_FILE"));
+            if (theSlot != null && current != null && !current.equals(theSlot)) {
+                Logger.info("Slot {} is current, not {}: draining", current, theSlot);
+                hub.drain(() -> System.exit(0));
+            }
+        });
         app.start(port);
         warmUp(app);
     }

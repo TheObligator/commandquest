@@ -6,7 +6,7 @@ import { errorMessage } from "../app/errors";
 import { navigate } from "../app/router";
 import { BusyLabel, Spinner } from "../components/Spinner";
 import { toast } from "../dom";
-import { gameSocketUrl } from "../game/useLiveGame";
+import { pickServer } from "../game/gameServer";
 
 type SocketState = "connecting" | "open" | "closed";
 
@@ -14,13 +14,15 @@ type SocketState = "connecting" | "open" | "closed";
 function useGameServerStatus(): SocketState {
   const [state, setState] = useState<SocketState>("connecting");
   useEffect(() => {
-    const url = gameSocketUrl();
     let socket: WebSocket | undefined;
     let retry: number | undefined;
     let retryMs = 500;
     let closed = false;
-    const connect = () => {
+    const connect = async () => {
       setState("connecting");
+      // The server new games go to (during a deploy's handover, the newer one).
+      const { url } = await pickServer();
+      if (closed) return;
       socket = new WebSocket(url);
       socket.onopen = () => {
         retryMs = 500;
@@ -33,7 +35,7 @@ function useGameServerStatus(): SocketState {
         retryMs = Math.min(retryMs * 2, 10_000);
       };
     };
-    connect();
+    void connect();
     return () => {
       closed = true;
       clearTimeout(retry);

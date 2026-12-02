@@ -78,6 +78,13 @@ player isn't on it. While others are still to come, everyone already in gets
 no such game (it ended, or it started without you). One game per user applies: joining ends any
 other game you're in.
 
+## Deploy handover
+
+A server that a newer one has taken over from (docs/game-host.md) is **draining**. It keeps its
+games, but answers `start`, a `table` join for a game it isn't running, and `watch` for a game it
+doesn't have with `{t:"serverMoved"}`. The browser then connects to the newer server
+(`/a/ws` or `/b/ws`) and asks again. `/health` has `slot`, `draining` and `startedAt`.
+
 ## Watching a table's game
 
 `{t:"watch", key}` watches a table's game as a spectator (docs/tables.md). The server reads the
@@ -152,4 +159,4 @@ The server builds each player's view from Forge's views and removes what that pl
 
 ## Not yet
 
-- Keeping games across a game server restart.
+- Keeping games across a crash or a restart of the Mac (a deploy hands over instead: see Deploy handover).
