@@ -561,6 +561,9 @@ public class WebPlayerController extends PlayerControllerHuman {
             playingAuto = false;
             auto = null;
         }
+        if (!played) {
+            forgetTargets(chosenSa);
+        }
         if (played && label != null) {
             later.used(host.getId(), label);
         }
@@ -573,6 +576,19 @@ public class WebPlayerController extends PlayerControllerHuman {
             }
         }
         return played;
+    }
+
+    /**
+     * A cancelled cast or activation: Forge's rollback leaves an ability's chosen targets on it (the
+     * card's own ability object, used again next time). With them there, Forge counts the target as
+     * taken, so an Equip whose only creature had been chosen looked like it had nothing left to target.
+     */
+    private static void forgetTargets(SpellAbility sa) {
+        for (SpellAbility step = sa; step != null; step = step.getSubAbility()) {
+            if (step.usesTargeting()) {
+                step.clearTargets();
+            }
+        }
     }
 
     /** Costs of an ability used for the player: they said to use it, so no "do you want to sacrifice it?". */

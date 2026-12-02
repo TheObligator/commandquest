@@ -62,6 +62,9 @@ import { CostDialog } from "../game/CostDialog";
 import { attackersOf, isAttackPrompt, isBlockPrompt, type AttackTarget } from "../game/AttackArrows";
 
 /** Combat steps once attackers are declared: when a creature can be put into combat attacking. */
+/** How long End Turn ignores presses after it appears, so a second press meant for Cancel doesn't end your turn. */
+const END_TURN_GRACE_MS = 600;
+
 const AFTER_ATTACKERS = new Set<string>(["COMBAT_DECLARE_ATTACKERS", "COMBAT_DECLARE_BLOCKERS", "COMBAT_FIRST_STRIKE_DAMAGE", "COMBAT_DAMAGE"]);
 
 /** Counters people put on by hand most, for "Add a counter ▸" (Forge's names). Any other: "Counter…". */
@@ -1246,6 +1249,10 @@ function LiveTable({ game, view, layout, gameMenu, chat }: { game: ReturnType<ty
     stackNonEmpty: view.stack.length > 0, landDrop: !!view.landDrop,
   });
   const priorityPrompt = !!game.prompt && !game.ask && isPriorityPrompt(game.prompt);
+  // When the second button last changed what it says (Cancel → End Turn after a cancel lands).
+  const endTurnShown = useRef({ label: "", at: 0 });
+  const secondLabel = game.prompt?.cancel.label ?? "";
+  if (endTurnShown.current.label !== secondLabel) endTurnShown.current = { label: secondLabel, at: performance.now() };
   // Forge offers End Turn at every priority stop, but on someone else's turn it would only pass
   // you through their turn, so it isn't shown then (auto-pass does that job).
   const hideEndTurn = priorityPrompt && game.prompt!.cancel.label === "End Turn" && view.active !== view.viewer;
@@ -1278,6 +1285,9 @@ function LiveTable({ game, view, layout, gameMenu, chat }: { game: ReturnType<ty
   const cancel = () => {
     if (game.busy()) return;
     if (hideEndTurn) return;
+    // The second button just became End Turn (a Cancel landed): a second press meant for the
+    // Cancel would end your turn. Give it a moment.
+    if (endTurnShown.current.label === "End Turn" && performance.now() - endTurnShown.current.at < END_TURN_GRACE_MS) return;
     if (game.prompt?.pay?.autoPaid) return void game.cancel(); // Undo auto-pay: still casting
     const go = () => {
       castFrom.current = null;

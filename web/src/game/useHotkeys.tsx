@@ -91,6 +91,9 @@ export function useHotkeys(handlers: Partial<Record<HotkeyAction, () => boolean 
         return;
       }
       modifierDown = null;
+      // A held key repeats: X held through Cancel would go on to press End Turn once that's the
+      // second button. One press, one action.
+      if (e.repeat) return;
       if (e.ctrlKey || e.metaKey || e.altKey || ignored(e)) return;
       run(name, e);
     };
