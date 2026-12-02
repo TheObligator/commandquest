@@ -119,6 +119,8 @@ public final class GameHub {
         volatile String autoPass;
         /** The table this game is for (null: a quick game against AI). */
         volatile TableGame table;
+        /** Put back from a save after a restart: the player is told when they come back. */
+        volatile boolean restored;
 
         Hosted(String user, String seatName, Conn conn) {
             this.user = user;
@@ -245,6 +247,10 @@ public final class GameHub {
 
     /** Keeps the game for a while: the player may be reloading the page or reconnecting. Call holding h. */
     private void away(Hosted h) {
+        away(h, reconnectGrace);
+    }
+
+    private void away(Hosted h, Duration grace) {
         h.conn = null;
         if (h.seat != null) {
             h.seat.combos().stop();
@@ -254,7 +260,7 @@ public final class GameHub {
                 Logger.info("Game for {} ended: they didn't come back", h.user);
                 endGame(h);
             }
-        }, reconnectGrace.toMillis(), TimeUnit.MILLISECONDS);
+        }, grace.toMillis(), TimeUnit.MILLISECONDS);
         Logger.info("Game for {} is waiting for them to reconnect", h.user);
     }
 
@@ -411,6 +417,8 @@ public final class GameHub {
         work.execute(() -> {
             try {
                 String user = auth.verify(token);
+                // Just started: games saved before a crash are being put back; this player's may be one.
+                restoredAll.await(2, TimeUnit.MINUTES);
                 c.user = user;
                 Hosted h = games.get(user);
                 boolean resume = h != null && h.running() && h.seat != null;
@@ -453,6 +461,13 @@ public final class GameHub {
         }
         Logger.info("{} is back in their game", h.user);
         FThreads.invokeInEdtLater(h.seat::replay); // reads the game view, like every other action
+        if (h.restored) {
+            h.restored = false;
+            ObjectNode note = msg("notice");
+            note.put("message", "The game server restarted, and your game was put back as it was at the last quiet moment. "
+                    + "Effects that lasted until end of turn are gone.");
+            send(c, note);
+        }
     }
 
     private volatile boolean draining;
@@ -479,7 +494,7 @@ public final class GameHub {
         Logger.info("Draining: {} game(s) left; new games go to the newer server", activeGames());
         java.util.concurrent.atomic.AtomicBoolean done = new java.util.concurrent.atomic.AtomicBoolean();
         timers.scheduleWithFixedDelay(() -> {
-            if (activeGames() == 0 && gathering.isEmpty() && done.compareAndSet(false, true)) {
+            if (activeGames() == 0 && gathering.isEmpty() && restoredAll.getCount() == 0 && done.compareAndSet(false, true)) {
                 onEmpty.run();
             }
         }, graceMs, Math.max(100, Math.min(10_000, graceMs)), TimeUnit.MILLISECONDS);
@@ -540,8 +555,16 @@ public final class GameHub {
                 }
                 games.put(c.user, h);
                 c.game = h;
+                List<SavedGames.SeatSave> saves = new ArrayList<>();
+                saves.add(new SavedGames.SeatSave(name, c.user, deckArt(m.path("deck")), m.path("deck").path("id").asText(null),
+                        m.path("deck").path("abilities"), m.path("deck").path("later"), freePlay));
+                for (int i = 0; i < ai.size(); i++) {
+                    saves.add(new SavedGames.SeatSave("AI " + (i + 1), null, null, null, null, null, false));
+                }
+                Saving saving = saving(null, seats, saves, rewindLevel, null);
                 h.session = GameSession.startCommander(seats,
-                        new GameSession.Options(rewindLevel, replays, Map.of(name, c.user)));
+                        withSaving(new GameSession.Options(rewindLevel, replays, Map.of(name, c.user)), saving, null));
+                forgetWhenOver(h.session, saving);
                 Logger.info("Game started for {} ({} AI)", c.user, ai.size());
             } catch (IllegalArgumentException e) {
                 error(c, e.getMessage());
@@ -783,7 +806,17 @@ public final class GameHub {
                     }
                 }
             }
-            GameSession session = GameSession.startCommander(seats, new GameSession.Options(g.roster.rewind(), replays, users));
+            List<SavedGames.SeatSave> saves = new ArrayList<>();
+            for (GameSession.Seat seat : seats) {
+                String user = users.get(seat.name());
+                Joined j = user == null ? null : joined.stream().filter(e -> e.getKey().equals(user)).map(Map.Entry::getValue).findFirst().orElse(null);
+                saves.add(j == null
+                        ? new SavedGames.SeatSave(seat.name(), null, null, null, null, null, false)
+                        : new SavedGames.SeatSave(seat.name(), user, seat.tokenArt(), j.deckId(), j.abilities(), j.later(), g.roster.freePlay()));
+            }
+            Saving saving = saving(null, seats, saves, g.roster.rewind(), table);
+            GameSession session = GameSession.startCommander(seats, withSaving(new GameSession.Options(g.roster.rewind(), replays, users), saving, null));
+            forgetWhenOver(session, saving);
             for (Hosted h : table.players) {
                 h.session = session;
             }
@@ -813,6 +846,140 @@ public final class GameHub {
             joined.forEach(j -> error(j.getValue().conn(), "Couldn't start the game: " + e.getMessage()));
             tableOver(table);
         }
+    }
+
+    // ---- Saved games: carried on after a crash or a restart of the Mac (SavedGames, GameSave) ----
+
+    private volatile SavedGames saved;
+    /** Open once games saved before this server started are back (or when nothing is saved). */
+    private volatile java.util.concurrent.CountDownLatch restoredAll = new java.util.concurrent.CountDownLatch(0);
+    /** How long a restored game waits for its players to come back. */
+    private static final Duration RESTORED_GRACE = Duration.ofMinutes(15);
+
+    /** Save games in progress in {@code dir}. */
+    public void saveGamesIn(java.nio.file.Path dir) {
+        saved = new SavedGames(dir);
+        restoredAll = new java.util.concurrent.CountDownLatch(1);   // until restoreSaved has run
+    }
+
+    /** A game being saved: its folder and how to write it. */
+    private record Saving(String id, java.util.function.Consumer<ObjectNode> sink) {}
+
+    /** Starts saving a game (null when saving is off or its folder can't be made). {@code id}: an existing folder (a restore). */
+    private Saving saving(String id, List<GameSession.Seat> seats, List<SavedGames.SeatSave> saves, int rewind, TableGame table) {
+        SavedGames store = saved;
+        if (store == null) {
+            return null;
+        }
+        try {
+            String gid = id != null ? id : store.begin(seats.stream().map(GameSession.Seat::deck).toList());
+            String issuer = table == null ? null : table.issuer;
+            String key = table == null ? null : table.key;
+            return new Saving(gid, save -> store.write(gid, saves, rewind, issuer, key, save));
+        } catch (java.io.IOException e) {
+            Logger.warn(e, "Couldn't start saving a game; it can't be restored after a crash");
+            return null;
+        }
+    }
+
+    private static GameSession.Options withSaving(GameSession.Options o, Saving saving, JsonNode restore) {
+        return saving == null && restore == null ? o : o.withSaving(restore, saving == null ? null : saving.sink());
+    }
+
+    private void forgetWhenOver(GameSession session, Saving saving) {
+        SavedGames store = saved;
+        if (saving != null && store != null) {
+            session.onOver(() -> store.delete(saving.id()));
+        }
+    }
+
+    /**
+     * Puts back the games saved before this server started (a crash, or the Mac restarting): each starts
+     * again from its last save and waits for its players, who are told what happened when they come back.
+     * Players signing in meanwhile wait for this.
+     */
+    public void restoreSaved() {
+        try {
+            SavedGames store = saved;
+            if (store == null) {
+                return;
+            }
+            List<SavedGames.Loaded> list = store.load();
+            if (list.isEmpty()) {
+                return;
+            }
+            ForgeEngine.start();
+            for (SavedGames.Loaded l : list) {
+                try {
+                    restore(l);
+                } catch (RuntimeException e) {
+                    Logger.error(e, "Couldn't restore saved game {}", l.id());
+                    store.delete(l.id());
+                }
+            }
+        } finally {
+            restoredAll.countDown();
+        }
+    }
+
+    private void restore(SavedGames.Loaded l) {
+        TableGame table = l.tableKey() == null ? null : new TableGame(l.tableIssuer(), l.tableKey());
+        List<GameSession.Seat> seats = new ArrayList<>();
+        List<Hosted> hosts = new ArrayList<>();
+        Map<String, String> users = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < l.seats().size(); i++) {
+            SavedGames.SeatSave s = l.seats().get(i);
+            if (s.user() == null) {
+                seats.add(new GameSession.Seat(s.name(), l.decks().get(i), null));
+                continue;
+            }
+            Hosted h = new Hosted(s.user(), s.name(), null);
+            h.table = table;
+            h.restored = true;
+            BrowserSeat seat = new BrowserSeat(json, msg -> {
+                Conn to = h.conn;
+                if (to != null) {
+                    sendRaw(to, msg);
+                }
+            });
+            seat.setFreePlay(s.freePlay());
+            seat.setDeck(s.deckId(), s.abilities(), s.later());
+            h.seat = seat;
+            seats.add(new GameSession.Seat(s.name(), l.decks().get(i), seat, s.art()));
+            users.put(s.name(), s.user());
+            hosts.add(h);
+            if (table != null) {
+                table.players.add(h);
+            }
+        }
+        Saving saving = saving(l.id(), seats, l.seats(), l.rewind(), table);
+        GameSession session = GameSession.startCommander(seats, withSaving(new GameSession.Options(l.rewind(), replays, users), saving, l.game()));
+        forgetWhenOver(session, saving);
+        for (Hosted h : hosts) {
+            h.session = session;
+            Hosted previous = games.put(h.user, h);
+            if (previous != null && previous != h) {
+                endGame(previous);
+            }
+            synchronized (h) {
+                away(h, RESTORED_GRACE);
+            }
+        }
+        // Players come back to the game as it was saved, not to the new game's opening underneath it
+        // (signing in waits for restoreSaved).
+        try {
+            if (!session.awaitRestored(60_000)) {
+                Logger.warn("Saved game {} took over a minute to put back", l.id());
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        if (table != null) {
+            table.session = session;
+            tableGames.put(table.key, table);
+            session.onOver(() -> tableOver(table));
+        }
+        Logger.info("Restored a saved game for {} ({} seats)", users.values(), seats.size());
     }
 
     /** A seat name for a player: their name, made unique at this table, never one an AI seat uses. */

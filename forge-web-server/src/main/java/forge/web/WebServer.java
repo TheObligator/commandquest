@@ -34,7 +34,8 @@ import org.tinylog.Logger;
  * by {@code /health}), {@code CONVEX_ISSUERS} (Convex deployments whose sign-ins are accepted),
  * {@code MAX_GAMES} (simultaneous games, default 4), {@code FORGE_ASSETS} (upstream forge-gui dir),
  * {@code REPLAY_SECRET} or {@code REPLAY_SECRET_FILE} (record games and send their replays to Convex,
- * docs/replays.md; unset: no replays).
+ * docs/replays.md; unset: no replays), {@code GAME_SAVE_DIR} (save games in progress there and put them back after
+ * a crash or a restart; unset: games aren't saved), {@code SLOT_FILE} (the deploy script's current slot).
  */
 public final class WebServer {
 
@@ -220,7 +221,13 @@ public final class WebServer {
             slot = null;
         }
         String theSlot = slot;
+        Path saves = env("GAME_SAVE_DIR") != null ? Path.of(env("GAME_SAVE_DIR")) : null;
+        GameHub[] theHub = new GameHub[1];
         Javalin app = create(new Options(dist, origins, env("GIT_SHA"), ConvexAuth.fromEnv(), maxGames, null, slot), hub -> {
+            theHub[0] = hub;
+            if (saves != null) {
+                hub.saveGamesIn(saves);
+            }
             // Started while another slot is current (the Mac logged in again, or launchd restarted a server
             // that was draining): take no new games, and stop once any are over.
             String current = currentSlot(env("SLOT_FILE"));
@@ -230,6 +237,10 @@ public final class WebServer {
             }
         });
         app.start(port);
+        // Games saved before a crash or a restart of the Mac come back (players signing in wait for it).
+        Thread restore = new Thread(theHub[0]::restoreSaved, "restore-games");
+        restore.setDaemon(true);
+        restore.start();
         warmUp(app);
     }
 }

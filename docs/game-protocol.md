@@ -159,4 +159,5 @@ The server builds each player's view from Forge's views and removes what that pl
 
 ## Not yet
 
-- Keeping games across a crash or a restart of the Mac (a deploy hands over instead: see Deploy handover).
+- Keeping the parts of a game Forge's saved state can't hold across a crash or a restart of the Mac
+  (effects until end of turn, delayed triggers: docs/game-host.md).

@@ -115,6 +115,21 @@ last, move them up, or delete the two plain ones and add them again so they end 
 The first deploy after that still restarts in place, because the running server doesn't answer
 under `/a/` yet. Every deploy after it hands over.
 
+### Crashes and restarts of the Mac
+
+Each slot saves its games in progress to `<folder>/saves-<slot>/` (one folder per game: its decks
+and `game.json`, replaced at each quiet moment: a player getting priority with nothing on the
+stack, outside combat, at most every 3 seconds; `GameSave`, `SavedGames`). A game that ends is
+deleted. When a server starts, it puts back the games left in its folder from the last 12 hours.
+Each starts again from its last save and waits 15 minutes for its players, and signing in waits
+until they're back. Players are told the game was restored and that effects lasting until end of
+turn are gone. Forge's game-state format keeps every zone in order, counters, attachments, face-down
+cards, life, mana pools, the turn and the step, and `GameSave` adds commander damage and tax, the
+monarch, the initiative and day or night. It loses effects from resolved spells, delayed triggers,
+counts like spells cast this turn, and rewind history. If the server is restarted on purpose
+(`restart`, or an in-place deploy), its games come back too. Only games that end, or are older than
+12 hours, aren't put back.
+
 ### Restarting in place
 
 Without the slot routes (or with `NO_HANDOVER=1`), games in progress end when the server restarts.

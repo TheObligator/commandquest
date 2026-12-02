@@ -108,7 +108,8 @@ plist() { # label, log file, then the program and its arguments. P_PORT, P_SLOT:
   keep='<dict><key>SuccessfulExit</key><false/></dict>'
   [ -z "${P_SLOT:-}" ] && keep='<true/>'
   slotenv=
-  [ -n "${P_SLOT:-}" ] && slotenv="<key>SLOT</key><string>$P_SLOT</string><key>SLOT_FILE</key><string>$SLOT_FILE</string>"
+  # Each slot saves its games in progress in its own folder, to put them back after a crash or a restart of the Mac.
+  [ -n "${P_SLOT:-}" ] && slotenv="<key>SLOT</key><string>$P_SLOT</string><key>SLOT_FILE</key><string>$SLOT_FILE</string><key>GAME_SAVE_DIR</key><string>$HOME_DIR/saves-$P_SLOT</string>"
   args=""
   for a in "$@"; do args="$args<string>$a</string>"; done
   mkdir -p "$HOME/Library/LaunchAgents" "$LOGS"

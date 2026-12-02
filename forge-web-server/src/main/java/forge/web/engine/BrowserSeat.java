@@ -956,11 +956,25 @@ public final class BrowserSeat implements IRemote {
     private static final List<ZoneType> PLAYABLE_ZONES =
             List.of(ZoneType.Hand, ZoneType.Battlefield, ZoneType.Command, ZoneType.Graveyard, ZoneType.Exile);
 
+    /** A saved game is being put back (GameSave): questions before it's in place get Forge's defaults, unasked. */
+    private volatile boolean restoring;
+
+    public boolean restoring() {
+        return restoring;
+    }
+
+    public void setRestoring(boolean on) {
+        restoring = on;
+    }
+
     @Override
     @SuppressWarnings("unchecked")
     public Object sendAndWait(IdentifiableNetEvent event) {
         GuiGameEvent ev = (GuiGameEvent) event;
         Object[] a = ev.getObjects();
+        if (restoring) {
+            return fallback(ev);
+        }
         GameView gv = gui == null ? null : gui.getGameView();
         ObjectNode o = msg("ask");
         List<?> options;

@@ -61,6 +61,11 @@ public class WebPlayerController extends PlayerControllerHuman {
 
     /** This player's browser; null when there's none (questions then go Forge's way). */
     private final BrowserSeat seat;
+
+    /** A saved game is being put back onto this new game (GameSave): its opening questions answer themselves. */
+    private boolean restoring() {
+        return seat != null && seat.restoring();
+    }
     /** This player's auto-yield and always yes / no settings, per ability. */
     private final AbilitySettings abilities;
     /** Abilities this player has put off to a step. */
@@ -120,6 +125,9 @@ public class WebPlayerController extends PlayerControllerHuman {
     @Override
     public boolean confirmAction(SpellAbility sa, PlayerActionConfirmMode mode, String message,
                                  List<String> options, Card cardToShow, Map<String, Object> params) {
+        if (restoring()) {
+            return false;   // a saved game is being put back: its start-of-game questions don't count
+        }
         boolean youMay = (mode == null || mode == PlayerActionConfirmMode.Random || mode == PlayerActionConfirmMode.ChangeZoneGeneral)
                 && (options == null || options.isEmpty())
                 && (message == null || !message.startsWith(CANCEL_SEARCH));
@@ -605,6 +613,9 @@ public class WebPlayerController extends PlayerControllerHuman {
      */
     @Override
     public Player chooseStartingPlayer(boolean isFirstGame) {
+        if (restoring()) {
+            return player;   // the saved game sets whose turn it is
+        }
         List<Player> others = new ArrayList<>(getGame().getPlayersInTurnOrder());
         others.remove(player);
         if (others.isEmpty()) {
@@ -663,6 +674,9 @@ public class WebPlayerController extends PlayerControllerHuman {
 
     @Override
     public boolean mulliganKeepHand(Player mulliganingPlayer, int cardsToReturn) {
+        if (restoring()) {
+            return true;   // the saved game puts back everyone's hand
+        }
         boolean keep = !conceding && super.mulliganKeepHand(mulliganingPlayer, cardsToReturn);
         if (conceding) {
             return true; // they concede once the game gets going

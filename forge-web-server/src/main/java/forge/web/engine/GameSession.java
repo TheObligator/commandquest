@@ -71,10 +71,23 @@ public final class GameSession {
      * to rewind ({@link Rewind}), 0 for never. {@code replays}: record the game and hand it there
      * when it's over (null: don't record). {@code users}: seat name -> signed-in user, for replays.
      */
-    public record Options(int rewindLevel, ReplaySink replays, Map<String, String> users) {
+    public record Options(int rewindLevel, ReplaySink replays, Map<String, String> users,
+                          com.fasterxml.jackson.databind.JsonNode restore, java.util.function.Consumer<com.fasterxml.jackson.databind.node.ObjectNode> saves) {
         public Options {
             rewindLevel = Math.max(0, Math.min(Rewind.MAX_LEVEL, rewindLevel));
             users = users == null ? Map.of() : Map.copyOf(users);
+        }
+
+        public Options(int rewindLevel, ReplaySink replays, Map<String, String> users) {
+            this(rewindLevel, replays, users, null, null);
+        }
+
+        /**
+         * {@code restore}: a saved game (GameSave) to put onto this one as it starts. {@code saves}: where the game
+         * is saved to at quiet moments, so it can be restored after a crash.
+         */
+        public Options withSaving(com.fasterxml.jackson.databind.JsonNode restore, java.util.function.Consumer<com.fasterxml.jackson.databind.node.ObjectNode> saves) {
+            return new Options(rewindLevel, replays, users, restore, saves);
         }
     }
 
@@ -146,6 +159,19 @@ public final class GameSession {
         // Forge would list the AI decks' cards it plays badly to every player: that's the AI's
         // decklist, which the other players mustn't see.
         rules.setWarnAboutAICards(false);
+        if (options.restore() != null) {
+            // A saved game: its opening (who starts, mulligans) answers itself, then the save replaces it all.
+            s.browsers.forEach(b -> b.setRestoring(true));
+            s.match.setStartGameHook(() -> {
+                try {
+                    GameSave.apply(s.match.getGame(), options.restore());
+                    org.tinylog.Logger.info("Restored a saved game");
+                } finally {
+                    s.browsers.forEach(b -> b.setRestoring(false));
+                    s.restored.countDown();
+                }
+            });
+        }
         s.match.startMatch(rules, EnumSet.of(GameType.Commander), players, guiMap, null);
         return s;
     }
@@ -175,6 +201,26 @@ public final class GameSession {
             }
         });
         g.subscribeToEvents(new FaceUpNotes(g));
+        if (options.saves() != null) {
+            g.subscribeToEvents(new Object() {
+                private long last;
+
+                // On the game thread, as a player is about to get priority: a quiet moment is saved, at most every few seconds.
+                @Subscribe
+                public void on(GameEventPlayerPriority ev) {
+                    long now = System.currentTimeMillis();
+                    if (now - last < SAVE_EVERY_MS || g.getAge() != GameStage.Play || !GameSave.quiet(g)) {
+                        return;
+                    }
+                    last = now;
+                    try {
+                        options.saves().accept(GameSave.capture(g));
+                    } catch (RuntimeException e) {
+                        org.tinylog.Logger.warn(e, "Couldn't save the game");
+                    }
+                }
+            });
+        }
         if (options.replays() != null) {
             Recording rec = new Recording(g, new com.fasterxml.jackson.databind.ObjectMapper(), tokenArt);
             ReplaySink sink = options.replays();
@@ -230,6 +276,16 @@ public final class GameSession {
             }
         };
     }
+
+    private final java.util.concurrent.CountDownLatch restored = new java.util.concurrent.CountDownLatch(1);
+
+    /** A restored game: waits until the save is in place (true), at most {@code ms}. */
+    public boolean awaitRestored(long ms) throws InterruptedException {
+        return restored.await(ms, java.util.concurrent.TimeUnit.MILLISECONDS);
+    }
+
+    /** How often a game is saved at most (GameSave). */
+    static final long SAVE_EVERY_MS = 3000;
 
     private boolean hooked;
     private volatile boolean ending;
