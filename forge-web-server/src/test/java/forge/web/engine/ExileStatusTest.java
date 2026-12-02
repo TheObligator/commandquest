@@ -104,6 +104,10 @@ public class ExileStatusTest {
                 make(opp, "Grizzly Bears", ZoneType.Exile),
                 make(opp, "Llanowar Elves", ZoneType.Battlefield),
                 make(me, "Bonesplitter", ZoneType.Battlefield),
+                make(me, "Bojuka Bog", ZoneType.Battlefield),
+                make(opp, "Hill Giant", ZoneType.Exile),
+                make(me, "Banisher Priest", ZoneType.Battlefield),
+                make(opp, "Elvish Mystic", ZoneType.Exile),
             });
             ManualActions manual = new ManualActions();
             run(manual, g, me, hand[0], "suspend:3");
@@ -113,6 +117,9 @@ public class ExileStatusTest {
             Card bears = hand[5];
             onGameThread(g, () -> {
                 bears.setExiledWith(hand[4]);
+                hand[9].setExiledWith(hand[8]);     // Bojuka Bog only exiles the graveyard
+                hand[11].setExiledWith(hand[10]);   // Banisher Priest returns it when it leaves
+                hand[10].addUntilLeavesBattlefield(hand[11]);
                 hand[7].attachToEntity(hand[6], null); // my equipment on the opponent's creature
                 return null;
             });
@@ -156,6 +163,13 @@ public class ExileStatusTest {
             Assert.assertEquals(with.path("sourceController").asText(), String.valueOf(me.getId()));
             // Oblivion Ring is on the battlefield: the table tucks the exiled card under it.
             Assert.assertEquals(with.path("sourceId").asInt(), hand[4].getId(), with.toString());
+
+            // A source that does nothing more with what it exiled doesn't hold it.
+            JsonNode giant = cardIn(view, hand[9].getId());
+            Assert.assertFalse(kinds(giant).contains("with"), "Bojuka Bog doesn't hold the graveyard: " + giant);
+            JsonNode elf = cardIn(view, hand[11].getId());
+            Assert.assertEquals(kinds(elf), List.of("with"), elf.toString());
+            Assert.assertEquals(elf.path("exileStatus").get(0).path("sourceId").asInt(), hand[10].getId(), elf.toString());
 
             // Attachments say what they're on, across players.
             JsonNode splitter = null;

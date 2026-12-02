@@ -4,13 +4,18 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import forge.card.CardStateName;
+import forge.game.CardTraitBase;
 import forge.game.Game;
 import forge.game.card.Card;
 import forge.game.card.CardPlayOption;
+import forge.game.card.CardState;
 import forge.game.card.CounterEnumType;
 import forge.game.player.Player;
 import forge.game.staticability.StaticAbility;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -96,7 +101,7 @@ final class ExileStatus {
             out.add(o);
         }
         Card with = card.getExiledWith();
-        if (with != null && !with.equals(card) && !adventure) {
+        if (with != null && !with.equals(card) && !adventure && keepsTrack(with, card)) {
             String source = sourceName(with, card);
             if (source != null && !playSources.contains(source)) {
                 ObjectNode o = out.addObject().put("kind", "with").put("source", source);
@@ -112,6 +117,50 @@ final class ExileStatus {
             }
         }
         return out;
+    }
+
+    /**
+     * Whether the card it was exiled with does anything more with it. Forge marks every exiled card
+     * with its source, so Bojuka Bog or Swords to Plowshares would otherwise "hold" what they exiled.
+     * A source keeps track when it returns the card when it leaves (Banisher Priest), imprinted it
+     * (Chrome Mox), still remembers it, or its rules refer to the cards exiled with it (Oblivion Ring,
+     * Hideaway lands, "for each card exiled with…").
+     */
+    static boolean keepsTrack(Card with, Card card) {
+        Card holder = with.getEffectSource() != null ? with.getEffectSource() : with;
+        for (Card src : holder == with ? List.of(with) : List.of(with, holder)) {
+            if (src.getUntilLeavesBattlefield().contains(card) || src.getImprintedCards().contains(card)
+                    || src.isRemembered(card) || mentionsExiledWith(src)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean mentionsExiledWith(Card src) {
+        if (src.getSVars().values().stream().anyMatch(ExileStatus::exiledWith)) {
+            return true;
+        }
+        List<CardTraitBase> traits = new ArrayList<>();
+        src.getSpellAbilities().forEach(traits::add);
+        src.getTriggers().forEach(traits::add);
+        src.getStaticAbilities().forEach(traits::add);
+        src.getReplacementEffects().forEach(traits::add);
+        for (CardStateName name : src.getStates()) {
+            CardState st = src.getState(name);
+            if (st.getSVars().values().stream().anyMatch(ExileStatus::exiledWith)) {
+                return true;
+            }
+            st.getSpellAbilities().forEach(traits::add);
+            st.getTriggers().forEach(traits::add);
+            st.getStaticAbilities().forEach(traits::add);
+            st.getReplacementEffects().forEach(traits::add);
+        }
+        return traits.stream().anyMatch(t -> t.getMapParams().values().stream().anyMatch(ExileStatus::exiledWith));
+    }
+
+    private static boolean exiledWith(String text) {
+        return text != null && text.contains("ExiledWith");
     }
 
     /**
