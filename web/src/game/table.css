@@ -1297,3 +1297,13 @@ button.zt-label:hover { border-color: var(--accent); color: #fff; }
 .dw-note, .dw-warn { margin: 0; max-width: 300px; text-align: center; font-size: .76rem; line-height: 1.45; color: var(--muted); }
 .dw-note b { color: var(--accent-2); }
 .dw-warn { color: #ff9b8f; }
+
+/* Choosing a dungeon to venture into: the dungeon cards, the picked one outlined, completed ones marked */
+.dw-dungeons { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.dw-dungeons .dw-card { --cw: 150px; }
+.dw-dungeons figure { cursor: pointer; text-align: center; font-weight: 600; }
+.dw-dungeons figure .dw-card { border-radius: 8px; outline: 2px solid transparent; outline-offset: 2px; transition: transform .12s, outline-color .12s; }
+.dw-dungeons figure:hover .dw-card { transform: translateY(-3px); outline-color: #5f6b80; }
+.dw-dungeons figure.on .dw-card { outline-color: var(--accent); box-shadow: 0 0 0 5px rgb(242 180 65 / 30%); }
+.dw-dungeons figcaption small { display: block; font-weight: 400; color: var(--muted); }
+.dw-done { position: absolute; z-index: 2; left: 50%; top: 42%; transform: translateX(-50%) rotate(-8deg); padding: 2px 9px; border-radius: 5px; font-size: 12px; font-weight: 800; white-space: nowrap; background: rgb(20 60 32 / 92%); color: #9fe0b0; border: 2px solid #5fbf7a; box-shadow: 0 3px 10px rgb(0 0 0 / 60%); }

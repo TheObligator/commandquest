@@ -27,6 +27,14 @@ const PRINTS: Record<string, [string, string]> = {
   "Dungeon of the Mad Mage": ["tafr", "20"],
 };
 
+/** The dungeons you can venture into, and the fewest ventures that finish each. */
+export const DUNGEON_VENTURES: Record<string, number> = {
+  "Tomb of Annihilation": 3,
+  "Lost Mine of Phandelver": 4,
+  Undercity: 5,
+  "Dungeon of the Mad Mage": 7,
+};
+
 const spec = (name: string): TokenSpec => {
   const p = PRINTS[name];
   return { name, set: p?.[0], number: p?.[1] };

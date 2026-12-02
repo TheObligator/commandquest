@@ -14,6 +14,7 @@
 // - SplitWindow, PickPileWindow (PilesWindow.tsx): Fact or Fiction's two piles.
 //
 // Each is a ChoiceWindow: floating over the dimmed table, naming whose card is asking.
+import { DUNGEON_VENTURES, pieceCard } from "./Designations";
 import { createContext, useContext, useMemo, useState } from "react";
 import { CardImg } from "../components/CardImg";
 import { FontSymbol } from "../components/ManaCost";
@@ -32,6 +33,8 @@ export interface WindowProps {
   viewer: string;
   nameOf: (id: string) => string;
   colorOf: (id: string) => string;
+  /** Dungeons you've completed this game (one entry each time), to mark when you choose another. */
+  completed?: string[];
 }
 
 /** The question's window props, for the frame's "whose card" chip. */
@@ -133,7 +136,7 @@ function tiled(options: AskOption[]) {
   return options.every((o) => o.playerId || o.mana || o.label.length <= 18);
 }
 
-function ChooseWindow({ ask, onAnswer, onHide, viewer, nameOf, colorOf }: WindowProps) {
+function ChooseWindow({ ask, onAnswer, onHide, viewer, nameOf, colorOf, completed }: WindowProps) {
   const options = ask.options ?? [];
   const info = ask.kind === "info";
   const [picked, setPicked] = useState<number[]>(() => (info ? [] : (ask.selected ?? []).filter((i) => i >= 0 && i < options.length).slice(0, ask.max)));
@@ -141,6 +144,8 @@ function ChooseWindow({ ask, onAnswer, onHide, viewer, nameOf, colorOf }: Window
   const setPreview = usePreview();
   const tiles = tiled(options);
   const cardsOnly = info && options.length > 0 && options.every((o) => o.card);
+  // Venturing into a dungeon: the dungeon cards themselves, marked when you've completed one.
+  const dungeons = !info && options.length > 0 && options.every((o) => DUNGEON_VENTURES[o.label] !== undefined);
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     return options.map((o, i) => ({ o, i })).filter(({ o }) => !q || o.label.toLowerCase().includes(q));
@@ -149,7 +154,7 @@ function ChooseWindow({ ask, onAnswer, onHide, viewer, nameOf, colorOf }: Window
     setPicked((p) => (p.includes(i) ? p.filter((x) => x !== i) : ask.max === 1 ? [i] : p.length < ask.max ? [...p, i] : p));
   const enabled = info || (picked.length >= ask.min && picked.length <= ask.max);
   const answer = () => onAnswer(info ? [] : picked);
-  const okLabel = info ? "OK" : picked.length === 0 && ask.min === 0 ? "Choose none" : "OK";
+  const okLabel = info ? "OK" : dungeons && picked.length === 1 ? `Venture into ${options[picked[0]].label}` : picked.length === 0 && ask.min === 0 ? "Choose none" : "OK";
   const hover = (o: AskOption) => ({
     onMouseEnter: () => o.card && setPreview(previewFor(o.card, viewer, nameOf)),
     onMouseLeave: () => setPreview(null),
@@ -157,7 +162,7 @@ function ChooseWindow({ ask, onAnswer, onHide, viewer, nameOf, colorOf }: Window
   return (
     <Frame
       ask={ask}
-      wide={cardsOnly || options.length > 8}
+      wide={cardsOnly || dungeons || options.length > 8}
       sub={info ? undefined : ask.max > 1 ? `Choose ${howMany(ask.min, ask.max)} · ${picked.length} chosen` : ask.min === 0 ? "You may choose none." : undefined}
       ok={{ label: okLabel, enabled, onClick: answer }}
       onHide={onHide}
@@ -165,7 +170,33 @@ function ChooseWindow({ ask, onAnswer, onHide, viewer, nameOf, colorOf }: Window
       {options.length > 12 && !cardsOnly && (
         <input className="dw-filter" type="search" autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Type to find one…" aria-label="Filter the choices" />
       )}
-      {cardsOnly ? (
+      {dungeons ? (
+        <div className="dw-cards dw-dungeons" role="listbox">
+          {options.map((o, i) => {
+            const card = pieceCard(o.label, viewer);
+            const done = (completed ?? []).filter((n) => n === o.label).length;
+            const note = `${o.label}: done in ${DUNGEON_VENTURES[o.label]} ventures.${done ? ` You've completed it${done > 1 ? ` ${done} times` : ""} this game; you can venture into it again.` : ""}`;
+            return (
+              <figure
+                key={i}
+                role="option"
+                aria-selected={picked.includes(i)}
+                className={[picked.includes(i) && "on", done && "done"].filter(Boolean).join(" ") || undefined}
+                onClick={() => toggle(i)}
+                onDoubleClick={() => ask.max === 1 && ask.min <= 1 && onAnswer([i])}
+                onMouseEnter={() => setPreview({ card, note })}
+                onMouseLeave={() => setPreview(null)}
+              >
+                <div className="dw-card">
+                  <CardFace card={card} />
+                  {done > 0 && <span className="dw-done">✓ Completed{done > 1 ? ` ×${done}` : ""}</span>}
+                </div>
+                <figcaption>{o.label}<small>Done in {DUNGEON_VENTURES[o.label]} ventures</small></figcaption>
+              </figure>
+            );
+          })}
+        </div>
+      ) : cardsOnly ? (
         <div className="dw-cards">
           {options.map((o, i) => (
             <figure key={i} {...hover(o)}>
