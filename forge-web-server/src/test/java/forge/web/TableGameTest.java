@@ -81,6 +81,35 @@ public class TableGameTest {
         return null;
     }
 
+    /**
+     * Asks to watch until the game is there to watch, as the browser does (useWatchGame asks again
+     * on "watchWaiting"). The players can be sent the game a moment before the server lists the
+     * table's game for spectators, and a watch in between is told to wait.
+     */
+    private JsonNode watchOnceStarted(WebSocket socket, Browser b, String watch) throws Exception {
+        long end = System.currentTimeMillis() + 20_000;
+        socket.sendText(watch, true);
+        while (System.currentTimeMillis() < end) {
+            String s = b.inbox.poll(500, TimeUnit.MILLISECONDS);
+            if (s == null) {
+                continue;
+            }
+            JsonNode m = json.readTree(s);
+            switch (m.path("t").asText()) {
+                case "watching" -> {
+                    return m;
+                }
+                case "watchWaiting" -> {
+                    Thread.sleep(200);
+                    socket.sendText(watch, true);
+                }
+                default -> { }
+            }
+        }
+        Assert.fail("never got to watch the game");
+        return null;
+    }
+
     private WebSocket connect(Javalin app, Browser b) throws Exception {
         return HttpClient.newHttpClient().newWebSocketBuilder()
                 .buildAsync(URI.create("ws://localhost:" + app.port() + "/ws"), b).get(5, TimeUnit.SECONDS);
@@ -306,8 +335,7 @@ public class TableGameTest {
             next(bob, "state", 60_000);
 
             // Sam watches: the table as everyone sees it.
-            ws.sendText(watch, true);
-            Assert.assertFalse(next(sam, "watching", 10_000).path("seeAll").asBoolean());
+            Assert.assertFalse(watchOnceStarted(ws, sam, watch).path("seeAll").asBoolean());
             JsonNode view = next(sam, "state", 20_000).path("view");
             Assert.assertTrue(view.path("spectating").asBoolean(), view.toString());
             Assert.assertEquals(view.path("players").size(), 3);
