@@ -1814,9 +1814,14 @@ public final class BrowserSeat implements IRemote {
 
     private ArrayNode options(GameView gv, List<?> items, FSerializableFunction<Object, String> display) {
         ArrayNode a = json.createArrayNode();
+        // Colors asked as words ("white", "green"): shown as mana symbols like the Color ones.
+        boolean colorWords = !items.isEmpty() && items.stream().allMatch(i -> i instanceof String w && colorWord(w) != null);
         for (Object item : items) {
             ObjectNode o = json.createObjectNode();
-            if (item instanceof CardView c) {
+            if (colorWords) {
+                o.put("label", label((String) item));
+                o.put("mana", colorWord((String) item));
+            } else if (item instanceof CardView c) {
                 boolean seen = c.canBeShownTo(me) && (!c.isFaceDown() || c.canFaceDownBeShownTo(me));
                 o.put("label", seen ? c.getCurrentState().getOracleName() : "Hidden card");
                 o.put("cardId", c.getId());
@@ -1837,6 +1842,19 @@ public final class BrowserSeat implements IRemote {
             a.add(o);
         }
         return a;
+    }
+
+    /** "W" for a color's name ("white", "White"), "C" for colorless; null for anything else. */
+    static String colorWord(String w) {
+        return switch (w.trim().toLowerCase(java.util.Locale.ROOT)) {
+            case "white" -> "W";
+            case "blue" -> "U";
+            case "black" -> "B";
+            case "red" -> "R";
+            case "green" -> "G";
+            case "colorless" -> "C";
+            default -> null;
+        };
     }
 
     /**

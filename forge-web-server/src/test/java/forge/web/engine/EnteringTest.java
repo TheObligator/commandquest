@@ -157,4 +157,26 @@ public class EnteringTest {
             p.session.abort();
         }
     }
+
+    /** "Choose a color" (Painter's Servant, Utopia Sprawl) sends each color's mana symbol, so the window shows symbols. */
+    @Test(timeOut = 300_000)
+    public void colorChoicesCarryTheirManaSymbols() throws Exception {
+        Assert.assertEquals(BrowserSeat.colorWord("Green"), "G");
+        Assert.assertEquals(BrowserSeat.colorWord("blue"), "U");
+        Assert.assertNull(BrowserSeat.colorWord("Angel"));
+        CombosTest.Person p = CombosTest.table(5, 0);
+        try {
+            castAndResolve(p, "Painter's Servant");
+            PaymentTest.waitFor(() -> p.seat.openAsk() != null, "which color");
+            JsonNode ask = p.seat.openAsk();
+            Assert.assertEquals(ask.path("options").size(), 5, ask.toString());
+            StringBuilder symbols = new StringBuilder();
+            for (JsonNode o : ask.path("options")) {
+                symbols.append(o.path("mana").asText());
+            }
+            Assert.assertEquals(symbols.toString(), "WUBRG", ask.toString());
+        } finally {
+            p.session.abort();
+        }
+    }
 }

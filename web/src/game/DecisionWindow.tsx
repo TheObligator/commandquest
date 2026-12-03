@@ -154,7 +154,7 @@ function OptionArt({ o, colorOf }: { o: AskOption; colorOf: (id: string) => stri
   const img = o.card && !o.card.hidden ? cardImage(o.card.name, "small", o.card.art) : undefined;
   if (img) return <CardImg tiny className="dw-art" name={o.label} src={img} alt="" />;
   if (o.playerId) return <span className="dw-ava" style={{ background: colorOf(o.playerId) }}>{initials(o.label)}</span>;
-  if (o.mana) return <span className={`dw-pip mana-${o.mana}`} aria-hidden />;
+  if (o.mana) return <span className="dw-mana" aria-hidden><FontSymbol sym={o.mana} /></span>;
   return null;
 }
 
@@ -265,7 +265,8 @@ function ChooseWindow({ ask, onAnswer, onHide, viewer, nameOf, colorOf, complete
                 type="button"
                 role="option"
                 aria-selected={picked.includes(i)}
-                className={`dw-opt${picked.includes(i) ? " on" : ""}`}
+                className={`dw-opt${o.mana ? " dw-opt-mana" : ""}${picked.includes(i) ? " on" : ""}`}
+                title={o.mana ? o.label : undefined}
                 disabled={info}
                 onClick={() => toggle(i)}
                 // One choice: a double-click answers it.
@@ -273,7 +274,8 @@ function ChooseWindow({ ask, onAnswer, onHide, viewer, nameOf, colorOf, complete
                 {...hover(o)}
               >
                 <OptionArt o={o} colorOf={colorOf} />
-                <span>{o.label}</span>
+                {/* Colors: just the mana symbol, its name on hover. */}
+                {o.mana ? <span className="sr-only">{o.label}</span> : <span>{o.label}</span>}
               </button>
             </li>
           ))}
