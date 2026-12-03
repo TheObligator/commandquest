@@ -478,6 +478,7 @@ public final class BrowserSeat implements IRemote {
             Changed.annotate(live, view, json);
             Designations.annotate(live, view, json);
             if (live != null) {
+                SacUndo.annotate(live, live.getPlayer(me.getId()), view, rw);
                 ManaUndo.annotate(live, live.getPlayer(me.getId()), view);
             }
             if (!searching.isEmpty()) {
@@ -1859,6 +1860,12 @@ public final class BrowserSeat implements IRemote {
         if (!combos.running()) {
             emit(o);
         }
+    }
+
+    /** How {@code c} looks on the table to this player now, or null. */
+    public ObjectNode cardJson(Card c) {
+        GameView gv = gui == null ? null : gui.getGameView();
+        return gv == null || c == null ? null : views.card(gv, c.getView(), me);
     }
 
     /** A short message the browser shows as a toast (e.g. why the game stopped). */

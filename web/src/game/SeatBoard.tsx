@@ -9,7 +9,7 @@
 // of your board (only your view changes); other players' boards are laid out as they come.
 import { useLayoutEffect, useRef, useState } from "react";
 import { ManaCost } from "../components/ManaCost";
-import { CardBack, CardBadges, CardFace, CostOverlay, previewFor, usePreview } from "./cards";
+import { CardBack, CardBadges, CardFace, CostOverlay, ghostHint, previewFor, usePreview } from "./cards";
 import type { AttackHover, CombatDragMode } from "./AttackArrows";
 import { DesignationChips, type PieceWindowKind } from "./Designations";
 import { idsOf, isMarkClick, useMarks, useMarquee } from "./marks";
@@ -518,10 +518,10 @@ function Battlefield(props: Parameters<typeof SeatBoard>[0] & { isMe: boolean; h
               return (
                 <div
                   key={pile.key}
-                  className={["slot", c.tucked?.length && "stacked", c.tapped && "tapped", c.phasedOut && "phased", c.goadedBy?.length && "goaded", anySelectable && "selectable", anyChosen && "chosen", leaving.has(c.id) && "leaving", props.playable?.has(c.id) && "playable", marked && "marked", canAttack && (blockMode ? "can-block" : "can-attack"), blockable && "block-target", over && (blockMode ? "block-over" : "attack-over")].filter(Boolean).join(" ")}
+                  className={["slot", c.tucked?.length && "stacked", c.tapped && "tapped", c.phasedOut && "phased", c.goadedBy?.length && "goaded", anySelectable && "selectable", anyChosen && "chosen", c.ghost && "ghost", leaving.has(c.id) && "leaving", props.playable?.has(c.id) && "playable", marked && "marked", canAttack && (blockMode ? "can-block" : "can-attack"), blockable && "block-target", over && (blockMode ? "block-over" : "attack-over")].filter(Boolean).join(" ")}
                   style={{ gridColumn: pile.col + 1, "--k": c.tucked?.length ?? 0, "--goad": c.goadedBy?.length ? props.colorOf(c.goadedBy[0]) : undefined } as React.CSSProperties}
                   data-card-ids={pile.cards.map((x) => x.id).join(" ")}
-                  draggable={isMe && !canAttack}
+                  draggable={isMe && !canAttack && !c.ghost}
                   onPointerDown={canAttack ? (e) => !isMarkClick(e) && atk!.begin(e, ids) : undefined}
                   onDragStart={(e) => {
                     // A selected card takes the rest of the selection on this board along with it.
@@ -535,7 +535,7 @@ function Battlefield(props: Parameters<typeof SeatBoard>[0] & { isMe: boolean; h
                     e.dataTransfer.effectAllowed = "move";
                   }}
                   onDragEnd={() => (setDrag(null), setDropAt(null))}
-                  aria-label={c.undoMana ? `${c.name}: click to untap it and take back its unspent mana` : canAttack ? (blockMode ? `${c.name ?? "Face-down card"}: drag onto an attacker to block it` : `${c.name ?? "Face-down card"}: drag to an opponent to attack them, click to attack the chosen one`) : props.onCardClick ? `${c.name ?? "Face-down card"}: click to use or choose it, right-click for more, drag to move` : isMe && props.onTap ? `${c.name ?? "Face-down card"}: click to ${c.tapped ? "untap" : "tap"}, drag to move` : undefined}
+                  aria-label={c.ghost ? `${c.name}: ${ghostHint(c)}` : c.undoMana ? `${c.name}: click to untap it and take back its unspent mana` : canAttack ? (blockMode ? `${c.name ?? "Face-down card"}: drag onto an attacker to block it` : `${c.name ?? "Face-down card"}: drag to an opponent to attack them, click to attack the chosen one`) : props.onCardClick ? `${c.name ?? "Face-down card"}: click to use or choose it, right-click for more, drag to move` : isMe && props.onTap ? `${c.name ?? "Face-down card"}: click to ${c.tapped ? "untap" : "tap"}, drag to move` : undefined}
                   onClick={(e) => {
                     // Shift/Ctrl/⌘-click selects it (with others) for one right-click menu.
                     if (isMarkClick(e)) return marks.toggle(ids);

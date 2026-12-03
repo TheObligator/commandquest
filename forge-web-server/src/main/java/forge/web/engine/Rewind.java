@@ -202,6 +202,26 @@ public final class Rewind {
         }
     }
 
+    /** The newest saved point's id, or -1. */
+    synchronized int newestPoint() {
+        return points.isEmpty() ? -1 : points.get(points.size() - 1).id();
+    }
+
+    /** {@code who} is acting now, in a way Forge doesn't announce (sacrificing a Treasure for mana): it's their last action. */
+    void actedNow(Player who) {
+        acted(who == null ? null : who.getView());
+    }
+
+    /** The game was put back to point {@code id} another way ({@link SacUndo}): the points saved since are gone. */
+    synchronized void forgetAfter(int id) {
+        int i = id < 0 ? -1 : indexOf(id);
+        if (i >= 0 || id < 0) {
+            points.subList(i + 1, points.size()).clear();   // (none saved before it: all of them)
+        }
+        dirty = true;   // maybe not just as that point had it (a land tapped since then)
+        changed.run();
+    }
+
     /** {@code who} did something after the newest point: undoing their last action goes back there. */
     private synchronized void acted(PlayerView who) {
         Player p = who == null ? null : game.getPlayer(who.getId());

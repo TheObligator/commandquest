@@ -29,6 +29,22 @@ saved moment just before an action with who did it, from Forge's events (`GameEv
 that isn't a trigger, `GameEventLandPlayed`, `GameEventAttackersDeclared` /
 `GameEventBlockersDeclared`) and the log's "(by hand)" lines.
 
+Sacrificing a Treasure (Lotus Petal, Gold…) for mana counts as an action too (`SacUndo` marks it,
+since Forge announces no event for mana abilities).
+
+## Taking back a Treasure
+
+A Treasure sacrificed for mana that's still unspent stays on the table faded, with the same ↺ as a
+land you can untap (`SacUndo`). Clicking a card like that at your priority saves the game first (a
+standalone `GameMemento`, whatever the rewind setting). Clicking the faded copy:
+
+- if nothing went on the stack because of it, puts the game back as it was before the click, at
+  once and without asking anyone, even with rewinding off;
+- if it set something off ("whenever you sacrifice…"), asks for a rewind to just before it (the
+  host's setting decides whether that's allowed, and other players agree as usual).
+
+The faded copy goes once the mana is spent or emptied, or the step changes.
+
 ## New information
 
 Levels 1 and 2 stop at the last moment you learned something hidden: no taking back a spell

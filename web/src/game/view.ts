@@ -252,6 +252,11 @@ export interface CardView {
   blockingIds?: number[];
   /** Live games: you tapped it for mana that's still unspent in your pool; clicking it untaps it and takes that mana back. */
   undoMana?: boolean;
+  /**
+   * Live games: a faded copy of your Treasure (Lotus Petal…) sacrificed for mana that's still unspent, where it was.
+   * Clicking it takes that back: "free" at once, "rewind" (it set something off) as a rewind, by the game's rules.
+   */
+  ghost?: "free" | "rewind";
   /** For a face-down card: the players who may look at it. Public, even when the face is hidden. */
   visibleTo?: string[];
   /** Live games: kept from untapping by hand, during its next untap step or never. */
@@ -534,7 +539,7 @@ export interface Pile {
 }
 
 function pileKey(c: CardView): string {
-  if (c.hidden || c.commander || c.tucked?.length) return `#${c.id}`;
+  if (c.hidden || c.commander || c.tucked?.length || c.ghost) return `#${c.id}`;
   return JSON.stringify([c.name, !!c.tapped, !!c.token, c.copyOf ?? null, c.original?.name ?? null, !!c.sick, c.power, c.toughness, c.damage ?? 0, c.counters ?? null, c.attacking ?? null, c.attackingCard ?? null, c.blocking ?? null, c.blockingIds ?? null, c.gained?.map((g) => g.text) ?? null, c.affected?.map((a) => a.text) ?? null, c.keywords?.map((g) => g.text) ?? null, !!c.undoMana, !!c.phasedOut, c.goadedBy ?? null, !!c.suspected, !!c.saddled, !!c.exerted]);
 }
 

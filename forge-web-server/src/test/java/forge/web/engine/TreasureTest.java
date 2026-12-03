@@ -141,4 +141,139 @@ public class TreasureTest {
             session.abort();
         }
     }
+
+    /** Gets to my first main phase with priority, nothing open. */
+    private static void untilMyMain(GameSession session, BrowserSeat seat) throws Exception {
+        BooleanSupplier ready = () -> seat.openAsk() != null || (seat.webController() != null
+                && seat.webController().getInputQueue().getInput() != null && seat.shownInput() == seat.webController().getInputQueue().getInput());
+        long end = System.currentTimeMillis() + 60_000;
+        while (true) {
+            Assert.assertTrue(System.currentTimeMillis() < end, "never reached my main phase");
+            if (ready.getAsBoolean()) {
+                var ctl = seat.webController();
+                Game g = session.game();
+                if (seat.openAsk() == null && ctl.getInputQueue().getInput() instanceof InputPassPriority
+                        && g.getPhaseHandler().isPlayerTurn(ctl.getPlayer()) && g.getPhaseHandler().getPhase() == PhaseType.MAIN1
+                        && g.getStack().isEmpty()) {
+                    return;
+                }
+                if (seat.openAsk() != null) {
+                    seat.answerOpenWithDefaults();
+                } else {
+                    GameSessionTest.pass(ctl);
+                }
+            }
+            Thread.sleep(30);
+        }
+    }
+
+    /** A new priority (as after the spell that made a Treasure resolving), and wait until it's shown. */
+    private static void newPriority(BrowserSeat seat) throws Exception {
+        var ctl = seat.webController();
+        if (ctl.getInputQueue().getInput() instanceof InputPassPriority inp) {
+            FThreads.invokeInEdtLater(inp::restartPrompt);
+        }
+        Thread.sleep(300);
+        waitFor("priority", () -> seat.openAsk() == null && ctl.getInputQueue().getInput() instanceof InputPassPriority
+                && seat.shownInput() == ctl.getInputQueue().getInput());
+    }
+
+    /** Clicks {@code t} for mana the way the browser does (saving the game first), and picks the first color. */
+    private static void sacrifice(Game g, BrowserSeat seat, Player me, Card t, Rewind rewind) throws Exception {
+        ObjectNode look = seat.cardJson(t);
+        UseLaterTest.onGameThread(g, () -> {
+            SacUndo.capture(g, me, t, look, rewind);
+            return null;
+        });
+        FThreads.invokeInEdtLater(() -> seat.webController().selectCard(t.getView(), null, null));
+        waitFor("which color", () -> seat.openAsk() != null);
+        seat.answerOpenWithDefaults();
+        waitFor("the mana", () -> me.getManaPool().totalMana() == 1);
+        newPriority(seat);
+    }
+
+    private static Card treasureOnTable(Player me) {
+        return me.getCardsIn(ZoneType.Battlefield).stream().filter(c -> c.getName().equals("Treasure Token")).findFirst().orElse(null);
+    }
+
+    /** Rewinding off: a Treasure sacrificed for mana that set nothing off comes back while its mana is unspent. */
+    @Test(timeOut = 240_000)
+    public void takeBackATreasure() throws Exception {
+        MyRandom.setRandom(new Random(11));
+        BrowserSeat seat = new BrowserSeat(JSON, s -> { });
+        GameSession session = GameSession.startCommander(List.of(
+                new GameSession.Seat("You", deck("Ezuri, Renegade Leader", "Forest"), seat),
+                new GameSession.Seat("AI 1", deck("Talrand, Sky Summoner", "Island"), null)));
+        try {
+            untilMyMain(session, seat);
+            Game g = session.game();
+            Player me = seat.webController().getPlayer();
+            Assert.assertNull(session.rewind(), "rewinding is off");
+            Card t = treasure(g, me);
+            newPriority(seat);
+            sacrifice(g, seat, me, t, null);
+            Assert.assertNull(treasureOnTable(me), "sacrificed");
+            Assert.assertEquals(SacUndo.how(g, me, null), "free");
+            Assert.assertTrue(SacUndo.isIt(g, me, t.getId(), null));
+            ObjectNode view = JSON.createObjectNode();
+            ObjectNode mine = view.putArray("players").addObject().put("id", ViewJson.id(me.getView()));
+            mine.putArray("battlefield");
+            SacUndo.annotate(g, me, view, null);
+            Assert.assertEquals(mine.path("battlefield").get(0).path("ghost").asText(), "free", "the faded copy: " + view);
+
+            String why = UseLaterTest.onGameThread(g, () -> SacUndo.undo(g, me, null));
+            Assert.assertNull(why);
+            Card back = treasureOnTable(me);
+            Assert.assertNotNull(back, "back on the table");
+            Assert.assertFalse(back.isTapped());
+            Assert.assertEquals(back.getManaAbilities().size(), 1);
+            Assert.assertEquals(me.getManaPool().totalMana(), 0, "its mana taken back");
+            Assert.assertNull(SacUndo.how(g, me, null), "nothing more to take back");
+
+            // and it still works: sacrifice it again, then spend the mana: no taking back
+            newPriority(seat);
+            sacrifice(g, seat, me, back, null);
+            UseLaterTest.onGameThread(g, () -> {
+                me.getManaPool().resetPool();
+                return null;
+            });
+            Assert.assertNull(SacUndo.how(g, me, null), "its mana is gone");
+        } finally {
+            session.abort();
+        }
+    }
+
+    /** It set something off (Mirkwood Bats): taking it back is a rewind, there when the game allows rewinding. */
+    @Test(timeOut = 240_000)
+    public void takeBackATreasureThatSetSomethingOff() throws Exception {
+        MyRandom.setRandom(new Random(11));
+        BrowserSeat seat = new BrowserSeat(JSON, s -> { });
+        GameSession session = GameSession.startCommander(List.of(
+                new GameSession.Seat("You", deck("Ezuri, Renegade Leader", "Forest"), seat),
+                new GameSession.Seat("AI 1", deck("Talrand, Sky Summoner", "Island"), null)), 1);
+        try {
+            untilMyMain(session, seat);
+            Game g = session.game();
+            Player me = seat.webController().getPlayer();
+            Player ai = g.getPlayers().stream().filter(p -> p != me).findFirst().orElseThrow();
+            Rewind rewind = session.rewind();
+            UseLaterTest.onGameThread(g, () -> UseLaterTest.make(me, "Mirkwood Bats", ZoneType.Battlefield));
+            Card t = treasure(g, me);
+            newPriority(seat);
+            int life = ai.getLife();
+            sacrifice(g, seat, me, t, rewind);
+            Assert.assertFalse(g.getStack().isEmpty(), "the Bats' trigger: " + g.getStack());
+            Assert.assertEquals(SacUndo.how(g, me, rewind), "rewind", "undo last action covers it: " + rewind.options(me));
+
+            String why = UseLaterTest.onGameThread(g, () -> SacUndo.undo(g, me, rewind));
+            Assert.assertNull(why, "nobody else to ask");
+            waitFor("the Treasure back", () -> treasureOnTable(me) != null);
+            Assert.assertTrue(g.getStack().isEmpty(), "the trigger taken back too");
+            Assert.assertEquals(me.getManaPool().totalMana(), 0);
+            Assert.assertEquals(ai.getLife(), life);
+            Assert.assertFalse(treasureOnTable(me).isTapped());
+        } finally {
+            session.abort();
+        }
+    }
 }

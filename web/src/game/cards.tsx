@@ -261,6 +261,13 @@ function ptShown(card: CardView): boolean {
   return card.zone === "battlefield" && !!card.types?.includes("Creature") && card.power !== undefined && card.toughness !== undefined;
 }
 
+/** What clicking a faded, sacrificed Treasure does. */
+export function ghostHint(card: CardView): string {
+  return card.ghost === "rewind"
+    ? `Click to rewind to before you sacrificed ${card.name ?? "it"} (it set something off, so this is a rewind)`
+    : `Click to bring ${card.name ?? "it"} back and take back its unspent mana`;
+}
+
 export function CardBadges({ card }: { card: CardView }) {
   return (
     <>
@@ -269,6 +276,7 @@ export function CardBadges({ card }: { card: CardView }) {
       <GainedMarks gained={card.gained?.filter((g) => !g.mutateTrigger)} own={card.keywords} affected={card.affected} battlefield={card.zone === "battlefield"} textCovered={card.abilityText !== undefined} />
       <ChangedMarks card={card} />
       {card.undoMana && <span className="undo-mana" title="Click to untap it: its mana hasn't been spent">↺</span>}
+      {card.ghost && <span className="undo-mana" title={ghostHint(card)}>↺</span>}
       {card.commander && <span className="crown" title="Commander">♛</span>}
       {card.ringBearer && <span className="ring-bearer" title="Ring-bearer: the Ring tempted its controller and they chose it">💍</span>}
       {card.faceDown && !card.hidden && <span className="fd-eye" title="Face down. You can see it.">👁</span>}

@@ -41,7 +41,7 @@ public final class ManaUndo {
     }
 
     /** Is all the mana this ability made last time still in the pool? (What {@link ManaPool#accountFor} checks, without taking it.) */
-    private static boolean stillFloating(ManaPool pool, AbilityManaPart part) {
+    static boolean stillFloating(ManaPool pool, AbilityManaPart part) {
         if (part == null || part.getLastManaProduced().isEmpty()) {
             return false;
         }
@@ -73,6 +73,9 @@ public final class ManaUndo {
         }
         for (JsonNode p : view.path("players")) {
             for (JsonNode c : p.path("battlefield")) {
+                if (c.has("ghost")) {
+                    continue;
+                }
                 if (c.path("tapped").asBoolean() && undoable(g, me, g.findById(c.path("id").asInt())) != null) {
                     ((ObjectNode) c).put("undoMana", true);
                 }

@@ -1042,11 +1042,35 @@ public final class GameHub {
     private void click(Conn c, IGameController ctl, int id, Integer ability, String label, boolean confirmed) {
         Game g = game(c);
         BrowserSeat seat = seat(c);
+        Player who = g == null || seat == null || seat.player() == null ? null : g.getPlayer(seat.player().getId());
+        // The faded Treasure you sacrificed for mana that's still in your pool: clicking it takes that back.
+        if (who != null && ability == null && priorityInput(ctl) && forge.web.engine.SacUndo.isIt(g, who, id, seat.rewind())) {
+            String[] why = {null};
+            java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+            g.getAction().invoke(() -> {   // on the game thread, while Forge waits on your priority
+                try {
+                    why[0] = forge.web.engine.SacUndo.undo(g, who, seat.rewind());
+                } finally {
+                    done.countDown();
+                    seat.refresh();
+                }
+            });
+            try {
+                done.await(10, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            if (why[0] != null) {
+                notice(c, why[0]);
+            } else if (ctl instanceof PlayerControllerHuman h && h.getInputProxy().getInput() instanceof InputPassPriority inp) {
+                FThreads.invokeInEdtLater(inp::showMessageInitial);   // the prompt again, for the game as it is now
+            }
+            return;
+        }
         Card card = g == null ? null : g.findById(id);
         if (card == null || seat == null) {
             return;
         }
-        Player who = seat.player() == null ? null : g.getPlayer(seat.player().getId());
         // Your permanent you tapped for mana that's still in your pool: clicking it again takes that back.
         // Only while Forge waits on you to act (the game thread is parked), like desktop Forge's undo.
         if (ability == null && who != null && priorityInput(ctl) && g.getPhaseHandler().getPriorityPlayer() == who
@@ -1083,6 +1107,24 @@ public final class GameHub {
             o.put("message", countered);
             send(c, o);
             return;
+        }
+        // A Treasure about to be sacrificed for mana: save the game first, so it can be taken back while its mana is unspent.
+        if (who != null && priorityInput(ctl) && g.getPhaseHandler().getPriorityPlayer() == who
+                && forge.web.engine.SacUndo.sacForManaNow(card, who)) {
+            com.fasterxml.jackson.databind.node.ObjectNode look = seat.cardJson(card);
+            java.util.concurrent.CountDownLatch saved = new java.util.concurrent.CountDownLatch(1);
+            g.getAction().invoke(() -> {
+                try {
+                    forge.web.engine.SacUndo.capture(g, who, card, look, seat.rewind());
+                } finally {
+                    saved.countDown();
+                }
+            });
+            try {
+                saved.await(10, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
         }
         boolean used;
         seat.prefer(ability, label);
