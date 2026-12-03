@@ -1414,6 +1414,101 @@ public final class BrowserSeat implements IRemote {
         return answer instanceof Integer n ? n : null;
     }
 
+    /** One mode of a modal spell: its text, its extra cost (spree, tiered: "{1}", or null) and pawprints (1 otherwise). */
+    public record ModeOpt(String label, String cost, int weight, String detail) {
+        public ModeOpt(String label, String cost, int weight) {
+            this(label, cost, weight, null);
+        }
+    }
+
+    /**
+     * How a modal spell's modes are chosen, for {@link #chooseModes}. {@code optional}: these are a spell's
+     * optional costs (kicker, buyback…), not modes.
+     */
+    public record ModeRules(int min, int max, boolean repeat, boolean weighted, String base, String escalate, boolean optional) {
+        public ModeRules(int min, int max, boolean repeat, boolean weighted, String base, String escalate) {
+            this(min, max, repeat, weighted, base, escalate, false);
+        }
+    }
+
+    /**
+     * A modal spell's modes, all in one window (kind {@code modes}): tick each, or with {@code repeat}
+     * count each up and down. {@code max} is the most modes, or with {@code weighted} the most
+     * pawprints. {@code base}, each option's {@code cost} and {@code escalate} (per mode after the first)
+     * let the browser show the total. Answered with the picked indexes, a mode once per time chosen.
+     * Null without an answer. Forge's UI thread or the game thread.
+     */
+    public List<Integer> chooseModes(CardView host, String title, String message, List<ModeOpt> opts, ModeRules rules) {
+        if (closed) {
+            return null;
+        }
+        GameView gv = gui == null ? null : gui.getGameView();
+        ObjectNode o = msg("ask");
+        o.put("kind", "modes");
+        o.put("title", title);
+        o.put("message", message);
+        o.put("min", rules.min());
+        o.put("max", rules.max());
+        o.put("repeat", rules.repeat());
+        o.put("weighted", rules.weighted());
+        if (rules.optional()) {
+            o.put("optional", true);
+        }
+        if (rules.base() != null) {
+            o.put("base", rules.base());
+        }
+        if (rules.escalate() != null) {
+            o.put("escalate", rules.escalate());
+        }
+        if (host != null && gv != null) {
+            o.set("card", views.card(gv, host, me, true));
+        }
+        ArrayNode arr = o.putArray("options");
+        for (ModeOpt m : opts) {
+            ObjectNode e = arr.addObject();
+            e.put("label", m.label());
+            if (m.cost() != null) {
+                e.put("cost", m.cost());
+            }
+            if (m.detail() != null && !m.detail().isBlank()) {
+                e.put("detail", m.detail());
+            }
+            if (rules.weighted()) {
+                e.put("weight", m.weight());
+            }
+        }
+        Object answer = waitFor(o, opts, null);
+        if (!(answer instanceof List<?> l)) {
+            return null;
+        }
+        List<Integer> out = new ArrayList<>();
+        l.forEach(x -> out.add((Integer) x));
+        return out;
+    }
+
+    /** A modes answer: indexes, each repeated only when allowed, within min..max (of pawprints when weighted); else null. */
+    private static List<Integer> modesAnswer(Pending p, JsonNode choice) {
+        JsonNode ask = p.ask();
+        if (choice == null || !choice.isArray()) {
+            return null;
+        }
+        int n = p.options().size();
+        boolean repeat = ask.path("repeat").asBoolean();
+        boolean weighted = ask.path("weighted").asBoolean();
+        List<Integer> picked = new ArrayList<>();
+        int total = 0;
+        for (JsonNode x : choice) {
+            int i = x.asInt(-1);
+            if (i < 0 || i >= n || (!repeat && picked.contains(i))) {
+                return null;
+            }
+            picked.add(i);
+            total += weighted ? ((ModeOpt) p.options().get(i)).weight() : 1;
+        }
+        int count = weighted ? total : picked.size();
+        return (weighted ? picked.size() >= ask.path("min").asInt() : count >= ask.path("min").asInt()) && count <= ask.path("max").asInt() ? picked : null;
+    }
+
     private void pileSource(ObjectNode o, GameView gv, CardView source, PlayerView caster) {
         if (source != null && gv != null) {
             o.set("card", views.card(gv, source, me, true));
@@ -1753,6 +1848,13 @@ public final class BrowserSeat implements IRemote {
                     }
                 } else if (ask.path("cancel").asBoolean()) {
                     p.answer().complete(null);
+                }
+                return;
+            }
+            if (kind.equals("modes")) {
+                List<Integer> modes = modesAnswer(p, choice);
+                if (modes != null) {
+                    p.answer().complete(modes);
                 }
                 return;
             }

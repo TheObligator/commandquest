@@ -548,6 +548,158 @@ public class WebPlayerController extends PlayerControllerHuman {
         return id >= 0 && top != null && top.getId() == id;
     }
 
+    // ---- Modal spells: every mode in one window ----
+
+    /**
+     * All the modes at once, ticked or counted (when a mode may be chosen more than once), with each
+     * mode's extra cost (spree, tiered), escalate's cost per extra mode and pawprints, instead of
+     * Forge's one window per mode.
+     */
+    @Override
+    public List<forge.game.spellability.AbilitySub> chooseModeForAbility(SpellAbility sa, List<forge.game.spellability.AbilitySub> possible,
+            int min, int num, boolean allowRepeat) {
+        if ((!allowRepeat && min == num && num == possible.size()) || seat == null || restoring() || possible.isEmpty()) {
+            return super.chooseModeForAbility(sa, possible, min, num, allowRepeat);
+        }
+        Card host = sa.getHostCard();
+        boolean weighted = possible.stream().anyMatch(sub -> sub.hasParam("Pawprint"));
+        List<BrowserSeat.ModeOpt> opts = new ArrayList<>();
+        boolean costs = false;
+        for (forge.game.spellability.AbilitySub sub : possible) {
+            String cost = sub.hasParam("ModeCost") ? manaText(sub.getParam("ModeCost")) : null;
+            costs |= cost != null;
+            int weight = weighted && sub.hasParam("Pawprint") ? forge.game.ability.AbilityUtils.calculateAmount(host, sub.getParam("Pawprint"), sub) : 1;
+            opts.add(new BrowserSeat.ModeOpt(sub.toUnsuppressedString(), cost, weight));
+        }
+        String escalate = escalateCost(host);
+        String base = null;
+        if ((costs || escalate != null) && sa.getPayCosts() != null && sa.getPayCosts().hasManaCost()) {
+            base = sa.getPayCosts().getTotalMana().getSimpleString();
+        }
+        String message = modesMessage(min, num, allowRepeat, weighted, possible.size())
+                + (escalate != null ? " Escalate: " + escalate + " for each mode after the first." : "");
+        List<Integer> picked = seat.chooseModes(host.getView(), host.getName(), message, opts,
+                new BrowserSeat.ModeRules(min, num, allowRepeat, weighted, base, escalate != null && escalate.startsWith("{") ? escalate : null));
+        if (picked == null) {
+            return super.chooseModeForAbility(sa, possible, min, num, allowRepeat);
+        }
+        List<forge.game.spellability.AbilitySub> chosen = new ArrayList<>();
+        picked.forEach(i -> chosen.add(possible.get(i)));
+        return chosen;
+    }
+
+    /**
+     * Kicker, buyback, entwine, bargain…: each optional cost with what it costs and does, and the total,
+     * in the modes window ({@code optional}), instead of Forge's bare "Choose optional costs" list.
+     */
+    @Override
+    public List<forge.game.spellability.OptionalCostValue> chooseOptionalCosts(SpellAbility chosen, List<forge.game.spellability.OptionalCostValue> optionalCost) {
+        if (seat == null || restoring() || optionalCost.isEmpty()) {
+            return super.chooseOptionalCosts(chosen, optionalCost);
+        }
+        Card host = chosen.getHostCard();
+        List<BrowserSeat.ModeOpt> opts = new ArrayList<>();
+        for (forge.game.spellability.OptionalCostValue v : optionalCost) {
+            forge.game.cost.Cost cost = v.getCost();
+            boolean mana = cost.isOnlyManaCost();
+            String name = v.getType().getName();
+            String label = name.isEmpty() || name.startsWith("(") || v.getType() == forge.game.spellability.OptionalCost.Generic
+                    ? "Pay " + cost.toSimpleString() + (name.startsWith("(") ? " " + name : "")
+                    : name + (mana ? "" : ": " + cost.toSimpleString());
+            opts.add(new BrowserSeat.ModeOpt(label, mana ? cost.getTotalMana().getSimpleString() : null, 1, optionalEffect(host, v.getType())));
+        }
+        String base = chosen.getPayCosts() != null && chosen.getPayCosts().hasManaCost() ? chosen.getPayCosts().getTotalMana().getSimpleString() : null;
+        List<Integer> picked = seat.chooseModes(host.getView(), host.getName(),
+                optionalCost.size() == 1 ? "Pay the optional cost?" : "Pay any of the optional costs?", opts,
+                new BrowserSeat.ModeRules(0, optionalCost.size(), false, false, base, null, true));
+        if (picked == null) {
+            return super.chooseOptionalCosts(chosen, optionalCost);
+        }
+        List<forge.game.spellability.OptionalCostValue> out = new ArrayList<>();
+        picked.forEach(i -> out.add(optionalCost.get(i)));
+        return out;
+    }
+
+    /** What paying an optional cost does, from the card's text ("If this spell was kicked, …"), else its reminder text. */
+    static String optionalEffect(Card host, forge.game.spellability.OptionalCost type) {
+        String oracle = host.getOracleText() == null ? "" : host.getOracleText().replace("\\n", "\n");
+        String word = switch (type) {
+            case Kicker1, Kicker2 -> "kicked";
+            case Bargain -> "bargained";
+            case PromiseGift -> "gift was promised";
+            case Entwine -> "entwine";
+            default -> null;
+        };
+        if (word != null) {
+            for (String line : oracle.split("\n")) {
+                for (String sentence : line.split("(?<=\\.)\\s+")) {
+                    if (sentence.toLowerCase().contains(word) && !sentence.startsWith(type.getName() + " ")) {
+                        return sentence.replaceAll("^\\(|\\)$", "").trim();
+                    }
+                }
+            }
+        }
+        String keyword = type.getName();
+        if (!keyword.isEmpty() && !keyword.startsWith("(")) {
+            for (forge.game.keyword.KeywordInterface k : host.getKeywords()) {
+                if (k.getKeyword() != null && keyword.equalsIgnoreCase(k.getKeyword().toString().replace('_', ' '))) {
+                    return k.getReminderText();
+                }
+            }
+        }
+        return null;
+    }
+
+    /** A mana cost as Forge writes it in a script ("3 W W", "1") as symbols ("{3}{W}{W}"). */
+    static String manaText(String script) {
+        try {
+            return new forge.card.mana.ManaCost(new forge.card.mana.ManaCostParser(script)).getSimpleString();
+        } catch (RuntimeException e) {
+            return script;
+        }
+    }
+
+    /** Escalate's cost: mana as symbols ("{1}"), anything else in words ("Discard a card"); null without escalate. */
+    static String escalateCost(Card host) {
+        for (forge.game.keyword.KeywordInterface k : host.getKeywords(forge.game.keyword.Keyword.ESCALATE)) {
+            String[] parts = k.getOriginal().split(":", 2);
+            if (parts.length < 2) {
+                continue;
+            }
+            String cost = parts[1].trim();
+            if (cost.matches("[0-9WUBRGCXS ]+")) {
+                return manaText(cost);
+            }
+            try {
+                return StringUtils.capitalize(new forge.game.cost.Cost(cost, false).toSimpleString());
+            } catch (RuntimeException e) {
+                return cost;
+            }
+        }
+        return null;
+    }
+
+    private static final String[] NUMBERS = {"zero", "one", "two", "three", "four", "five", "six"};
+
+    private static String number(int n) {
+        return n >= 0 && n < NUMBERS.length ? NUMBERS[n] : String.valueOf(n);
+    }
+
+    /** "Choose two.", "Choose one or more.", "Choose three. You may choose the same mode more than once." */
+    static String modesMessage(int min, int max, boolean repeat, boolean weighted, int modes) {
+        String what;
+        if (weighted) {
+            what = "Choose up to " + max + " {P} worth of modes.";
+        } else if (min == max) {
+            what = "Choose " + number(max) + ".";
+        } else if (min <= 1 && max >= modes && !repeat) {
+            what = min == 0 ? "Choose any number." : "Choose one or more.";
+        } else {
+            what = min == 0 ? "Choose up to " + number(max) + "." : "Choose " + number(min) + " to " + number(max) + ".";
+        }
+        return repeat ? what + " You may choose the same mode more than once." : what;
+    }
+
     // ---- Convoke and improvise as part of paying (see Convoke) ----
 
     private final Convoke convoke = new Convoke();

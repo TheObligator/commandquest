@@ -5,6 +5,8 @@
 //
 // - ChooseWindow: pick options (modes, "choose an ability") as rows, or short ones (a color, a
 //   player, a creature type) as tiles; a filter for long lists (name a card). Also Forge's reveals.
+// - ModesWindow: a modal spell's modes all at once (ticked, or counted when a mode may repeat), with
+//   spree / tiered / escalate costs and the total; also a spell's optional costs (kicker, buyback…).
 // - TextWindow: type a number (with − and +) or some text.
 // - NumberWindow: choose X or another number with ▲ ▼; for X in a mana cost, a Max (the most you can pay).
 // - OrderWindow: put things in order (triggers, cards on top of your library), dragging or ▲ ▼.
@@ -18,7 +20,8 @@ import { DUNGEON_VENTURES, DungeonMap, pieceCard } from "./Designations";
 import type { Designations } from "./view";
 import { createContext, useContext, useMemo, useState } from "react";
 import { CardImg } from "../components/CardImg";
-import { FontSymbol } from "../components/ManaCost";
+import { FontSymbol, ManaCost } from "../components/ManaCost";
+import { addMode, countOf, maxMode, picksOk, removeMode, sumMana, totalCost, used, type ModeRules } from "./modes";
 import { cardImage, CardFace, previewFor, usePreview, useTableCards } from "./cards";
 import { ChoiceWindow } from "./ChoiceWindow";
 import { DamageWindow } from "./DamageWindow";
@@ -71,6 +74,8 @@ function Which(props: WindowProps) {
       return <DistributeWindow {...props} />;
     case "damage":
       return <DamageWindow {...props} />;
+    case "modes":
+      return <ModesWindow {...props} />;
     default:
       return null;
   }
@@ -79,14 +84,14 @@ function Which(props: WindowProps) {
 /** Is this question asked in a DecisionWindow? (Yes/no stays in the Decision panel.) */
 export function askInWindow(ask: LiveAsk | null | undefined): boolean {
   if (!ask || ask.yesNo || ask.mana || ask.abilities) return false;
-  return ["choose", "info", "text", "number", "order", "arrange", "distribute", "damage", "split", "piles"].includes(ask.kind);
+  return ["choose", "info", "text", "number", "order", "arrange", "distribute", "damage", "split", "piles", "modes"].includes(ask.kind);
 }
 
 function Frame(props: {
   ask: LiveAsk;
   sub?: React.ReactNode;
   children: React.ReactNode;
-  ok: { label: string; enabled: boolean; onClick: () => void };
+  ok: { label: React.ReactNode; enabled: boolean; onClick: () => void };
   extra?: React.ReactNode;
   onHide: () => void;
   wide?: boolean;
@@ -236,6 +241,87 @@ function ChooseWindow({ ask, onAnswer, onHide, viewer, nameOf, colorOf, complete
       )}
     </Frame>
   );
+}
+
+/**
+ * A modal spell's modes, or a spell's optional costs (`optional`), in one window. Without `repeat` each
+ * row is a checkbox; with it, a count with − and + and Max. A click adds one; at the limit, the mode you
+ * picked earliest gives one up (modes.ts). Each mode's extra cost and the total are shown when there are any.
+ */
+function ModesWindow({ ask, onAnswer, onHide }: WindowProps) {
+  const options = ask.options ?? [];
+  const rules: ModeRules = { min: ask.min, max: ask.max, repeat: !!ask.repeat, weighted: !!ask.weighted, weights: options.map((o) => o.weight ?? 1) };
+  const [picks, setPicks] = useState<number[]>([]);
+  const ok = picksOk(rules, picks);
+  const total = totalCost(ask.base, options.map((o) => o.cost), picks, ask.escalate);
+  const verb = ask.card?.zone === "battlefield" ? "Activate" : "Cast";
+  const label = ask.optional
+    ? picks.length === 0 ? `${verb} without ${options.length === 1 ? "it" : "them"}` : total ? <>{verb} for <ManaCost cost={total} font /></> : `${verb} with ${picks.length === 1 ? "it" : "them"}`
+    : total && options.some((o) => o.cost) || ask.escalate ? <>{verb} for <ManaCost cost={total ?? ""} font /></> : "OK";
+  const limit = rules.weighted ? `${used(rules, picks)} of ${rules.max} {P}` : ask.optional ? `${picks.length} chosen` : `${picks.length} of ${rules.max} chosen`;
+  return (
+    <Frame
+      ask={ask}
+      className="modes-window"
+      sub={ask.optional ? undefined : limit}
+      ok={{ label, enabled: ok, onClick: () => onAnswer(picks) }}
+      onHide={onHide}
+    >
+      <ul className="dw-rows" role="listbox" aria-multiselectable>
+        {options.map((o, i) => {
+          const n = countOf(picks, i);
+          return (
+            <li key={i}>
+              <div
+                role="option"
+                tabIndex={0}
+                aria-selected={n > 0}
+                className={`dw-opt dw-mode${n > 0 ? " on" : ""}`}
+                onClick={() => setPicks((p) => addMode(rules, p, i))}
+                onKeyDown={(e) => {
+                  if (e.key === " " || e.key === "Enter") {
+                    e.preventDefault();
+                    setPicks((p) => addMode(rules, p, i));
+                  }
+                }}
+              >
+                {rules.repeat ? (
+                  <span className="dw-ctrl dw-count" onClick={(e) => e.stopPropagation()}>
+                    <button type="button" aria-label="One fewer" disabled={n === 0} onClick={() => setPicks((p) => removeMode(p, i))}>−</button>
+                    <span className="dw-n">{n}</span>
+                    <button type="button" aria-label="One more" onClick={() => setPicks((p) => addMode(rules, p, i, false))}>+</button>
+                    <button type="button" className="dw-word" title="Choose this mode every time" onClick={() => setPicks(maxMode(rules, i))}>Max</button>
+                  </span>
+                ) : (
+                  <span className="dw-box" aria-hidden>{n > 0 ? "✓" : ""}</span>
+                )}
+                <span className="dw-label">
+                  <SymLabel text={o.label} />
+                  {o.detail && <small className="dw-detail">{o.detail}</small>}
+                </span>
+                {rules.weighted && <span className="dw-paws" title={`${o.weight ?? 1} pawprint${(o.weight ?? 1) === 1 ? "" : "s"}`}>{"🐾".repeat(o.weight ?? 1)}</span>}
+                {o.cost && <ManaCost cost={o.cost} font />}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {total && (ask.base || picks.length > 0) && (options.some((o) => o.cost) || ask.escalate) && (
+        <div className="dw-total">
+          {ask.base && <>Spell <ManaCost cost={ask.base} font /></>}
+          {picks.some((i) => options[i].cost) && <> + {ask.optional ? "extra" : "modes"} <ManaCost cost={totalCost(undefined, options.map((o) => o.cost), picks) ?? ""} font /></>}
+          {ask.escalate && picks.length > 1 && <> + escalate <ManaCost cost={sumMana(picks.slice(1).map(() => ask.escalate))} font /></>}
+          <span className="dw-total-sum">= <ManaCost cost={total} font /></span>
+        </div>
+      )}
+    </Frame>
+  );
+}
+
+/** Text with mana symbols in it ("{P}", "{W}") drawn as symbols. */
+function SymLabel({ text }: { text: string }) {
+  const parts = text.split(/(\{[^}]+\})/);
+  return <>{parts.map((p, i) => (/^\{[^}]+\}$/.test(p) ? <FontSymbol key={i} sym={p.slice(1, -1)} /> : p))}</>;
 }
 
 /** Which room next: the dungeon's map, where you are, the rooms you can go to clickable. */
