@@ -673,6 +673,18 @@ public final class BrowserSeat implements IRemote {
         if (c.about() != null) {
             o.put("about", c.about());
         }
+        // A color: its mana symbol only when it's about mana, else its name (protection from…).
+        if (c.manaColors() != null) {
+            for (JsonNode opt : o.path("options")) {
+                ObjectNode n = (ObjectNode) opt;
+                String sym = colorWord(n.path("label").asText());
+                if (c.manaColors() && sym != null) {
+                    n.put("mana", sym);
+                } else {
+                    n.remove("mana");
+                }
+            }
+        }
         if (!c.counts().isEmpty()) {
             for (int i = 0; i < options.size(); i++) {
                 Integer n = c.counts().get(String.valueOf(options.get(i)));
@@ -1814,14 +1826,9 @@ public final class BrowserSeat implements IRemote {
 
     private ArrayNode options(GameView gv, List<?> items, FSerializableFunction<Object, String> display) {
         ArrayNode a = json.createArrayNode();
-        // Colors asked as words ("white", "green"): shown as mana symbols like the Color ones.
-        boolean colorWords = !items.isEmpty() && items.stream().allMatch(i -> i instanceof String w && colorWord(w) != null);
         for (Object item : items) {
             ObjectNode o = json.createObjectNode();
-            if (colorWords) {
-                o.put("label", label((String) item));
-                o.put("mana", colorWord((String) item));
-            } else if (item instanceof CardView c) {
+            if (item instanceof CardView c) {
                 boolean seen = c.canBeShownTo(me) && (!c.isFaceDown() || c.canFaceDownBeShownTo(me));
                 o.put("label", seen ? c.getCurrentState().getOracleName() : "Hidden card");
                 o.put("cardId", c.getId());

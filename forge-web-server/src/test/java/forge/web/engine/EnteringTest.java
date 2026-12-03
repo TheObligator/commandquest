@@ -158,25 +158,33 @@ public class EnteringTest {
         }
     }
 
-    /** "Choose a color" (Painter's Servant, Utopia Sprawl) sends each color's mana symbol, so the window shows symbols. */
+    /** A color for mana (Caged Sun) shows mana symbols; any other color (Painter's Servant) its name. */
     @Test(timeOut = 300_000)
-    public void colorChoicesCarryTheirManaSymbols() throws Exception {
+    public void colorChoicesForManaCarrySymbols() throws Exception {
         Assert.assertEquals(BrowserSeat.colorWord("Green"), "G");
-        Assert.assertEquals(BrowserSeat.colorWord("blue"), "U");
         Assert.assertNull(BrowserSeat.colorWord("Angel"));
         CombosTest.Person p = CombosTest.table(5, 0);
         try {
-            castAndResolve(p, "Painter's Servant");
-            PaymentTest.waitFor(() -> p.seat.openAsk() != null, "which color");
-            JsonNode ask = p.seat.openAsk();
-            Assert.assertEquals(ask.path("options").size(), 5, ask.toString());
-            StringBuilder symbols = new StringBuilder();
-            for (JsonNode o : ask.path("options")) {
-                symbols.append(o.path("mana").asText());
-            }
-            Assert.assertEquals(symbols.toString(), "WUBRG", ask.toString());
+            Assert.assertEquals(symbols(p, "Caged Sun"), "WUBRG");
+            Assert.assertEquals(symbols(p, "Painter's Servant"), "", "not about mana: the colors' names");
         } finally {
             p.session.abort();
         }
+    }
+
+    /** Casts the card and returns the mana symbols on its color question, then answers it. */
+    private static String symbols(CombosTest.Person p, String name) throws Exception {
+        castAndResolve(p, name);
+        PaymentTest.waitFor(() -> p.seat.openAsk() != null, "which color for " + name);
+        JsonNode ask = p.seat.openAsk();
+        Assert.assertEquals(ask.path("options").size(), 5, ask.toString());
+        StringBuilder symbols = new StringBuilder();
+        for (JsonNode o : ask.path("options")) {
+            symbols.append(o.path("mana").asText());
+            Assert.assertFalse(o.path("label").asText().isEmpty(), ask.toString());
+        }
+        p.seat.answer(ask.path("id").asInt(), new com.fasterxml.jackson.databind.ObjectMapper().readTree("[0]"), null);
+        PaymentTest.waitFor(() -> p.priority() && p.game().getStack().isEmpty(), name + " resolved");
+        return symbols.toString();
     }
 }

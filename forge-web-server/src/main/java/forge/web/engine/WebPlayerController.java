@@ -745,7 +745,12 @@ public class WebPlayerController extends PlayerControllerHuman {
      * While a type or color is being chosen: {@code about}, "Cavern of Souls is entering" when it's chosen
      * as a card enters (else null); {@code counts}, for creature types, how many of your cards have each.
      */
-    public record Choosing(String about, Map<String, Integer> counts) { }
+    /** {@code manaColors}, for a color: true when it's for mana (shown as symbols), false for anything else (as words). */
+    public record Choosing(String about, Map<String, Integer> counts, Boolean manaColors) {
+        Choosing(String about, Map<String, Integer> counts) {
+            this(about, counts, null);
+        }
+    }
 
     private volatile Choosing choosing;
 
@@ -791,12 +796,32 @@ public class WebPlayerController extends PlayerControllerHuman {
 
     @Override
     public byte chooseColor(String message, SpellAbility sa, forge.card.ColorSet colors) {
-        return choosingFor(new Choosing(enteringNote(sa), Map.of()), () -> super.chooseColor(message, sa, colors));
+        return choosingFor(new Choosing(enteringNote(sa), Map.of(), aboutMana(sa)), () -> super.chooseColor(message, sa, colors));
     }
 
     @Override
     public forge.card.ColorSet chooseColors(String message, SpellAbility sa, int min, int max, forge.card.ColorSet options) {
-        return choosingFor(new Choosing(enteringNote(sa), Map.of()), () -> super.chooseColors(message, sa, min, max, options));
+        return choosingFor(new Choosing(enteringNote(sa), Map.of(), aboutMana(sa)), () -> super.chooseColors(message, sa, min, max, options));
+    }
+
+    private static final java.util.regex.Pattern MANA_OF_COLOR =
+            java.util.regex.Pattern.compile("mana[^.]*chosen colou?r|chosen colou?r[^.]*\\bmana\\b", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    /**
+     * Is a color being chosen for mana: a mana ability's color, or a card whose chosen color is about
+     * mana (Utopia Sprawl, Caged Sun)? Not for protection, Painter's Servant and the like.
+     */
+    static boolean aboutMana(SpellAbility sa) {
+        if (sa == null) {
+            return false;
+        }
+        for (SpellAbility part = sa.getRootAbility(); part != null; part = part.getSubAbility()) {
+            if (part.isManaAbility() || part.getApi() == forge.game.ability.ApiType.Mana) {
+                return true;
+            }
+        }
+        Card host = sa.getHostCard();
+        return host != null && MANA_OF_COLOR.matcher(host.getOracleText()).find();
     }
 
     // ---- Modal spells: every mode in one window ----
