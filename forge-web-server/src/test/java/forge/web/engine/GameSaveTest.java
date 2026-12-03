@@ -20,7 +20,7 @@ import org.testng.annotations.Test;
 /**
  * A game saved at a quiet moment and put back onto a new game with the same seats and decks: the
  * board, hands and libraries, life, whose turn and which step, and what Forge's format leaves out
- * (commander damage and tax, the monarch).
+ * (commander damage and tax, the monarch). Tokens keep their abilities (a Treasure still makes mana).
  */
 public class GameSaveTest {
 
@@ -60,6 +60,10 @@ public class GameSaveTest {
             save = UseLaterTest.onGameThread(g, () -> {
                 UseLaterTest.make(me, "Llanowar Elves", ZoneType.Battlefield);
                 UseLaterTest.make(me, "Sol Ring", ZoneType.Battlefield);
+                for (int i = 0; i < 2; i++) {
+                    Card t = forge.game.card.CardFactory.getCard(forge.StaticData.instance().getAllTokens().getToken("c_a_treasure_sac"), me, g);
+                    g.getAction().moveToPlay(t, me, null, forge.game.ability.AbilityKey.newMap()).setTapped(i == 0);
+                }
                 UseLaterTest.make(ai, "Counterspell", ZoneType.Graveyard);
                 me.setLife(31, null);
                 Card talrand = ai.getCommanders().get(0);
@@ -93,10 +97,18 @@ public class GameSaveTest {
             Assert.assertEquals(g.getPhaseHandler().getPhase(), PhaseType.MAIN1);
             Assert.assertEquals(g.getPhaseHandler().getTurn(), turn, "the same turn");
             Assert.assertEquals(me.getLife(), 31);
-            Assert.assertEquals(names(me, ZoneType.Battlefield), myField);
+            Assert.assertEquals(names(me, ZoneType.Battlefield).stream().sorted().collect(Collectors.toList()),
+                    myField.stream().sorted().collect(Collectors.toList()), "the same permanents (Forge writes tokens first)");
             Assert.assertEquals(names(me, ZoneType.Hand), myHand);
             Assert.assertEquals(names(me, ZoneType.Library).subList(0, 5), myLibraryTop, "the library in the same order");
             Assert.assertTrue(names(ai, ZoneType.Graveyard).contains("Counterspell"));
+            List<Card> treasures = me.getCardsIn(ZoneType.Battlefield).stream().filter(c -> c.getName().equals("Treasure Token")).collect(Collectors.toList());
+            Assert.assertEquals(treasures.size(), 2);
+            Assert.assertEquals(treasures.stream().filter(Card::isTapped).count(), 1, "one still tapped");
+            for (Card t : treasures) {
+                Assert.assertTrue(t.isToken());
+                Assert.assertEquals(t.getManaAbilities().size(), 1, "a Treasure that still makes mana: " + t.getManaAbilities());
+            }
             Card talrand = ai.getCommanders().get(0);
             Assert.assertEquals(talrand.getName(), "Talrand, Sky Summoner");
             Assert.assertEquals(me.getCommanderDamage(talrand), 7, "commander damage");

@@ -97,7 +97,7 @@ public final class GameSave {
             throw new IllegalStateException("The saved game's players don't match this game's");
         }
         GameState state = new GameState();
-        state.parse(List.of(save.path("state").asText("").split("\n")));
+        state.parse(List.of(scriptedTokens(save.path("state").asText(""), players.get(0)).split("\n")));
         state.applyToGame(g);   // on the game thread: right away
         JsonNode saved = save.path("players");
         for (int i = 0; i < players.size(); i++) {
@@ -143,6 +143,75 @@ public final class GameSave {
         } catch (ReflectiveOperationException | RuntimeException e) {
             org.tinylog.Logger.warn(e, "Couldn't show restored commander damage");
         }
+    }
+
+    /**
+     * Forge's format writes a token as its name, size, types and keywords ("t:Treasure Token,P:0,T:0,…,
+     * Image:c_a_treasure_sac|2X2|22|1"), and reads it back as a token with no abilities: a Treasure that
+     * can't make mana. A token made from a token script (its image key starts with the script's name)
+     * whose name and size match it is read from that script instead ("T:c_a_treasure_sac|Set:2X2"),
+     * abilities and all, keeping its modifiers (tapped, counters…). Tokens of another size (X/X ones)
+     * are left as they were.
+     */
+    static String scriptedTokens(String state, Player anyone) {
+        StringBuilder out = new StringBuilder(state.length());
+        for (String line : state.split("\n", -1)) {
+            int eq = line.indexOf('=');
+            if (out.length() > 0) {
+                out.append('\n');
+            }
+            if (eq < 0 || !line.contains("t:")) {
+                out.append(line);
+                continue;
+            }
+            out.append(line, 0, eq + 1);
+            String[] elements = line.substring(eq + 1).split(";", -1);
+            for (int i = 0; i < elements.length; i++) {
+                out.append(i == 0 ? "" : ";").append(elements[i].startsWith("t:") ? scriptedToken(elements[i], anyone) : elements[i]);
+            }
+        }
+        return out.toString();
+    }
+
+    private static String scriptedToken(String element, Player anyone) {
+        int bar = element.indexOf('|');
+        String head = bar < 0 ? element : element.substring(0, bar);
+        String mods = bar < 0 ? "" : element.substring(bar);
+        String[] fields = head.substring(2).split(",");
+        String name = fields[0];
+        String power = null;
+        String toughness = null;
+        String image = null;
+        for (String f : fields) {
+            if (f.startsWith("P:")) {
+                power = f.substring(2);
+            } else if (f.startsWith("T:")) {
+                toughness = f.substring(2);
+            } else if (f.startsWith("Image:")) {
+                image = f.substring(6);
+            }
+        }
+        if (image == null) {
+            return element;
+        }
+        String[] key = image.split("%7C|\\|");   // script, set, collector number, art
+        try {
+            forge.item.PaperToken token = key.length > 1
+                    ? forge.StaticData.instance().getAllTokens().getToken(key[0], key[1])
+                    : forge.StaticData.instance().getAllTokens().getToken(key[0]);
+            if (token == null) {
+                return element;
+            }
+            Card proto = forge.game.card.CardFactory.getCard(token, anyone, anyone.getGame());
+            if (!proto.getName().equals(name) || !String.valueOf(proto.getBasePower()).equals(power)
+                    || !String.valueOf(proto.getBaseToughness()).equals(toughness)) {
+                return element;
+            }
+        } catch (RuntimeException e) {
+            return element;
+        }
+        String set = key.length > 1 && !mods.contains("|Set:") ? "|Set:" + key[1] : "";
+        return "T:" + key[0] + set + mods;
     }
 
     private static Player byName(List<Player> players, String name) {
