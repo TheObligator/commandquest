@@ -972,6 +972,8 @@ dialog.decision-window[open] { display: flex; }
 .dw-opt:hover:not(:disabled) { border-color: #6a7180; }
 .dw-opt.on { border-color: #7fd1ff; box-shadow: 0 0 0 1px #7fd1ff; background: rgb(127 209 255 / 8%); }
 .dw-opt:disabled { cursor: default; }
+.dw-group { margin: 4px 0 -2px; font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; color: #a89f88; }
+.dw-count-n { color: var(--muted); font-size: .7rem; }
 .dw-mode { cursor: pointer; user-select: none; }
 .dw-box { width: 16px; height: 16px; flex: none; display: grid; place-items: center; border-radius: 4px; border: 1.5px solid #6a7180; font-size: 11px; color: #0e1016; }
 .dw-mode.on .dw-box { background: #7fd1ff; border-color: #7fd1ff; }

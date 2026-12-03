@@ -14,6 +14,7 @@ import forge.game.phase.PhaseType;
 import forge.game.player.DelayedReveal;
 import forge.game.player.Player;
 import forge.game.player.PlayerActionConfirmMode;
+import forge.game.player.PlayerController.BinaryChoiceType;
 import forge.game.player.PlayerController.FullControlFlag;
 import forge.game.player.PlayerView;
 import forge.game.spellability.SpellAbility;
@@ -139,7 +140,12 @@ public class WebPlayerController extends PlayerControllerHuman {
             }
         }
         Entering e = Entering.of(Entering.replacement(sa), Entering.Ask.CONFIRM, 0);
-        return asEntering(e, () -> super.confirmAction(sa, mode, message, options, cardToShow, params));
+        if (e == null && options != null && options.size() == 2 && sa != null && !youMay) {
+            // Two answers of its own (over or under, this or that): a window, not the Decision panel
+            e = Entering.about(sa.getHostCard(), sa.getHostCard() == null ? "" : sa.getHostCard().getName(), Entering.abilityText(sa), null, null, null);
+        }
+        Entering asked = e;
+        return asEntering(asked, () -> super.confirmAction(sa, mode, message, options, cardToShow, params));
     }
 
     // ---- Questions asked as a permanent enters (Unleash, Riot, Devour…): see Entering ----
@@ -175,7 +181,30 @@ public class WebPlayerController extends PlayerControllerHuman {
     @Override
     public boolean payCostToPreventEffect(forge.game.cost.Cost cost, SpellAbility sa, boolean alreadyPaid, FCollectionView<Player> allPayers) {
         Entering e = Entering.of(Entering.replacement(sa), Entering.Ask.UNLESS, 0);
-        return asEntering(e, () -> super.payCostToPreventEffect(cost, sa, alreadyPaid, allPayers));
+        if (e == null) {
+            e = Entering.unless(sa, cost);   // Fabricate, echo, "unless you pay {1}": a window, in plain words
+        }
+        Entering asked = e;
+        return asEntering(asked, () -> super.payCostToPreventEffect(cost, sa, alreadyPaid, allPayers));
+    }
+
+    /** Tap or untap, odds or evens, heads or tails…: in a window naming the card and its ability, not the Decision panel. */
+    @Override
+    public boolean chooseBinary(SpellAbility sa, String question, BinaryChoiceType kindOfChoice, Boolean defaultVal) {
+        Card host = sa == null ? null : sa.getHostCard();
+        String title = switch (kindOfChoice) {
+            case HeadsOrTails -> "Heads or tails";
+            case TapOrUntap -> "Tap or untap";
+            case OddsOrEvens -> "Odd or even";
+            case UntapOrLeaveTapped -> "Untap it?";
+            case PlayOrDraw -> "Play or draw";
+            case LeftOrRight -> "Left or right";
+            case AddOrRemove -> "Add or remove a counter";
+            case IncreaseOrDecrease -> "Increase or decrease";
+            default -> StringUtils.capitalize(String.join(" or ", kindOfChoice.toString().split("Or")).toLowerCase());
+        };
+        Entering e = kindOfChoice == BinaryChoiceType.PlayOrDraw ? null : Entering.about(host, title, Entering.abilityText(sa), null, null, null);
+        return asEntering(e, () -> super.chooseBinary(sa, question, kindOfChoice, defaultVal));
     }
 
     @Override
@@ -546,6 +575,66 @@ public class WebPlayerController extends PlayerControllerHuman {
         passOn = -1;
         var top = getGame().getStack().peek();
         return id >= 0 && top != null && top.getId() == id;
+    }
+
+    // ---- Types and colors chosen as a card enters ----
+
+    /**
+     * While a type or color is being chosen: {@code about}, "Cavern of Souls is entering" when it's chosen
+     * as a card enters (else null); {@code counts}, for creature types, how many of your cards have each.
+     */
+    public record Choosing(String about, Map<String, Integer> counts) { }
+
+    private volatile Choosing choosing;
+
+    /** What the type or color question on screen is about, or null. */
+    public Choosing choosing() {
+        return choosing;
+    }
+
+    private <T> T choosingFor(Choosing c, java.util.function.Supplier<T> ask) {
+        Choosing before = choosing;
+        choosing = c;
+        try {
+            return ask.get();
+        } finally {
+            choosing = before;
+        }
+    }
+
+    private static String enteringNote(SpellAbility sa) {
+        forge.game.replacement.ReplacementEffect re = Entering.replacement(sa);
+        return re == null || re.getHostCard() == null ? null : re.getHostCard().getName() + " is entering";
+    }
+
+    /** Your cards' creature types, counted as Forge sorts them (changelings and clones left out). */
+    private Map<String, Integer> creatureTypeCounts() {
+        Map<String, Integer> counts = new java.util.HashMap<>();
+        for (Card c : player.getAllCards()) {
+            if (c.hasKeyword(forge.game.keyword.Keyword.CHANGELING) || c.getType().hasAllCreatureTypes() || !c.isCreature()) {
+                continue;
+            }
+            for (String t : c.getType().getCreatureTypes()) {
+                counts.merge(t, 1, Integer::sum);
+            }
+        }
+        return counts;
+    }
+
+    @Override
+    public String chooseSomeType(String kindOfType, SpellAbility sa, Collection<String> validTypes, boolean isOptional) {
+        Map<String, Integer> counts = "Creature".equals(kindOfType) ? creatureTypeCounts() : Map.of();
+        return choosingFor(new Choosing(enteringNote(sa), counts), () -> super.chooseSomeType(kindOfType, sa, validTypes, isOptional));
+    }
+
+    @Override
+    public byte chooseColor(String message, SpellAbility sa, forge.card.ColorSet colors) {
+        return choosingFor(new Choosing(enteringNote(sa), Map.of()), () -> super.chooseColor(message, sa, colors));
+    }
+
+    @Override
+    public forge.card.ColorSet chooseColors(String message, SpellAbility sa, int min, int max, forge.card.ColorSet options) {
+        return choosingFor(new Choosing(enteringNote(sa), Map.of()), () -> super.chooseColors(message, sa, min, max, options));
     }
 
     // ---- Modal spells: every mode in one window ----

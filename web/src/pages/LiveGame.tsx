@@ -50,7 +50,7 @@ import { AskPick, PickDialog } from "../game/PickDialog";
 import { askBoard, askPickCards, pickPiles, pilesFor } from "../game/pickZones";
 import { askInWindow, DecisionWindow } from "../game/DecisionWindow";
 import { EnterWindow } from "../game/EnterWindow";
-import { isEnterQuestion } from "../game/entering";
+import { enterTitle, isEnterQuestion } from "../game/entering";
 import { TargetBar, type ArrowTo } from "../game/TargetBar";
 import type { Pick as TablePick } from "../game/useLiveGame";
 import { ScryDialog, type ArrangeKind } from "../game/ScryDialog";
@@ -1494,7 +1494,7 @@ function LiveTable({ game, view, layout, gameMenu, chat }: { game: ReturnType<ty
         },
         onCancel: () => setStepPick(null),
       } : undefined}
-      rail={(preview) => <LiveRail priority={priorityPrompt} knownCombos={knownCombos} myZones={myZones} game={{ ...game, prompt: railPrompt, ok, cancel, setAutoPass, clickCard: click }} nameOf={nameOf} colorOf={colorOf} preview={preview} barKeys={!!(board && game.ask) || !!(targeting && game.prompt)} boardAsk={board && game.ask ? { onOk: boardPicked.length >= game.ask.min && boardPicked.length <= game.ask.max ? answerBoard : null } : undefined} pickAsk={!!askCards || windowAsk} promptWindow={enterQ ? `${enterQ.entering.name} is entering: ${enterQ.entering.title}` : undefined} onShowPick={(pickKey && pickHidden === pickKey) || (enterKey && pickHidden === enterKey) ? () => setPickHidden("") : undefined} exileHidden={fromExile.length > 0 && !exileShown ? { count: fromExile.length, onShow: () => setExileHidden(null) } : undefined} />}
+      rail={(preview) => <LiveRail priority={priorityPrompt} knownCombos={knownCombos} myZones={myZones} game={{ ...game, prompt: railPrompt, ok, cancel, setAutoPass, clickCard: click }} nameOf={nameOf} colorOf={colorOf} preview={preview} barKeys={!!(board && game.ask) || !!(targeting && game.prompt)} boardAsk={board && game.ask ? { onOk: boardPicked.length >= game.ask.min && boardPicked.length <= game.ask.max ? answerBoard : null } : undefined} pickAsk={!!askCards || windowAsk} promptWindow={enterQ ? `${enterTitle(enterQ.entering)}: ${enterQ.entering.title}` : undefined} onShowPick={(pickKey && pickHidden === pickKey) || (enterKey && pickHidden === enterKey) ? () => setPickHidden("") : undefined} exileHidden={fromExile.length > 0 && !exileShown ? { count: fromExile.length, onShow: () => setExileHidden(null) } : undefined} />}
       hand={{
         onPlay: click,
         onClick: click,

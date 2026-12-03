@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { enterLabels, enterQuestion, isEnterQuestion } from "../src/game/entering.ts";
+import { enterLabels, enterQuestion, enterTitle, isEnterQuestion } from "../src/game/entering.ts";
 import type { LivePrompt } from "../src/game/useLiveGame.ts";
 
 const yesNo = { ok: { label: "Yes", enabled: true }, cancel: { label: "No", enabled: true } };
@@ -33,4 +33,9 @@ test("a pick on the table (Devour's sacrifices), paying, or no prompt: not a win
   assert.equal(isEnterQuestion({ ...yesNo, message: "", entering, pay: { cost: "{1}", card: "x" } as LivePrompt["pay"] }), false);
   assert.equal(isEnterQuestion({ ...yesNo, message: "Priority" }), false);
   assert.equal(isEnterQuestion(null), false);
+});
+
+test("a question that isn't about entering is titled with the card's name", () => {
+  assert.equal(enterTitle({ card: 1, name: "Rakdos Cackler", title: "Unleash", reminder: "" }), "Rakdos Cackler is entering");
+  assert.equal(enterTitle({ card: 2, name: "Angel of Invention", title: "Fabricate 2", reminder: "", heading: "Angel of Invention" }), "Angel of Invention");
 });

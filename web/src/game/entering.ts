@@ -18,3 +18,8 @@ export function enterQuestion(p: LivePrompt & { entering: LiveEntering }): strin
 export function enterLabels(p: LivePrompt & { entering: LiveEntering }): { ok: string; cancel: string } {
   return { ok: p.entering.ok ?? p.ok.label, cancel: p.entering.cancel ?? p.cancel.label };
 }
+
+/** The window's title: "Rakdos Cackler is entering", or the card's name for a question that isn't about entering. */
+export function enterTitle(e: LiveEntering): string {
+  return e.heading ?? `${e.name} is entering`;
+}

@@ -18,7 +18,65 @@ import forge.game.spellability.SpellAbility;
  * the question in plain words with buttons that say what they do. The browser asks it in a window
  * (a pick on the table gets a bar that says what it's for).
  */
-public record Entering(Card card, String title, String reminder, String question, String ok, String cancel, String pick) {
+public record Entering(Card card, String title, String reminder, String question, String ok, String cancel, String pick, String heading) {
+
+    public Entering(Card card, String title, String reminder, String question, String ok, String cancel, String pick) {
+        this(card, title, reminder, question, ok, cancel, pick, null);
+    }
+
+    /**
+     * A question about a card that isn't entering (Fabricate, "pay to stop it", tap or untap…), asked in
+     * the same window: {@code heading} is the window's title instead of "… is entering". Null
+     * {@code question}, {@code ok} and {@code cancel} keep Forge's.
+     */
+    static Entering about(Card card, String title, String reminder, String question, String ok, String cancel) {
+        return card == null ? null : new Entering(card, title, reminder, question, ok, cancel, null, card.getName());
+    }
+
+    /** What an ability does, in words, for under the question: its text with the card's name in it. */
+    static String abilityText(SpellAbility sa) {
+        if (sa == null) {
+            return "";
+        }
+        SpellAbility root = sa.getRootAbility();
+        String d = root.isTrigger() && root.getTrigger() != null ? root.getTrigger().toString() : root.getDescription();
+        if (d == null || d.isBlank()) {
+            d = root.getStackDescription();
+        }
+        Card host = sa.getHostCard();
+        return d == null ? "" : d.replace("CARDNAME", host == null ? "it" : host.getName()).trim();
+    }
+
+    /**
+     * "Pay … or else" as an ability resolves ({@code payCostToPreventEffect}): Fabricate in its own
+     * words (counters, or Servos), echo and cumulative upkeep (pay, or sacrifice it), anything else
+     * as "Pay {1}?" under the ability's text (Rhystic Study, Smothering Tithe). Null for ones Forge
+     * asks some other way.
+     */
+    static Entering unless(SpellAbility sa, forge.game.cost.Cost cost) {
+        Card host = sa == null ? null : sa.getHostCard();
+        if (host == null || cost == null) {
+            return null;
+        }
+        KeywordInterface kw = sa.getKeyword();
+        if (sa.isKeyword(Keyword.FABRICATE) && kw != null) {
+            String[] parts = kw.getOriginal().split(":");
+            int n = parts.length > 1 && parts[1].trim().matches("\\d+") ? Integer.parseInt(parts[1].trim()) : 1;
+            String counters = n + " +1/+1 counter" + (n == 1 ? "" : "s");
+            String servos = n == 1 ? "a 1/1 Servo" : forge.util.Lang.getNumeral(n) + " 1/1 Servos";
+            return about(host, kw.getTitle(), kw.getReminderText(), "Put " + counters + " on " + host.getName() + ", or create " + servos + "?",
+                    "Put " + counters + " on it", "Create " + servos);
+        }
+        String price = cost.toSimpleString();
+        if (sa.isKeyword(Keyword.ECHO) || sa.isKeyword(Keyword.CUMULATIVE_UPKEEP)) {
+            String title = kw != null ? kw.getTitle() : sa.isKeyword(Keyword.ECHO) ? "Echo" : "Cumulative upkeep";
+            return about(host, title, kw != null ? kw.getReminderText() : "", "Pay " + price + " to keep " + host.getName() + "?",
+                    "Pay " + price, "Sacrifice it");
+        }
+        boolean mana = cost.isOnlyManaCost();
+        return about(host, "Pay to stop it?", abilityText(sa), (mana ? "Pay " : "") + price + "?",
+                mana ? "Pay " + price : "Pay it", "Don't pay");
+    }
 
     /** How Forge is asking. */
     enum Ask { APPLY, UNLESS, CONFIRM, SACRIFICE }
@@ -63,6 +121,11 @@ public record Entering(Card card, String title, String reminder, String question
                         "Choose the " + things + " to sacrifice" + (max > 0 ? " (up to " + max + ")" : "") + ": " + each + " for each one.");
             }
         }
+        SpellAbility copy = re.getOverridingAbility();
+        if (copy != null && copy.getApi() == forge.game.ability.ApiType.Clone && (how == Ask.APPLY || how == Ask.CONFIRM)) {
+            // Clone, Spark Double, Phyrexian Metamorph: "you may have it enter as a copy of …"
+            return new Entering(card, "Enter as a copy", description(re, card), "Enter as a copy?", "Choose what to copy", "Enter as itself", null);
+        }
         // Any other: Forge's own question and buttons, said to be about the card entering.
         return new Entering(card, title, reminder, how == Ask.APPLY ? reminder : null, null, null, null);
     }
@@ -92,6 +155,9 @@ public record Entering(Card card, String title, String reminder, String question
         }
         if (pick != null) {
             e.put("pick", pick);
+        }
+        if (heading != null) {
+            e.put("heading", heading);
         }
     }
 }

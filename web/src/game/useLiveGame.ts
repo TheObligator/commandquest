@@ -54,6 +54,11 @@ export interface LiveEntering {
   ok?: string;
   cancel?: string;
   pick?: string;
+  /**
+   * A question about a card that isn't entering (Fabricate, "pay to stop it", tap or untap…), asked in the same
+   * window: its title (the card's name) instead of "… is entering".
+   */
+  heading?: string;
 }
 
 /**
@@ -103,6 +108,8 @@ export interface AskOption {
   max?: number;
   /** A mana option made another way than the card's own ability ("Convoke", "Improvise"). */
   tag?: string;
+  /** choose, a creature type: how many of your cards have it. */
+  count?: number;
   /** modes: the mode's extra cost ("{1}"), what it does (optional costs), its pawprints. */
   cost?: string;
   detail?: string;
@@ -135,6 +142,8 @@ export interface LiveAsk {
    */
   repeat?: boolean;
   weighted?: boolean;
+  /** choose: what it's about, when a type or color is chosen as a card enters ("Cavern of Souls is entering"). */
+  about?: string;
   optional?: boolean;
   base?: string;
   escalate?: string;

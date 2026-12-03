@@ -163,6 +163,8 @@ function ChooseWindow({ ask, onAnswer, onHide, viewer, nameOf, colorOf, complete
   }, [options, query]);
   const toggle = (i: number) =>
     setPicked((p) => (p.includes(i) ? p.filter((x) => x !== i) : ask.max === 1 ? [i] : p.length < ask.max ? [...p, i] : p));
+  // Creature types: the ones your cards have, most first (`count`), above the full list.
+  const mine = useMemo(() => options.map((o, i) => ({ o, i })).filter(({ o }) => (o.count ?? 0) > 0).sort((a, b) => (b.o.count ?? 0) - (a.o.count ?? 0)).slice(0, 12), [options]);
   const enabled = info || (picked.length >= ask.min && picked.length <= ask.max);
   const answer = () => onAnswer(info ? [] : picked);
   const okLabel = info ? "OK" : dungeons && picked.length === 1 ? `Venture into ${options[picked[0]].label}` : picked.length === 0 && ask.min === 0 ? "Choose none" : "OK";
@@ -174,7 +176,7 @@ function ChooseWindow({ ask, onAnswer, onHide, viewer, nameOf, colorOf, complete
     <Frame
       ask={ask}
       wide={cardsOnly || dungeons || options.length > 8}
-      sub={info ? undefined : ask.max > 1 ? `Choose ${howMany(ask.min, ask.max)} · ${picked.length} chosen` : ask.min === 0 ? "You may choose none." : undefined}
+      sub={[ask.about, info ? undefined : ask.max > 1 ? `Choose ${howMany(ask.min, ask.max)} · ${picked.length} chosen` : ask.min === 0 ? "You may choose none." : undefined].filter(Boolean).join(" · ") || undefined}
       ok={{ label: okLabel, enabled, onClick: answer }}
       onHide={onHide}
     >
@@ -217,6 +219,24 @@ function ChooseWindow({ ask, onAnswer, onHide, viewer, nameOf, colorOf, complete
           ))}
         </div>
       ) : (
+        <>
+        {mine.length > 0 && !query.trim() && (
+          <>
+            <h4 className="dw-group">In your deck</h4>
+            <ul className="dw-tiles" role="listbox" aria-label="In your deck">
+              {mine.map(({ o, i }) => (
+                <li key={i}>
+                  <button type="button" role="option" aria-selected={picked.includes(i)} className={`dw-opt${picked.includes(i) ? " on" : ""}`}
+                    onClick={() => toggle(i)} onDoubleClick={() => ask.max === 1 && ask.min <= 1 && onAnswer([i])}>
+                    <span>{o.label}</span>
+                    <small className="dw-count-n">{o.count} card{o.count === 1 ? "" : "s"}</small>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <h4 className="dw-group">All</h4>
+          </>
+        )}
         <ul className={tiles ? "dw-tiles" : "dw-rows"} role="listbox" aria-multiselectable={ask.max > 1}>
           {shown.map(({ o, i }) => (
             <li key={i}>
@@ -238,6 +258,7 @@ function ChooseWindow({ ask, onAnswer, onHide, viewer, nameOf, colorOf, complete
           ))}
           {!shown.length && <li className="dw-sub">Nothing matches.</li>}
         </ul>
+        </>
       )}
     </Frame>
   );

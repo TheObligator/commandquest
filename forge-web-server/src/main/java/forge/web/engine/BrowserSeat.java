@@ -647,6 +647,29 @@ public final class BrowserSeat implements IRemote {
     }
 
     /** Lets this player search {@code ownerId}'s library, or ends that ({@code on} false). Returns whether it changed. */
+    /**
+     * A type or color chosen as a card enters: {@code about} ("Cavern of Souls is entering"); for
+     * creature types, each option's {@code count} of your cards with that type.
+     */
+    private void chosenFor(ObjectNode o, List<?> options, FSerializableFunction<Object, String> display) {
+        WebPlayerController w = webController();
+        WebPlayerController.Choosing c = w == null ? null : w.choosing();
+        if (c == null) {
+            return;
+        }
+        if (c.about() != null) {
+            o.put("about", c.about());
+        }
+        if (!c.counts().isEmpty()) {
+            for (int i = 0; i < options.size(); i++) {
+                Integer n = c.counts().get(String.valueOf(options.get(i)));
+                if (n != null && n > 0) {
+                    ((ObjectNode) o.path("options").get(i)).put("count", n);
+                }
+            }
+        }
+    }
+
     /** Your creatures or artifacts tapped to help pay (convoke, improvise): {@code convoked} with the symbol each paid. */
     private void convoked(Player p, ObjectNode view) {
         WebPlayerController w = webController();
@@ -1027,6 +1050,7 @@ public final class BrowserSeat implements IRemote {
                 FSerializableFunction<Object, String> display = (FSerializableFunction<Object, String>) a[5];
                 o.set("options", options(gv, options, display));
                 dungeonRooms(o, options);
+                chosenFor(o, options, display);
                 ArrayNode sel = o.putArray("selected");
                 if (a[4] != null) {
                     for (Object s : (Collection<?>) a[4]) {

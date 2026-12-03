@@ -102,4 +102,59 @@ public class EnteringTest {
             p.session.abort();
         }
     }
+
+    @Test(timeOut = 300_000)
+    public void copiesFabricateAndTypesSayWhatTheyAreAbout() throws Exception {
+        CombosTest.Person p = CombosTest.table(4, 0);
+        try {
+            // Clone: enter as a copy, in plain words.
+            UseLaterTest.onGameThread(p.game(), () -> UseLaterTest.make(p.me(), "Grizzly Bears", ZoneType.Battlefield));
+            castAndResolve(p, "Clone");
+            JsonNode e = prompt(p).path("entering");
+            Assert.assertEquals(e.path("title").asText(), "Enter as a copy", e.toString());
+            Assert.assertEquals(e.path("ok").asText(), "Choose what to copy");
+            Assert.assertEquals(e.path("cancel").asText(), "Enter as itself");
+            Assert.assertFalse(e.has("heading"), "it is entering");
+            CombosTest.edt(() -> p.ctl().selectButtonCancel());
+            PaymentTest.waitFor(() -> p.priority() && p.game().getStack().isEmpty(), "Clone resolved");
+
+            // Fabricate 2: counters or Servos, in a window titled with the card's name.
+            Card angel = UseLaterTest.onGameThread(p.game(), () -> UseLaterTest.make(p.me(), "Angel of Invention", ZoneType.Hand));
+            CombosTest.edt(() -> p.ctl().selectCard(angel.getView(), null, null));
+            PaymentTest.waitFor(() -> Payment.info(p.ctl(), p.me()) != null, "the payment");
+            CombosTest.edt(() -> Payment.payFree(p.ctl(), p.game(), p.me()));
+            PaymentTest.waitFor(() -> p.priority() && !p.game().getStack().isEmpty(), "the Angel on the stack");
+            CombosTest.edt(() -> p.ctl().selectButtonOk());
+            PaymentTest.waitFor(() -> p.ready() && (!p.priority() || !p.game().getStack().isEmpty() && p.game().getStack().peek().isTrigger()), "the Fabricate trigger");
+            if (p.priority()) {
+                CombosTest.edt(() -> p.ctl().selectButtonOk());   // resolve the trigger
+                PaymentTest.waitFor(() -> p.ready() && !p.priority(), "the Fabricate question");
+            }
+            e = prompt(p).path("entering");
+            Assert.assertEquals(e.path("heading").asText(), "Angel of Invention", e.toString());
+            Assert.assertEquals(e.path("ok").asText(), "Put 2 +1/+1 counters on it");
+            Assert.assertEquals(e.path("cancel").asText(), "Create two 1/1 Servos");
+            CombosTest.edt(() -> p.ctl().selectButtonOk());
+            PaymentTest.waitFor(() -> p.priority() && p.game().getStack().isEmpty(), "Fabricate resolved");
+            Assert.assertEquals(p.game().getCardState(angel).getCounters(CounterEnumType.P1P1), 2);
+            Assert.assertFalse(last(p).has("entering"), "priority again: no window");
+
+            // Cavern of Souls: the creature type is chosen as it enters, your own types counted.
+            Card cavern = UseLaterTest.onGameThread(p.game(), () -> UseLaterTest.make(p.me(), "Cavern of Souls", ZoneType.Hand));
+            forge.gui.FThreads.invokeInEdtLater(() -> p.ctl().selectCard(cavern.getView(), null, null));
+            PaymentTest.waitFor(() -> p.seat.openAsk() != null, "which creature type");
+            com.fasterxml.jackson.databind.node.ObjectNode ask = p.seat.openAsk();
+            Assert.assertEquals(ask.path("about").asText(), "Cavern of Souls is entering", ask.path("about").toString());
+            boolean angelCounted = false;
+            for (JsonNode o : ask.path("options")) {
+                if (o.path("label").asText().equals("Angel")) {
+                    angelCounted = o.path("count").asInt() >= 1;
+                }
+            }
+            Assert.assertTrue(angelCounted, "Angel of Invention's type is counted");
+            p.seat.answerOpenWithDefaults();
+        } finally {
+            p.session.abort();
+        }
+    }
 }
