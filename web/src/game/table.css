@@ -135,6 +135,9 @@ button.zone-tile:hover .zt-card { outline: 2px solid var(--accent-2); }
   /* Taller by a peek for each card tucked under the deepest pile (SeatBoard sets --depth). */
   --rh: calc(var(--ch) * (1 + var(--peek, 0) * var(--depth, 0))); min-height: var(--rh);
   border-radius: 6px; transition: background .1s; background: rgb(255 255 255 / 1.5%);
+  /* Card stacks layer their cards (tapped ones up to z 100); keep that inside the row so it never
+     covers the hover preview, prompts or windows. */
+  isolation: isolate;
 }
 .battlefield.line { flex-direction: row; gap: 16px; }
 .battlefield.line .bf-row { flex: 1 1 0; min-width: 0; }
