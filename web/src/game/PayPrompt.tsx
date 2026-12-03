@@ -80,6 +80,13 @@ export function PayPrompt({ prompt, game, pool, note }: {
       <p className="pay-hint">
         {game.sent?.slow ? <Waiting text="Waiting for the game server…" className="" /> : prompt.ok.enabled ? "Or tap your mana sources yourself." : "Not enough untapped mana for Auto-pay. Tap sources yourself, or cancel."}
       </p>
+      {pay.helpers && <p className="pay-hint pay-helpers">{helperHint(pay.helpers)}</p>}
     </div>
   );
+}
+
+/** Convoke, improvise: your creatures or artifacts are mana sources for this one. */
+function helperHint(word: string) {
+  const what = word === "Convoke" ? "creature pays one mana of its color, or {1}" : word === "Improvise" ? "artifact pays {1}" : "creature or artifact pays {1}";
+  return `${word}: tapping an untapped ${what}. Click one to tap it, again to take it back.`;
 }

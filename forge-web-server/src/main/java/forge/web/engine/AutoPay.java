@@ -94,6 +94,10 @@ public final class AutoPay {
         }
         boolean combo = ctl instanceof WebPlayerController w && w.seat() != null && w.seat().combos().active();
         InputPayMana input = Payment.input(ctl);
+        List<String> helpers = help(ctl, me);
+        if (input == null || input.isPaid() || Payment.input(ctl) != input) {
+            return;   // the creatures or artifacts paid it all
+        }
         List<Tap> plan = combo ? null : plan(ctl, me, input);
         List<Tap> now = new ArrayList<>();
         List<Tap> later = new ArrayList<>();
@@ -116,7 +120,7 @@ public final class AutoPay {
                         tapped.add(t.source().card());
                     }
                 }
-                StringBuilder names = new StringBuilder();
+                StringBuilder names = new StringBuilder(String.join(", ", helpers));
                 for (Card c : tapped) {
                     names.append(names.length() == 0 ? "" : ", ").append(c.getName());
                 }
@@ -164,6 +168,9 @@ public final class AutoPay {
         Held h = input == null ? null : HELD.remove(input);
         if (h == null) {
             return false;
+        }
+        if (ctl instanceof WebPlayerController w) {
+            w.convoke().undoAuto(me);   // the creatures or artifacts it tapped to help pay
         }
         Game g = me.getGame();
         java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
@@ -249,7 +256,11 @@ public final class AutoPay {
 
     /** Pays what {@code me} is paying now; {@code fallback} is Forge's auto-pay. Call on Forge's UI thread. */
     public static void run(IGameController ctl, Player me, Runnable fallback) {
+        help(ctl, me);
         InputPayMana input = Payment.input(ctl);
+        if (input == null) {
+            return;   // the creatures or artifacts paid it all
+        }
         List<Tap> plan = plan(ctl, me, input);
         ManaCostBeingPaid cost = plan == null ? null : me.getPaidForSA().getManaCostBeingPaid();
         if (plan == null) {
@@ -263,6 +274,45 @@ public final class AutoPay {
     }
 
     /** What's left to pay, as single shards (W, U, B, R, G and generic), or null if it has others. */
+    /**
+     * Convoke, improvise: when your mana sources can't pay the rest, taps creatures or artifacts to help
+     * ({@link Convoke#autoHelp}) and finishes the payment if they paid it all. Their names. Forge's UI thread.
+     */
+    private static List<String> help(IGameController ctl, Player me) {
+        List<String> names = new ArrayList<>();
+        InputPayMana input = Payment.input(ctl);
+        if (!(ctl instanceof WebPlayerController w) || input == null || w.convoke().word(me) == null) {
+            return names;
+        }
+        java.util.Set<Integer> before = new java.util.HashSet<>(w.convoke().paid(me).keySet());
+        if (w.convoke().autoHelp(w, cost -> sourcesCanPay(ctl, me, cost)) == 0) {
+            return names;
+        }
+        for (Integer id : w.convoke().paid(me).keySet()) {
+            Card c = before.contains(id) ? null : me.getGame().findById(id);
+            if (c != null) {
+                names.add(c.getName());
+            }
+        }
+        input.showMessage();   // paid in full: Forge finishes the payment
+        return names;
+    }
+
+    /** Can your untapped mana sources pay {@code cost} by themselves? */
+    static boolean sourcesCanPay(IGameController ctl, Player me, ManaCostBeingPaid cost) {
+        if (cost.isPaid()) {
+            return true;
+        }
+        try {
+            Map<Byte, Integer> need = shards(cost);
+            UseLater later = ctl instanceof WebPlayerController w ? w.later() : null;
+            return need != null && plan(sources(me, me.getPaidForSA(), later), need) != null;
+        } catch (RuntimeException e) {
+            Logger.debug(e, "Couldn't plan the payment");
+            return false;
+        }
+    }
+
     static Map<Byte, Integer> shards(ManaCostBeingPaid cost) {
         Map<Byte, Integer> need = new LinkedHashMap<>();
         for (ManaCostShard s : cost.getDistinctShards()) {

@@ -10,6 +10,8 @@ export interface ManaChoiceOption {
   label?: string;
   /** What it costs you besides tapping ("1 damage to you"). */
   note?: string;
+  /** How it makes the mana when that isn't the card's own ability ("Convoke", "Improvise"). */
+  tag?: string;
   /** distribute: how much of each option; choose: the option's index. */
   answer: number[];
 }
@@ -22,6 +24,7 @@ export interface ManaOptionLike {
   cost?: string;
   label?: string;
   note?: string;
+  tag?: string;
 }
 
 const COLOR_NAMES: Record<string, string> = { White: "W", Blue: "U", Black: "B", Red: "R", Green: "G", Colorless: "C" };
@@ -63,7 +66,7 @@ export function combos(options: ManaOptionLike[], amount: number): ManaChoiceOpt
 export function singles(options: ManaOptionLike[]): ManaChoiceOption[] {
   return options.map((o, i) => {
     const cost = o.cost ?? (o.mana ? `{${o.mana}}` : "");
-    return { cost, answer: [i], ...(cost ? {} : { label: o.label ?? "?" }), ...(o.note ? { note: o.note } : {}) };
+    return { cost, answer: [i], ...(cost ? {} : { label: o.label ?? "?" }), ...(o.note ? { note: o.note } : {}), ...(o.tag ? { tag: o.tag } : {}) };
   });
 }
 

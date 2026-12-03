@@ -29,7 +29,11 @@ public final class Payment {
      * What you're paying for right now, or null when Forge isn't waiting for your mana. {@code pool}: the kinds of
      * floating mana (W U B R G C) that can pay some of it (colorless can't pay {W/U}, say).
      */
-    public record Info(String cost, String card, int cardId, String kind, List<Integer> sources, List<String> pool, String autoPaid) {
+    public record Info(String cost, String card, int cardId, String kind, List<Integer> sources, List<String> pool, String autoPaid,
+                       String helpers, java.util.Map<Integer, String> helped) {
+        public Info(String cost, String card, int cardId, String kind, List<Integer> sources, List<String> pool, String autoPaid) {
+            this(cost, card, cardId, kind, sources, pool, autoPaid, null, java.util.Map.of());
+        }
     }
 
     /** Forge's current input for this seat, if it's a mana payment. */
@@ -122,9 +126,20 @@ public final class Payment {
                 pool.add(sym);
             }
         }
+        // Convoke, improvise: the creatures or artifacts that can help pay are sources too.
+        String helpers = null;
+        java.util.Map<Integer, String> helped = java.util.Map.of();
+        if (ctl instanceof WebPlayerController w && (helpers = w.convoke().word(me)) != null) {
+            for (Integer id : w.convoke().sources(me)) {
+                if (!sources.contains(id)) {
+                    sources.add(id);
+                }
+            }
+            helped = w.convoke().paid(me);
+        }
         AutoPay.Held held = AutoPay.held(ctl);
         return new Info(cost.toString(), host == null ? "" : host.getName(), host == null ? 0 : host.getId(), kind, sources, pool,
-                held == null ? null : held.names());
+                held == null ? null : held.names(), helpers, helped);
     }
 
     /**

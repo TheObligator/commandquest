@@ -48,3 +48,10 @@ test("mana options the server spells out: several symbols, an ability's text, wh
     { cost: "", answer: [2], label: "{W/U}, {T}: Add {W}{W}." },
   ]);
 });
+
+test("a convoke option says how it pays, next to the card's own mana", () => {
+  assert.deepEqual(singles([{ mana: "G", cost: "{G}" }, { mana: "1", cost: "{1}", tag: "Convoke" }]), [
+    { cost: "{G}", answer: [0] },
+    { cost: "{1}", answer: [1], tag: "Convoke" },
+  ]);
+});

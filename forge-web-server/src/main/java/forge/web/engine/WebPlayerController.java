@@ -548,6 +548,34 @@ public class WebPlayerController extends PlayerControllerHuman {
         return id >= 0 && top != null && top.getId() == id;
     }
 
+    // ---- Convoke and improvise as part of paying (see Convoke) ----
+
+    private final Convoke convoke = new Convoke();
+
+    public Convoke convoke() {
+        return convoke;
+    }
+
+    /** No step of its own: while paying, the creatures or artifacts work like mana sources ({@link Convoke}). */
+    @Override
+    public Map<Card, forge.card.mana.ManaCostShard> chooseCardsForConvokeOrImprovise(SpellAbility sa, forge.card.mana.ManaCost manaCost,
+            CardCollectionView untappedCards, boolean artifacts, boolean creatures, Integer maxReduction) {
+        if (!restoring()) {
+            convoke.offer(sa, artifacts, creatures, maxReduction);
+        }
+        return new java.util.HashMap<>();
+    }
+
+    /** A click on a creature or artifact that can help pay (convoke, improvise) taps it for that; anything else is Forge's. */
+    @Override
+    public boolean selectCard(CardView cardView, List<CardView> others, forge.util.ITriggerEvent triggerEvent) {
+        Card card = cardView == null ? null : getGame().findById(cardView.getId());
+        if (card != null && convoke.click(this, card)) {
+            return true;
+        }
+        return super.selectCard(cardView, others, triggerEvent);
+    }
+
     @Override
     public boolean playChosenSpellAbility(SpellAbility chosenSa) {
         boolean forPlayer = chosenSa == auto;
@@ -561,6 +589,7 @@ public class WebPlayerController extends PlayerControllerHuman {
             playingAuto = false;
             auto = null;
         }
+        convoke.finished(chosenSa, played);
         if (!played) {
             forgetTargets(chosenSa);
         }

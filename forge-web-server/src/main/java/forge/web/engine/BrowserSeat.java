@@ -407,6 +407,18 @@ public final class BrowserSeat implements IRemote {
             info.sources().forEach(sources::add);
             ArrayNode usable = pay.putArray("pool");
             info.pool().forEach(usable::add);
+            if (info.helpers() != null) {
+                // Convoke, improvise: creatures or artifacts that help pay; each one tapped so far and what it paid.
+                pay.put("helpers", info.helpers());
+                ObjectNode helped = pay.putObject("helped");
+                info.helped().forEach((id, sym) -> helped.put(String.valueOf(id), sym));
+                // Forge enables Auto-pay only when mana sources alone can pay.
+                if (!prompt.path("ok").path("enabled").asBoolean() && info.autoPaid() == null
+                        && gui.getGameController(me) instanceof WebPlayerController w
+                        && w.convoke().couldHelp(p, cost -> AutoPay.sourcesCanPay(w, p, cost))) {
+                    prompt.set("ok", button(prompt.path("ok").path("label").asText("Auto"), true));
+                }
+            }
             if (info.autoPaid() != null) {
                 // Auto-paid mana waits in the pool: OK spends it, Cancel undoes it.
                 pay.put("autoPaid", info.autoPaid());
@@ -481,6 +493,7 @@ public final class BrowserSeat implements IRemote {
             if (live != null) {
                 SacUndo.annotate(live, live.getPlayer(me.getId()), view, rw);
                 ManaUndo.annotate(live, live.getPlayer(me.getId()), view);
+                convoked(live.getPlayer(me.getId()), view);
             }
             if (!searching.isEmpty()) {
                 ArrayNode s = view.putArray("searching"); // players whose library you may search
@@ -634,6 +647,23 @@ public final class BrowserSeat implements IRemote {
     }
 
     /** Lets this player search {@code ownerId}'s library, or ends that ({@code on} false). Returns whether it changed. */
+    /** Your creatures or artifacts tapped to help pay (convoke, improvise): {@code convoked} with the symbol each paid. */
+    private void convoked(Player p, ObjectNode view) {
+        WebPlayerController w = webController();
+        java.util.Map<Integer, String> paid = w == null || p == null ? java.util.Map.of() : w.convoke().paid(p);
+        if (paid.isEmpty()) {
+            return;
+        }
+        for (JsonNode pl : view.path("players")) {
+            for (JsonNode c : pl.path("battlefield")) {
+                String sym = paid.get(c.path("id").asInt());
+                if (sym != null) {
+                    ((ObjectNode) c).put("convoked", sym);
+                }
+            }
+        }
+    }
+
     public boolean letSearch(int ownerId, boolean on) {
         boolean changed = on ? searching.add(ownerId) : searching.remove(ownerId);
         if (changed) {
@@ -1458,6 +1488,11 @@ public final class BrowserSeat implements IRemote {
      * Null when any option isn't a mana ability. Game thread.
      */
     private List<ManaOpt> manaOptions(List<?> items) {
+        return manaOptions(items, 2);
+    }
+
+    /** {@link #manaOptions(List)}, null unless there are at least {@code least} options. */
+    private List<ManaOpt> manaOptions(List<?> items, int least) {
         Game g = game.get();
         if (g == null || me == null || items.isEmpty()) {
             return null;
@@ -1506,7 +1541,67 @@ public final class BrowserSeat implements IRemote {
         }
         // Colors in the usual order (W U B R G), then colorless; text-only options last.
         out.sort(java.util.Comparator.comparingInt(m -> m.mana().isEmpty() ? 99 : "WUBRGC".indexOf(m.mana().charAt(0)) & 0xff));
-        return out.size() > 1 ? out : null;
+        return out.size() >= least ? out : null;
+    }
+
+    /**
+     * "Which mana?" by a creature or artifact that can help pay (convoke, improvise: {@code word}): the
+     * mana its own abilities make ({@code own}) and the symbols tapping it for {@code word} pays
+     * ({@code pays}), one button each, by the card. Returns the picked mana ability (its color set) or
+     * {@link Convoke.Pay}; null when cancelled. Forge's UI thread.
+     */
+    public Object chooseHelperMana(Card card, List<forge.game.spellability.SpellAbility> own, List<Convoke.Pay> pays, String word) {
+        if (closed) {
+            return null;
+        }
+        GameView gv = gui == null ? null : gui.getGameView();
+        List<Object> picks = new ArrayList<>();
+        ObjectNode o = msg("ask");
+        o.put("kind", "choose");
+        o.put("message", "Which mana?");
+        o.put("mana", true);
+        o.put("min", 0);
+        o.put("max", 1);
+        if (gv != null) {
+            o.set("card", views.card(gv, card.getView(), me));
+        }
+        ArrayNode arr = o.putArray("options");
+        List<ManaOpt> mine = own.isEmpty() ? List.of() : manaOptions(own.stream().map(forge.game.spellability.SpellAbility::getView).toList(), 1);
+        if (mine == null) {
+            mine = own.stream().map(sa -> new ManaOpt(sa.getView(), sa, "", "", sa.getDescription(), null)).toList();
+        }
+        for (ManaOpt m : mine) {
+            ObjectNode e = arr.addObject();
+            e.put("label", m.label());
+            e.put("mana", m.mana());
+            if (!m.mana().isEmpty()) {
+                e.put("cost", "{" + String.join("}{", m.mana().split("")) + "}");
+            }
+            if (m.harm() != null) {
+                e.put("note", m.harm());
+            }
+            picks.add(m);
+        }
+        for (Convoke.Pay p : pays) {
+            ObjectNode e = arr.addObject();
+            e.put("label", word + ": pay {" + p.symbol() + "}");
+            e.put("mana", p.symbol());
+            e.put("cost", "{" + p.symbol() + "}");
+            e.put("tag", word);
+            picks.add(p);
+        }
+        Object answer = waitFor(o, picks, null);
+        if (!(answer instanceof Integer i) || i < 0 || i >= picks.size()) {
+            return null;
+        }
+        Object pick = picks.get(i);
+        if (pick instanceof ManaOpt m) {
+            if (m.sa() != null && !m.choice().isEmpty() && m.sa().getManaPart() != null) {
+                m.sa().getManaPart().setExpressChoice(m.choice());
+            }
+            return m.sa();
+        }
+        return pick;
     }
 
     private ArrayNode options(GameView gv, List<?> items, FSerializableFunction<Object, String> display) {
@@ -1659,6 +1754,12 @@ public final class BrowserSeat implements IRemote {
                 } else if (ask.path("cancel").asBoolean()) {
                     p.answer().complete(null);
                 }
+                return;
+            }
+            if (kind.equals("choose")) {
+                // one of our own questions (chooseHelperMana): the option's index, or nothing
+                int i = choice != null && choice.isArray() && choice.size() == 1 ? choice.get(0).asInt(-1) : -1;
+                p.answer().complete(i >= 0 && p.options() != null && i < p.options().size() ? (Object) i : null);
                 return;
             }
             if (kind.equals("piles")) {

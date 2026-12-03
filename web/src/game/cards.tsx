@@ -276,6 +276,11 @@ export function CardBadges({ card }: { card: CardView }) {
       <GainedMarks gained={card.gained?.filter((g) => !g.mutateTrigger)} own={card.keywords} affected={card.affected} battlefield={card.zone === "battlefield"} textCovered={card.abilityText !== undefined} />
       <ChangedMarks card={card} />
       {card.undoMana && <span className="undo-mana" title="Click to untap it: its mana hasn't been spent">↺</span>}
+      {card.convoked && (
+        <span className="convoked" title={`Tapped to pay {${card.convoked}}. Click it to take it back.`}>
+          <ManaCost cost={`{${card.convoked}}`} font />
+        </span>
+      )}
       {card.ghost && <span className="undo-mana" title={ghostHint(card)}>↺</span>}
       {card.commander && <span className="crown" title="Commander">♛</span>}
       {card.ringBearer && <span className="ring-bearer" title="Ring-bearer: the Ring tempted its controller and they chose it">💍</span>}

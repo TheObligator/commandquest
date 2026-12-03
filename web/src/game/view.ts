@@ -252,6 +252,8 @@ export interface CardView {
   blockingIds?: number[];
   /** Live games: you tapped it for mana that's still unspent in your pool; clicking it untaps it and takes that mana back. */
   undoMana?: boolean;
+  /** Tapped to help pay what you're paying for (convoke, improvise): the symbol it paid ("G", "1"). Click it to take it back. */
+  convoked?: string;
   /**
    * Live games: a faded copy of your Treasure (Lotus Petal…) sacrificed for mana that's still unspent, where it was.
    * Clicking it takes that back: "free" at once, "rewind" (it set something off) as a rewind, by the game's rules.
@@ -565,7 +567,7 @@ export function landGroup(c: CardView): string | null {
 
 function pileKey(c: CardView): string {
   if (c.hidden || c.commander || c.tucked?.length || c.ghost) return `#${c.id}`;
-  return JSON.stringify([c.name, !!c.tapped, !!c.token, c.copyOf ?? null, c.original?.name ?? null, !!c.sick, c.power, c.toughness, c.damage ?? 0, c.counters ?? null, c.attacking ?? null, c.attackingCard ?? null, c.blocking ?? null, c.blockingIds ?? null, c.gained?.map((g) => g.text) ?? null, c.affected?.map((a) => a.text) ?? null, c.keywords?.map((g) => g.text) ?? null, !!c.undoMana, !!c.phasedOut, c.goadedBy ?? null, !!c.suspected, !!c.saddled, !!c.exerted]);
+  return JSON.stringify([c.name, !!c.tapped, !!c.token, c.copyOf ?? null, c.original?.name ?? null, !!c.sick, c.power, c.toughness, c.damage ?? 0, c.counters ?? null, c.attacking ?? null, c.attackingCard ?? null, c.blocking ?? null, c.blockingIds ?? null, c.gained?.map((g) => g.text) ?? null, c.affected?.map((a) => a.text) ?? null, c.keywords?.map((g) => g.text) ?? null, !!c.undoMana, c.convoked ?? null, !!c.phasedOut, c.goadedBy ?? null, !!c.suspected, !!c.saddled, !!c.exerted]);
 }
 
 /**

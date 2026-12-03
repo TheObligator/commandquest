@@ -51,8 +51,9 @@ export function ManaChoice({ choice, anchorId, onPick, onCancel }: {
       <div className="mana-choice-btns">
         {choice.choices.map((c, i) => (
           <button key={i} className={`mana-choice-btn${c.cost ? "" : " text"}`} autoFocus={i === 0}
-            title={`${c.cost ? `Add ${c.cost}` : c.label}${c.note ? ` (costs you ${c.note})` : ""}`} onClick={() => onPick(c.answer)}>
+            title={c.tag ? `${c.tag}: tap it to pay ${c.cost}` : `${c.cost ? `Add ${c.cost}` : c.label}${c.note ? ` (costs you ${c.note})` : ""}`} onClick={() => onPick(c.answer)}>
             {c.cost ? <ManaCost cost={c.cost} font /> : <span><SymText text={c.label ?? ""} /></span>}
+            {c.tag && <small className="mana-choice-tag">{c.tag}</small>}
             {c.note && <small className="mana-choice-note">{c.note}</small>}
           </button>
         ))}

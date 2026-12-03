@@ -87,6 +87,10 @@ export interface LivePay {
    * Cancel undoes the taps.
    */
   autoPaid?: string;
+  /** Convoke, improvise or waterbend: your creatures or artifacts can help pay ("Convoke"…); they're in `sources`. */
+  helpers?: string;
+  /** The ones tapped to help so far: card id → the symbol it paid. */
+  helped?: Record<string, string>;
 }
 
 export interface AskOption {
@@ -97,6 +101,8 @@ export interface AskOption {
   mana?: string;
   /** distribute: the most this option may get. */
   max?: number;
+  /** A mana option made another way than the card's own ability ("Convoke", "Improvise"). */
+  tag?: string;
   /** damage: how much damage destroys it (the defender: life, poison left, loyalty or defense; only shown). */
   lethal?: number;
   /** damage: the player or permanent being attacked, which trample damage goes to. */

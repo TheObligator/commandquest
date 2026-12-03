@@ -430,6 +430,7 @@ dialog.zone-viewer { width: min(980px, calc(100vw - 32px)); max-height: 86vh; ba
 .slot.ghost { cursor: pointer; }
 .slot.ghost .bf-card { outline: 2px dashed #e0a84f; outline-offset: 2px; border-radius: 6px; }
 .slot.ghost .bf-card > :not(.undo-mana) { opacity: .42; filter: grayscale(.4); }
+.convoked { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: grid; place-items: center; padding: 3px; border-radius: 50%; background: rgb(20 16 8 / 85%); border: 1.5px solid #7fd1ff; box-shadow: 0 1px 5px rgb(0 0 0 / 60%); pointer-events: none; font-size: max(12px, calc(var(--cw) * .2)); }
 .undo-mana { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: grid; place-items: center; width: max(16px, calc(var(--cw) * .3)); aspect-ratio: 1; border-radius: 50%; background: rgb(20 16 8 / 85%); border: 1.5px solid #e0a84f; color: #ffd48a; font-weight: 800; font-size: max(10px, calc(var(--cw) * .2)); box-shadow: 0 1px 5px rgb(0 0 0 / 60%); pointer-events: none; }
 .pt-ov.down { color: #ff8f8f; border-color: rgb(255 143 143 / 55%); }
 /* Toughness left after the damage marked on it this turn. */
@@ -839,6 +840,7 @@ button.sb-mana:hover { background: rgb(255 210 122 / 18%); }
 .mana-choice-btn:hover, .mana-choice-btn:focus-visible { border-color: #e0a84f; background: #3a2d1b; }
 .mana-choice-btn .sym { width: 22px; height: 22px; }
 .mana-choice-btn { flex-direction: column; gap: 2px; }
+.mana-choice-tag { font-size: .65rem; color: #7fd1ff; letter-spacing: .04em; }
 .mana-choice-btn.text { max-width: 220px; font-size: .8rem; color: #f0e2c4; text-align: left; align-items: flex-start; }
 .mana-choice-btn.text .sym { width: 14px; height: 14px; }
 .mana-choice-note { font-size: .66rem; color: #ff9a8a; white-space: nowrap; }
