@@ -56,7 +56,8 @@ const NAME_SHOW = 0.2;
 /** The space between cells: wider on the lands row, so the groups of lands stand apart. */
 const gapOf = (row: Row, cw: number) => (row === 2 ? CARD_GAP + Math.round(cw * 0.15) : CARD_GAP);
 
-/** Where each pile of a cell goes: `x` from the cell's left edge; `low` for a tapped card in a stack. */
+/** Where each pile of a cell goes: `x` from the cell's left edge; `low` for a tapped card in a stack
+ * (on the lands row every tapped land sits low, so lone ones line up with the stacks). */
 interface Placed {
   pile: Pile;
   x: number;
@@ -561,7 +562,7 @@ function Battlefield(props: Parameters<typeof SeatBoard>[0] & { isMe: boolean; h
           >
             {previewing
               ? ghosts[r].map(({ pile: g, x, low, bumped }) => (
-                  <div key={`ghost-${g.key}`} className={["slot", "bf-preview", g.cards[0].tapped && "tapped", low && "low", bumped && "bumped"].filter(Boolean).join(" ")} style={{ gridColumn: g.col + 1, marginLeft: x }} aria-hidden>
+                  <div key={`ghost-${g.key}`} className={["slot", "bf-preview", g.cards[0].tapped && "tapped", (low || (r === 2 && g.cards[0].tapped)) && "low", bumped && "bumped"].filter(Boolean).join(" ")} style={{ gridColumn: g.col + 1, marginLeft: x }} aria-hidden>
                     <div className="bf-card"><CardFace card={g.cards[0]} asToken /></div>
                   </div>
                 ))
@@ -591,7 +592,7 @@ function Battlefield(props: Parameters<typeof SeatBoard>[0] & { isMe: boolean; h
               return (
                 <div
                   key={pile.key}
-                  className={["slot", inStack && "in-stack", at.low && "low", c.tucked?.length && "stacked", c.tapped && "tapped", c.phasedOut && "phased", c.goadedBy?.length && "goaded", anySelectable && "selectable", anyChosen && "chosen", c.ghost && "ghost", leaving.has(c.id) && "leaving", props.playable?.has(c.id) && "playable", marked && "marked", canAttack && (blockMode ? "can-block" : "can-attack"), blockable && "block-target", over && (blockMode ? "block-over" : "attack-over")].filter(Boolean).join(" ")}
+                  className={["slot", inStack && "in-stack", (at.low || (r === 2 && c.tapped)) && "low", c.tucked?.length && "stacked", c.tapped && "tapped", c.phasedOut && "phased", c.goadedBy?.length && "goaded", anySelectable && "selectable", anyChosen && "chosen", c.ghost && "ghost", leaving.has(c.id) && "leaving", props.playable?.has(c.id) && "playable", marked && "marked", canAttack && (blockMode ? "can-block" : "can-attack"), blockable && "block-target", over && (blockMode ? "block-over" : "attack-over")].filter(Boolean).join(" ")}
                   style={{ gridColumn: pile.col + 1, marginLeft: at.x || undefined, zIndex: inStack ? at.z : undefined, "--k": c.tucked?.length ?? 0, "--goad": c.goadedBy?.length ? props.colorOf(c.goadedBy[0]) : undefined } as React.CSSProperties}
                   data-card-ids={pile.cards.map((x) => x.id).join(" ")}
                   draggable={isMe && !canAttack && !c.ghost}

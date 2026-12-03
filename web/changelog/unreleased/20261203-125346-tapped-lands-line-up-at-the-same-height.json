@@ -1,0 +1,6 @@
+{
+  "category": "fixed",
+  "title": "Tapped lands line up at the same height",
+  "date": "2026-12-03T12:53:46.674Z",
+  "body": "A tapped land on its own now sits at the bottom of the lands row like the tapped lands in a stack, instead of higher up."
+}
