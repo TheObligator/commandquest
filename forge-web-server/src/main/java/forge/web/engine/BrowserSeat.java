@@ -1011,6 +1011,14 @@ public final class BrowserSeat implements IRemote {
                 if (chosen != null) {
                     return chosen;
                 }
+                if (options.isEmpty()) {
+                    // Paying mana with a card that can't make any now (a tapped Treasure): Forge still asks,
+                    // with nothing to pick. Say why instead of leaving an empty question open.
+                    String name = a[0] instanceof CardView host ? host.getCurrentState().getOracleName() : "That card";
+                    boolean tapped = a[0] instanceof CardView host && host.isTapped();
+                    notice(tapped ? name + " is tapped, so it can't make mana now." : name + " can't make mana right now.");
+                    return null;
+                }
                 if (options.size() == 1) {
                     return options.get(0); // you clicked the card to do the only thing it can do
                 }

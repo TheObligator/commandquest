@@ -598,6 +598,10 @@ public class WebPlayerController extends PlayerControllerHuman {
                 && !(part instanceof CostPayLife && player.getLife() - part.getAbilityAmount(sa) < KEEP_LIFE)) {
             return true;
         }
+        // A Treasure or Lotus Petal clicked for mana: sacrificing it is what the click was for.
+        if (part instanceof forge.game.cost.CostSacrifice && part.payCostFromSource() && sa.isManaAbility()) {
+            return true;
+        }
         return super.confirmPayment(part, question, sa);
     }
 
