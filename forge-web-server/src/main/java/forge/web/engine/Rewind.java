@@ -51,15 +51,16 @@ public final class Rewind {
     static final String REWOUND = "Rewound to ";
     /** Saved points kept at most, and the heap their history may pin (oldest dropped first). */
     private static final int MAX_POINTS = 800;
-    private static final long MAX_BYTES = Math.min(512L << 20, Runtime.getRuntime().maxMemory() / 6);
+    private static final long MAX_BYTES = Math.min(128L << 20, Runtime.getRuntime().maxMemory() / 6);
 
     /**
      * A saved moment: a player was about to get priority. {@code knew}: how many times each player had learned
      * something hidden by then ({@link #learned}). {@code actor}: who acted right after it (cast a spell, activated an
-     * ability, played a land, declared attackers or blockers), if anyone did.
+     * ability, played a land, declared attackers or blockers), if anyone did. {@code holder}: who was getting
+     * priority. Several points share one {@code memento} when only priority moved on between them.
      */
     private record Point(int id, GameMemento memento, int logSize, int turn, PhaseType phase, String turnPlayer,
-            String priorityPlayer, CombatState combat, java.util.Map<Player, Integer> knew, Player[] actor) {
+            String priorityPlayer, CombatState combat, java.util.Map<Player, Integer> knew, Player[] actor, Player holder) {
         boolean sameStep(int t, PhaseType p) {
             return turn == t && phase == p;
         }
@@ -119,6 +120,45 @@ public final class Rewind {
     private int nextId = 1;
     /** Something happened since the newest point. */
     private volatile boolean dirty = true;
+    /** The game log's size when a priority was last looked at: things done by hand are only in the log. */
+    private int logMark = -1;
+
+    /**
+     * Forge's "who has priority". Passing priority changes nothing else, so that moment is the newest save with this
+     * set ({@link #onPriority}) instead of another walk through the whole game, which is most of what rewinding costs.
+     * Null if Forge no longer has the field: then every priority is saved in full.
+     */
+    private static final java.lang.reflect.Field PRIORITY = priorityField();
+
+    private static java.lang.reflect.Field priorityField() {
+        try {
+            java.lang.reflect.Field f = PhaseHandler.class.getDeclaredField("pPlayerPriority");
+            f.setAccessible(true);
+            return f.getType() == Player.class ? f : null;
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            Logger.warn(e, "Rewind: can't set who has priority, so every priority is saved in full");
+            return null;
+        }
+    }
+
+    private static final StackWalker STACK = StackWalker.getInstance();
+
+    /**
+     * Is the event being announced Forge's check before someone gets priority? It works every card's stats out
+     * again there and says they changed even when nothing came of it; anything that did change them (a creature
+     * dying, a trigger) has an event of its own. The same event from anywhere else is a real change.
+     */
+    private static boolean beforePriority() {
+        return STACK.walk(frames -> frames.limit(40).anyMatch(f -> f.getMethodName().equals("checkStateBasedEffects")
+                && f.getClassName().equals(PhaseHandler.class.getName())));
+    }
+
+    /** How many times the whole game has been saved (tests). */
+    private int fullSaves;
+
+    synchronized int fullSaves() {
+        return fullSaves;
+    }
     /** Between the start and end events of a restore: its own events aren't changes. */
     private volatile boolean restoring;
     private int lostPlayers;
@@ -181,7 +221,9 @@ public final class Rewind {
             onPriority();
             return;
         }
-        dirty = true;
+        if (PRIORITY == null || !(ev instanceof forge.game.event.GameEventCardStatsChanged) || !beforePriority()) {
+            dirty = true;
+        }
         if (ev instanceof forge.game.event.GameEventSpellAbilityCast c && !c.si().isTrigger()) {
             acted(c.si().getActivatingPlayer());
         } else if (ev instanceof forge.game.event.GameEventLandPlayed l) {
@@ -352,14 +394,22 @@ public final class Rewind {
             if (held && last != null && last.turn() == ph.getTurn()) {
                 return;
             }
-            if (!dirty && last != null && last.sameStep(ph.getTurn(), ph.getPhase())) {
-                return;   // only priority moved on: rewinding to the newest point gives the same game
+            int logSize = game.getGameLog().size();
+            boolean same = !dirty && logSize == logMark && last != null && last.sameStep(ph.getTurn(), ph.getPhase());
+            logMark = logSize;
+            Player holder = ph.getPriorityPlayer();
+            if (same && (PRIORITY == null || holder == null || holder == last.holder())) {
+                return;   // the very same moment: rewinding to the newest point gives the same game
             }
             try {
-                GameMemento m = recorder.capture(game);
-                points.add(new Point(nextId++, m, game.getGameLog().size(), ph.getTurn(), ph.getPhase(),
-                        name(ph.getPlayerTurn()), name(ph.getPriorityPlayer()), CombatState.of(ph.getCombat()),
-                        java.util.Map.copyOf(learned), new Player[1]));
+                // Only priority moved on: the same game as the newest point, with someone else about to act.
+                GameMemento m = same ? last.memento() : recorder.capture(game);
+                if (!same) {
+                    fullSaves++;
+                }
+                points.add(new Point(nextId++, m, logSize, ph.getTurn(), ph.getPhase(),
+                        name(ph.getPlayerTurn()), name(holder), CombatState.of(ph.getCombat()),
+                        java.util.Map.copyOf(learned), new Player[1], holder));
                 dirty = false;
             } catch (RuntimeException | OutOfMemoryError e) {
                 Logger.warn(e, "Couldn't save the game for rewinding");
@@ -397,8 +447,12 @@ public final class Rewind {
 
     private long retainedBytes() {
         long n = recorder.liveBytes();
+        GameMemento counted = null;
         for (Point p : points) {
-            n += p.memento().retainedBytes();
+            if (p.memento() != counted) {   // (points that share a save are next to each other)
+                counted = p.memento();
+                n += counted.retainedBytes();
+            }
         }
         return n;
     }
@@ -420,7 +474,11 @@ public final class Rewind {
         boolean ok;
         try {
             ok = target.memento().restore();
-        } catch (RuntimeException e) {
+            if (ok && PRIORITY != null && target.holder() != null && !target.holder().hasLost()
+                    && game.getPhaseHandler().getPriorityPlayer() != target.holder()) {
+                PRIORITY.set(game.getPhaseHandler(), target.holder());   // a point that shares an earlier save
+            }
+        } catch (RuntimeException | IllegalAccessException e) {
             Logger.error(e, "Rewind failed");
             ok = false;
         }
@@ -442,6 +500,7 @@ public final class Rewind {
                 game.getGameLog().truncateTo(target.logSize());
                 game.getGameLog().add(GameLogEntryType.INFORMATION,
                         REWOUND + logLabel(req.target) + " (asked by " + name(req.by) + ").");
+                logMark = game.getGameLog().size();
                 say("Rewound: " + req.target.label());
             }
         }

@@ -174,6 +174,97 @@ public class RewindTest {
     }
 
     /**
+     * Passing priority changes nothing but who has it, so that moment shares the save before it instead of the whole
+     * game being saved again. Going back to it still gives priority to whoever had it then: you tap a land in the
+     * AI's turn and take that back, and it's you who may act again, not the AI.
+     */
+    @Test(timeOut = 240_000)
+    public void aMomentThatSharesASaveGivesPriorityBackToWhoHadIt() throws Exception {
+        MyRandom.setRandom(new Random(5));
+        GameSessionTest.ScriptedBrowser browser = new GameSessionTest.ScriptedBrowser();
+        GameSession session = GameSession.startCommander(List.of(
+                new GameSession.Seat("You", deck("Isamaru, Hound of Konda", "Plains"), browser),
+                new GameSession.Seat("AI 1", deck("Krenko, Mob Boss", "Mountain"), null)), 3);
+        try {
+            Rewind rewind = session.rewind();
+            int landTurn = -1;
+            boolean done = false;
+            long deadline = System.currentTimeMillis() + 180_000;
+            while (System.currentTimeMillis() < deadline && !done) {
+                Object[] prompt = browser.buttonPrompts.poll(5, TimeUnit.SECONDS);
+                GameView gv = session.view();
+                Assert.assertFalse(gv == null || gv.isGameOver(), "game still going");
+                if (prompt == null || browser.me == null || !browser.me.contains((PlayerView) prompt[0])) {
+                    continue;
+                }
+                PlayerView me = (PlayerView) prompt[0];
+                IGameController ctl = session.controller("You", me);
+                Game game = session.game();
+                Player mine = game.getPlayer(me.getId());
+                boolean myTurn = me.equals(gv.getPlayerTurn());
+                if (myTurn && gv.getPhase() == PhaseType.MAIN1 && landTurn != gv.getTurn() && me.getHand() != null) {
+                    CardView land = null;
+                    for (CardView c : me.getHand()) {
+                        if (c.getCurrentState().getType().isLand()) {
+                            land = c;
+                        }
+                    }
+                    if (land != null) {
+                        landTurn = gv.getTurn();
+                        CardView play = land;
+                        FThreads.invokeInEdtLater(() -> ctl.selectCard(play, null, null));
+                        continue;
+                    }
+                }
+                CardView plains = null;
+                if (me.getBattlefield() != null) {
+                    for (CardView c : me.getBattlefield()) {
+                        if (!c.isTapped()) {
+                            plains = c;
+                        }
+                    }
+                }
+                boolean theirMain = !myTurn && gv.getPhase() == PhaseType.MAIN2 && game.getStack().isEmpty()
+                        && game.getPhaseHandler().getPriorityPlayer() == mine;
+                if (!theirMain || plains == null) {
+                    GameSessionTest.pass(ctl);
+                    continue;
+                }
+                // The AI passed in its second main phase: your priority shares the AI's save.
+                int turn = gv.getTurn();
+                int saves = rewind.fullSaves();
+                int point = rewind.newestPoint();
+                Assert.assertTrue(saves < point, "moments share saves: " + saves + " saves for " + point + " moments");
+                int id = plains.getId();
+                CardView tap = plains;
+                browser.buttonPrompts.clear();
+                FThreads.invokeInEdtLater(() -> ctl.selectCard(tap, null, null));
+                waitFor("the Plains tapped", () -> game.findById(id).isTapped());
+                Rewind.Option back = rewind.options(mine).get(0);
+                Assert.assertEquals(back.point(), point, "your priority before the tap: " + rewind.options(mine));
+                List<String> gotPriority = new java.util.concurrent.CopyOnWriteArrayList<>();
+                game.subscribeToEvents(new Object() {
+                    @com.google.common.eventbus.Subscribe
+                    public void on(forge.game.event.GameEventPlayerPriority ev) {
+                        gotPriority.add(ev.priority().getName());
+                    }
+                });
+                Assert.assertNull(rewind.request(mine, back.point()), "the AI agrees: done at once");
+                waitFor("the Plains untapped", () -> !game.findById(id).isTapped());
+                waitFor("your prompt again", () -> browser.buttonPrompts.peek() != null);
+                Assert.assertSame(game.getPhaseHandler().getPriorityPlayer(), mine, "it's you who may act again");
+                Assert.assertFalse(gotPriority.contains("AI 1"), "the AI wasn't given priority first: " + gotPriority);
+                Assert.assertEquals(session.view().getPhase(), PhaseType.MAIN2, "same step");
+                Assert.assertEquals(session.view().getTurn(), turn, "same turn");
+                done = true;
+            }
+            Assert.assertTrue(done, "took a tap back in the AI's turn");
+        } finally {
+            session.abort();
+        }
+    }
+
+    /**
      * Undoing a creature spell that has resolved takes back casting it (the spell resolving isn't an action): it's
      * back in the command zone and the land that paid for it is untapped, not on the stack about to resolve again.
      */

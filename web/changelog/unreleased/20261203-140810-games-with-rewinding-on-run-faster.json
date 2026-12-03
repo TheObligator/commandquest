@@ -1,0 +1,6 @@
+{
+  "category": "improved",
+  "title": "Games with rewinding on run faster",
+  "date": "2026-12-03T14:08:10.059Z",
+  "body": "The server saves the game for rewinding about a third as often, so turns go by quicker, most of all against AI players. Rewinding works as before."
+}

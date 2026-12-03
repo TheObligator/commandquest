@@ -91,7 +91,18 @@ changed, so a moment costs memory in proportion to what happened, not to the siz
 Each saved moment is an entry on the timeline, labelled with what happened right after it from the
 game log ("Before: AI 1 cast Lightning Bolt"), grouped by turn and step in the rail. Moments
 outside the host's level are dropped as the game goes on, and the history is capped at 800
-moments or about 1/6 of the server's heap, whichever comes first.
+moments or 128 MB (less on a small heap: 1/6 of it), whichever comes first. A four-player game
+with precons kept under 25 MB through 24 turns.
+
+Saving walks the whole game, which is most of what rewinding costs (about 20 ms a save in a
+four-player game, half the game thread's time when every priority was saved). So a priority where
+nothing changed but who holds it isn't saved again: that moment shares the save before it and
+notes who held priority, and a rewind to it puts that save back and then gives priority to that
+player (`PhaseHandler.pPlayerPriority`, set by reflection; if Forge renames it, every priority is
+saved in full as before). That's about two moments in three. "Nothing changed" means no game event
+and no new log line since the last moment, leaving out the `GameEventCardStatsChanged` that Forge's
+check before each priority (`PhaseHandler.checkStateBasedEffects`) fires whether or not anything
+came of it.
 
 A player leaving the game clears the timeline: Forge has already cleaned up after them, so no
 rewind goes back past that.
@@ -121,7 +132,7 @@ After a rewind:
 Forge's own undo (`UndoManager`, the "Undo" button) is for one person against the AI and is
 switched off (`ForgeEngine` sets `UI_UNDO_MODE` to Off). `Rewind` takes its place without changing
 any upstream code: it listens to the game's events (`GameEventPlayerPriority`) and uses Forge's
-public memento API.
+public memento API (plus the one private field above).
 
 ## See also
 
