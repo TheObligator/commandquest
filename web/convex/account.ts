@@ -10,6 +10,7 @@ import { unlink } from "./replays";
 import { leaveCurrent } from "./tables";
 import { internal } from "./_generated/api";
 import { purgeUserSocial } from "./social";
+import { purgeUserFeedback } from "./feedback";
 
 /** What deleting your account would take with it, for the confirm dialog. */
 export const summary = query({
@@ -27,7 +28,7 @@ export const summary = query({
 /**
  * Deletes the signed-in user and everything that's theirs: decks (with their combos, and later their
  * comments, likes and changelog), their likes, favorites and comments on others' decks, folders,
- * packages, settings, stop presets, their hold on replays (a replay goes once nobody keeps it), their
+ * packages, settings, stop presets, feedback they sent, their hold on replays (a replay goes once nobody keeps it), their
  * seat at a table (as if they left: the host passes on, an empty table goes), and their sign-in
  * accounts and sessions. The client signs out afterwards.
  */
@@ -61,6 +62,7 @@ export const deleteAccount = mutation({
 
     // Convex Auth's rows. Its rate limits are keyed by email and expire on their own; PKCE verifiers
     // aren't linked to a user.
+    await purgeUserFeedback(ctx, userId);
     for (const account of await ctx.db.query("authAccounts").withIndex("userIdAndProvider", (q) => q.eq("userId", userId)).collect()) {
       for (const code of await ctx.db.query("authVerificationCodes").withIndex("accountId", (q) => q.eq("accountId", account._id)).collect()) {
         await ctx.db.delete(code._id);

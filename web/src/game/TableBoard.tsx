@@ -208,6 +208,8 @@ export function TableBoard(props: {
   /** The game's own menu (layout, full screen, concede…): on the board's and the background's
    *  right-click menus, and the ☰ button. Live games, where the page has no toolbar. */
   gameMenu?: MenuSection[];
+  /** Live games: "Report a problem with this card…" at the end of a card's right-click menu (src/feedback/). */
+  onReportCard?: (card: CardView) => void;
   /** Live games, while you declare attackers: your creatures that can attack, and what to do when
    *  you drag them to a player or planeswalker (or back to your board: null). Declaring blockers
    *  (mode "block"): your creatures that can block, the attackers they can block (`targets`), and
@@ -394,14 +396,17 @@ export function TableBoard(props: {
     // Card details first, like a card's own menu at a paper table: what it says and what's on it.
     const first: MenuSection[] =
       t.kind === "card" && !t.card.hidden ? [{ items: [{ label: "📖 Card details", onSelect: () => setInspect((t as { card: CardView }).card) }] }] : [];
+    const onReport = props.onReportCard;
+    const report: MenuSection[] =
+      t.kind === "card" && !t.card.hidden && onReport ? [{ items: [{ label: "🐞 Report a problem with this card…", onSelect: () => onReport((t as { card: CardView }).card) }] }] : [];
     const part = props.menuFor?.(t);
     if (part instanceof Promise) {
       setMenu({ ...base, sections: [...first, ...own], loading: true });
       void part.then((p) => {
-        if (menuSeq.current === seq) setMenu({ ...base, sections: [...first, ...p.sections, ...own, ...game], note: p.note });
+        if (menuSeq.current === seq) setMenu({ ...base, sections: [...first, ...p.sections, ...own, ...game, ...report], note: p.note });
       });
     } else {
-      setMenu({ ...base, sections: [...first, ...(part?.sections ?? []), ...own, ...game], note: part?.note });
+      setMenu({ ...base, sections: [...first, ...(part?.sections ?? []), ...own, ...game, ...report], note: part?.note });
     }
   };
 

@@ -1,4 +1,5 @@
 // Tiny DOM helpers so views can be written without a framework.
+import { noteError } from "./feedback/store";
 
 type Child = Node | string | number | false | null | undefined | Child[];
 type Attrs = Record<string, unknown>;
@@ -87,6 +88,7 @@ export function dismissToastAction() {
 let toastTimer: number | undefined;
 /** `action`: a button in the message, e.g. Undo. */
 export function toast(message: string, kind: "info" | "error" = "info", action?: { label: string; run: () => void }) {
+  if (kind === "error") noteError(`Shown to the player: ${message}`);
   let el = document.querySelector<HTMLDivElement>("#toast");
   if (!el) {
     el = h("div", { id: "toast", role: "status" });

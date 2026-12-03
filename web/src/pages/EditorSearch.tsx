@@ -8,6 +8,7 @@ import { plainFits, type IdentityRules } from "../cardsearch";
 import { useCardSupport } from "../cardsupport";
 import { CardImg } from "../components/CardImg";
 import { CardMenu } from "../components/CardMenu";
+import { openFeedback } from "../feedback/store";
 import { FlipButton, useFlips } from "../components/FlipButton";
 import { BusyLabel, CardSkeletons, ScryfallWaiting, Spinner, Waiting } from "../components/Spinner";
 import { cardLegality, fitsIdentity, isCommanderEligible } from "../formats/conquest";
@@ -589,6 +590,7 @@ export function SearchResults(props: {
                   },
                 ],
               },
+              { items: [{ label: "🐞 Report a problem with this card…", onSelect: () => openFeedback({ card: { name: c.name, scryfallId: c.id, where: "In card search" } }) }] },
             ]}
           />
           <InfoButton label={`Details for ${c.name}`} onClick={details} />

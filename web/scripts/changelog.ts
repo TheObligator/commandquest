@@ -6,6 +6,7 @@
 //       Promotes staging to production: rolls the unreleased entries into the next version
 //       (src/changelog.ts nextVersion), commits that to staging, pushes staging, then fast-forwards
 //       production and tags the version. Run it from a clean checkout of origin/staging.
+//       Then reports fixed for this release (npm run feedback) are marked fixed, telling their players.
 //   npm run changelog:check
 //       Fails when unreleased entries exist (CI runs it on production pushes, so a bare
 //       `git push origin staging:production` that skipped the release step doesn't deploy).
@@ -14,6 +15,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { releaseFixed } from "./feedback.ts";
 import {
   CATEGORIES,
   cutRelease,
@@ -136,6 +138,12 @@ function release(args: string[]) {
   run("push", "origin", "HEAD:production");
   run("push", "origin", `v${version}`);
   console.log(`\nReleased v${version}. Both sites deploy from it: watch the Web workflow runs.`);
+  // Players whose reports this release fixes get told on their next visit (docs/feedback.md).
+  try {
+    releaseFixed();
+  } catch (e) {
+    console.log(`Couldn't mark fixed feedback on production (${(e as Error).message.split("\n")[0]}): run \`npm run feedback -- release\`.`);
+  }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

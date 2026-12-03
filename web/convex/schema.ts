@@ -337,6 +337,49 @@ export default defineSchema({
     at: v.number(),
   }).index("by_table", ["tableId", "at"]),
 
+  /**
+   * Bug reports, feature requests and suggestions from the Feedback popup (convex/feedback.ts,
+   * docs/feedback.md). Read and closed with `npm run feedback` in web/.
+   */
+  feedback: defineTable({
+    userId: v.id("users"),
+    /** Their display name when they sent it. */
+    author: v.string(),
+    kind: v.union(v.literal("bug"), v.literal("feature"), v.literal("suggestion")),
+    title: v.string(),
+    body: v.string(),
+    /** Bugs: what they expected instead. */
+    expected: v.optional(v.string()),
+    /** Reported from a card's right-click menu. */
+    card: v.optional(v.object({ name: v.string(), scryfallId: v.optional(v.string()), where: v.optional(v.string()) })),
+    /** Where they were: "game", "deck" (the deck editor) or "site". */
+    source: v.string(),
+    /** The page's address (`#/…`) when they sent it. */
+    page: v.string(),
+    /** The site build, browser and screen. */
+    client: v.string(),
+    /**
+     * What was going on, gathered automatically (src/feedback/context.ts): in a game the moment
+     * (turn, step, stack, the prompt), the last log lines and likely causes; anywhere the last errors.
+     */
+    context: v.optional(v.string()),
+    /** In a game: the table as this player saw it (gzipped JSON in file storage). */
+    attachment: v.optional(v.id("_storage")),
+    status: v.union(v.literal("open"), v.literal("soon"), v.literal("fixed"), v.literal("wontfix"), v.literal("duplicate")),
+    /** What changed, or why not: shown to the player with the status. */
+    note: v.optional(v.string()),
+    /** The status changed to one that tells the player, and they haven't seen it yet. */
+    unseen: v.optional(v.boolean()),
+    /** The GitHub issue it was copied to. */
+    issue: v.optional(v.number()),
+    createdAt: v.number(),
+    statusAt: v.optional(v.number()),
+  })
+    .index("by_user_created", ["userId", "createdAt"])
+    .index("by_user_unseen", ["userId", "unseen"])
+    .index("by_status_created", ["status", "createdAt"])
+    .index("by_issue", ["issue"]),
+
   /** Per-user settings (convex/settings.ts). One row per user; absent = the defaults. */
   settings: defineTable({
     userId: v.id("users"),

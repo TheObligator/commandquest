@@ -8,6 +8,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../convex/_generated/api";
 import { navigate, useRoute } from "../app/router";
 import { errorMessage } from "../app/errors";
+import { openFeedback, setGameReporter } from "../feedback/store";
 import { useCardSupport } from "../cardsupport";
 import { useGameChecks } from "../useGameDecks";
 import { toast } from "../dom";
@@ -222,6 +223,7 @@ export function LiveGame() {
           onSelect: () => void (fullscreen ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => undefined),
         },
         { label: "Hotkeys and settings (new tab)", onSelect: () => window.open("#/settings", "_blank", "noopener") },
+        { label: "🐞 Report a bug…", onSelect: () => openFeedback() },
         {
           label: tableParam
             ? (game.status === "over" ? "Back to the table" : "Leave (the game is kept 5 minutes)")
@@ -251,6 +253,7 @@ export function LiveGame() {
           </button>
         )}
         <span className="sb-spacer" />
+        <button className="btn small ghost" onClick={() => openFeedback()} title="Report a problem with this game">🐞 Report a bug</button>
         <LayoutPicker layout={layout} onChange={setLayout} />
       </div>
 
@@ -431,6 +434,12 @@ function TableJoin({ game, table, tableId, hasDeck }: {
   );
 }
 
+/** Where a reported card was, in words. */
+const ZONE_WHERE: Record<string, string> = {
+  battlefield: "On the battlefield", hand: "In hand", graveyard: "In a graveyard", exile: "In exile",
+  command: "In the command zone", stack: "On the stack", library: "In a library",
+};
+
 /** Who won, from Forge's game log ("AI 1 has won because all opponents have lost"). */
 function gameOverText(log: string[], me: string): string {
   const line = [...log].reverse().find((l) => /\bhas won\b|\bhave won\b|\bdraw\b/i.test(l));
@@ -457,6 +466,26 @@ const STATUS: Record<ReturnType<typeof useLiveGame>["status"], string> = {
 function LiveTable({ game, view, layout, gameMenu, chat }: { game: ReturnType<typeof useLiveGame>; view: GameView; layout: LayoutId; gameMenu: MenuSection[]; chat?: { panel: React.ReactNode; unread: number } }) {
   const oppIds = useMemo(() => view.players.slice(1).map((p) => p.id), [view.players.map((p) => p.id).join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
   const st = useTableStops(view.viewer, oppIds);
+  // What a bug report sent during this game records (src/feedback/).
+  const latest = useRef({ view, prompt: game.prompt, ask: game.ask });
+  latest.current = { view, prompt: game.prompt, ask: game.ask };
+  useEffect(() => {
+    setGameReporter({
+      moment: () => {
+        const { view: v, prompt, ask } = latest.current;
+        const table = [v.players.length > 1 ? `${v.players.length} players` : "", v.freePlay ? "free play" : "", v.rewind ? `rewind level ${v.rewind.level}` : ""].filter(Boolean).join(", ");
+        return {
+          view: v,
+          prompt: prompt ? { message: prompt.message, card: prompt.card?.name } : undefined,
+          ask: ask ? { kind: ask.kind, message: ask.message } : undefined,
+          table,
+        };
+      },
+    });
+    return () => setGameReporter(null);
+  }, []);
+  const reportCard = (card: CardView) =>
+    openFeedback({ card: { name: card.name ?? "?", where: `${ZONE_WHERE[card.zone] ?? card.zone} · turn ${view.turn}`, view: card } });
   const names = useMemo(() => {
     const all = new Set<string>();
     for (const p of view.players) for (const z of [p.hand, p.battlefield, p.graveyard, p.exile, p.command]) for (const c of z) if (c.name) all.add(c.name);
@@ -1563,6 +1592,7 @@ function LiveTable({ game, view, layout, gameMenu, chat }: { game: ReturnType<ty
         ids.forEach((id) => game.manual(id, action));
       }}
       menuFor={menuFor}
+      onReportCard={reportCard}
       detailsFor={game.details}
       gameMenu={gameMenu}
       peek={searchOf && game.searchList?.owner === searchOf

@@ -16,6 +16,7 @@
     "changelog:add": "node scripts/changelog.ts add",
     "changelog:check": "node scripts/changelog.ts check",
     "release": "node scripts/changelog.ts release",
+    "feedback": "node scripts/feedback.ts",
     "build": "tsc && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",

@@ -8,6 +8,9 @@ import { CreateMenu } from "../components/CreateMenu";
 import { BrandMark } from "../components/BrandMark";
 import { CONTACT_EMAIL } from "../pages/Legal";
 import { SITE_VERSION } from "../pages/Changelog";
+import { FeedbackRoot } from "../feedback/FeedbackDialog";
+import { FeedbackNotice } from "../feedback/FeedbackNotice";
+import { openFeedback } from "../feedback/store";
 
 /** `full`: the page uses the whole window width (the game table). */
 export function Layout({ children, full }: { children: React.ReactNode; full?: boolean }) {
@@ -25,8 +28,13 @@ export function Layout({ children, full }: { children: React.ReactNode; full?: b
           {nav("/replays", "Replays")}
           {nav("/settings", "Settings")}
         </nav>
+        <button className="btn ghost small feedback-button" onClick={() => openFeedback()} title="Report a bug, or suggest something">
+          <span aria-hidden="true">💬</span> Feedback
+        </button>
         <Account create={!full} />
       </header>
+      <FeedbackRoot />
+      <FeedbackNotice />
       <main id="view" className={full ? "full" : undefined}>
         {!full && path !== "/settings" && <UsernamePrompt />}
         {children}

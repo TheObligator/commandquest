@@ -4,6 +4,7 @@ import { api } from "../../convex/_generated/api";
 import type { Id } from "../../convex/_generated/dataModel";
 import { MAX_CARD_TAG_LENGTH, MAX_CARD_TAGS, MAX_QUANTITY, cleanCardTags, cleanCategory, type Board, type DeckCard } from "../../convex/model/deckRules";
 import { errorMessage } from "../app/errors";
+import { openFeedback } from "../feedback/store";
 import { navigate, replaceQuietly, useLeaveGuard, useRoute } from "../app/router";
 import { closeOnBackdrop, showCardDetails } from "../carddetails";
 import { CARD_TYPE, cardDragData, looksLikeCard, readDeckCards, readDrop, type DroppedCard } from "../carddrop";
@@ -1498,6 +1499,7 @@ function DeckView(props: {
           { label: "Add to another deck…", onSelect: () => setCopyingTo([c]) },
         ],
       },
+      { items: [{ label: "🐞 Report a problem with this card…", onSelect: () => openFeedback({ card: { name: c.name, scryfallId: s?.id ?? c.scryfallId, where: "In the deck editor" } }) }] },
       ...categorySection(c, s),
       { items: commanderItems },
       {

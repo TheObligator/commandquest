@@ -5,8 +5,11 @@ import { createRoot } from "react-dom/client";
 import { App } from "./app/App";
 import { CrashScreen } from "./app/CrashScreen";
 import { openedLink } from "./app/handoff";
+import { installErrorLog } from "./feedback/store";
 import "./style.css";
 import "./loading.css";
+
+installErrorLog();
 
 const convex = new ConvexReactClient(import.meta.env.VITE_CONVEX_URL);
 
