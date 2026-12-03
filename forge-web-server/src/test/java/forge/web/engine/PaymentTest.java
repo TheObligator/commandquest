@@ -413,6 +413,61 @@ public class PaymentTest {
     }
 
     @Test(timeOut = 240_000)
+    public void clickingOneAutoPaidLandUntapsJustThatOneToSwapIt() throws Exception {
+        MyRandom.setRandom(new Random(5));
+        GameSessionTest.ScriptedBrowser browser = new GameSessionTest.ScriptedBrowser();
+        GameSession session = GameSession.startCommander(List.of(
+                new GameSession.Seat("You", deck("Narset, Enlightened Master", "Mountain"), browser),
+                new GameSession.Seat("AI 1", deck("Talrand, Sky Summoner", "Island"), null)));
+        try {
+            PlayerView meView = untilMyMain(session, browser);
+            IGameController controller = session.controller("You", meView);
+            Game g = session.game();
+            Player me = g.getPlayer(meView.getId());
+            Card[] cards = onGameThread(g, () -> {
+                tapTheRest(me);
+                return new Card[] {
+                    make(me, "Plains", ZoneType.Battlefield),
+                    make(me, "Mountain", ZoneType.Battlefield),
+                    make(me, "Mountain", ZoneType.Battlefield),
+                    make(me, "Mutavault", ZoneType.Battlefield),
+                    make(me, "Guinan, Ancient Advisor", ZoneType.Hand),
+                };
+            });
+            onUiThread(() -> controller.selectCard(cards[4].getView(), null, null));
+            waitFor(() -> Payment.info(controller, me) != null, "the mana payment");
+            onUiThread(() -> {
+                Payment.ok(controller, me);
+                return null;
+            });
+            waitFor(() -> AutoPay.held(controller) != null, "the auto-paid mana");
+            Assert.assertEquals(AutoPay.held(controller).tapped().size(), 3, "three sources for {2}{W}");
+            Card swap = AutoPay.held(controller).tapped().stream().filter(c -> c != cards[0]).findFirst().orElseThrow();
+            Card other = java.util.Arrays.stream(cards, 1, 4).filter(c -> !c.isTapped()).findFirst().orElseThrow();
+
+            // Click one of them: just that one untaps, the rest stays floating.
+            Assert.assertTrue(onUiThread(() -> AutoPay.release(controller, me, swap)));
+            Assert.assertFalse(swap.isTapped(), "the clicked one untapped");
+            Assert.assertEquals(me.getManaPool().totalMana(), 2, "the other two's mana still floats");
+            Assert.assertNotNull(AutoPay.held(controller), "still waiting to confirm");
+            Assert.assertEquals(AutoPay.held(controller).tapped().size(), 2);
+
+            // Pay that part with the land left over instead, then confirm.
+            onUiThread(() -> controller.selectCard(other.getView(), null, null));
+            waitFor(other::isTapped, "the other land tapped");
+            onUiThread(() -> {
+                Payment.ok(controller, me);
+                return null;
+            });
+            waitFor(() -> Payment.info(controller, me) == null && !g.getStack().isEmpty(), "Guinan on the stack");
+            Assert.assertFalse(swap.isTapped(), "the swapped-out one stays untapped");
+            Assert.assertEquals(me.getManaPool().totalMana(), 0, "all the floating mana was spent");
+        } finally {
+            session.abort();
+        }
+    }
+
+    @Test(timeOut = 240_000)
     public void autoPayFloatsCommandTowersColorAndConfirms() throws Exception {
         MyRandom.setRandom(new Random(5));
         GameSessionTest.ScriptedBrowser browser = new GameSessionTest.ScriptedBrowser();

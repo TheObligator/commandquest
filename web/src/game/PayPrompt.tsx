@@ -41,7 +41,7 @@ export function PayPrompt({ prompt, game, pool, note }: {
             Undo auto-pay
           </PressButton>
         </div>
-        <p className="pay-hint">{game.sent?.slow ? <Waiting text="Waiting for the game server…" className="" /> : "Or click a land to undo and tap it yourself."}</p>
+        <p className="pay-hint">{game.sent?.slow ? <Waiting text="Waiting for the game server…" className="" /> : "Click a land it tapped to untap just that one, then another land to pay with instead."}</p>
       </div>
     );
   }

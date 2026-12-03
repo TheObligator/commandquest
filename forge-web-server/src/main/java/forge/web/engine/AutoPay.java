@@ -65,8 +65,16 @@ public final class AutoPay {
     record Tap(Source source, SpellAbility ability, byte color) {
     }
 
-    /** Auto-paid mana floating for a payment, waiting for a second press or Undo. */
-    record Held(List<Card> tapped, List<Tap> later, String names) {
+    /** Auto-paid mana floating for a payment, waiting for a second press or Undo. {@code helpers}: convoke's, say. */
+    record Held(List<Card> tapped, List<Tap> later, List<String> helpers) {
+        /** What auto-pay used, for the prompt: "Mountain, Mountain". */
+        public String names() {
+            List<String> all = new ArrayList<>(helpers);
+            for (Card c : tapped) {
+                all.add(c.getName());
+            }
+            return String.join(", ", all);
+        }
     }
 
     private static final Map<InputPayMana, Held> HELD = java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
@@ -120,15 +128,11 @@ public final class AutoPay {
                         tapped.add(t.source().card());
                     }
                 }
-                StringBuilder names = new StringBuilder(String.join(", ", helpers));
-                for (Card c : tapped) {
-                    names.append(names.length() == 0 ? "" : ", ").append(c.getName());
-                }
                 if (tapped.size() < now.size()) {
                     Logger.warn("Auto-pay floated {} of {} taps", tapped.size(), now.size());
                 }
                 if (!tapped.isEmpty()) {
-                    HELD.put(input, new Held(tapped, later, names.toString()));
+                    HELD.put(input, new Held(tapped, later, List.copyOf(helpers)));
                 }
             } finally {
                 FLOATING.remove(input);
@@ -188,6 +192,44 @@ public final class AutoPay {
         });
         try {
             done.await(5, java.util.concurrent.TimeUnit.SECONDS);   // a click right after acts on the untapped lands
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        return true;
+    }
+
+    /**
+     * Clicking one of the auto-paid sources: untaps just that one and takes its mana back, keeping the rest floating, so
+     * you can pay that part another way (tap a different land). True if {@code card} was one of them. Forge's UI thread.
+     */
+    public static boolean release(IGameController ctl, Player me, Card card) {
+        InputPayMana input = Payment.input(ctl);
+        Held h = input == null ? null : HELD.get(input);
+        if (h == null || card == null || !h.tapped().contains(card)) {
+            return false;
+        }
+        Game g = me.getGame();
+        java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+        g.getAction().invoke(() -> {
+            try {
+                if (ManaUndo.untap(g, me, card)) {
+                    List<Card> rest = new ArrayList<>(h.tapped());
+                    rest.remove(card);
+                    if (rest.isEmpty() && h.helpers().isEmpty()) {
+                        HELD.remove(input);   // nothing auto-paid is left: back to Auto-pay
+                    } else {
+                        HELD.put(input, new Held(rest, h.later(), h.helpers()));
+                    }
+                } else {
+                    Logger.warn("Couldn't untap {} after auto-pay", card);
+                }
+            } finally {
+                done.countDown();
+                refresh(ctl);
+            }
+        });
+        try {
+            done.await(5, java.util.concurrent.TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }

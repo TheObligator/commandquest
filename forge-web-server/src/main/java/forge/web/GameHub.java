@@ -1143,8 +1143,15 @@ public final class GameHub {
             });
             return;
         }
-        if (who != null) {
-            forge.web.engine.AutoPay.undo(ctl, who);   // a click while auto-paid mana waits: take that back first
+        if (who != null && ability == null && forge.web.engine.AutoPay.release(ctl, who, card)) {
+            return;   // one of the lands auto-pay tapped: untap just that one, the rest stays floating
+        }
+        // A click while auto-paid mana waits: take that back first, unless it's another mana source of yours to pay
+        // with alongside it (swapping one auto-paid land for another).
+        if (who != null && forge.web.engine.AutoPay.held(ctl) != null
+                && !(card.getController() == who && !card.isTapped() && card.isInPlay()
+                        && !forge.gamemodes.match.input.InputPayMana.getAllManaAbilities(card, who).isEmpty())) {
+            forge.web.engine.AutoPay.undo(ctl, who);
         }
         if (who != null && priorityInput(ctl) && Explain.noTargets(card, who, ability, label)) {
             notice(c, Explain.noTargetsReason(card, who, ability, label));
