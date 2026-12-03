@@ -58,6 +58,7 @@ import { ShownWindow } from "../game/CardWindow";
 import { type ExileEntry, ExileWindow } from "../game/ExileWindow";
 import { TopLayer } from "../game/TopLayer";
 import { RestartBanner } from "../game/RestartBanner";
+import { VoteWatch } from "../game/VoteWatch";
 import { CostDialog } from "../game/CostDialog";
 import { attackersOf, isAttackPrompt, isBlockPrompt, type AttackTarget } from "../game/AttackArrows";
 
@@ -1326,6 +1327,7 @@ function LiveTable({ game, view, layout, gameMenu, chat }: { game: ReturnType<ty
     <LaterProvider value={laterControls}>
     <TopLayer>
     <RestartBanner at={game.restartAt} />
+    {view?.vote && <VoteWatch vote={view.vote} viewer={view.viewer} nameOf={nameOf} colorOf={colorOf} />}
     {manaChoice && (
       <ManaChoice
         choice={manaChoice}

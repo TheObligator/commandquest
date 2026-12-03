@@ -494,6 +494,10 @@ public final class BrowserSeat implements IRemote {
                 SacUndo.annotate(live, live.getPlayer(me.getId()), view, rw);
                 ManaUndo.annotate(live, live.getPlayer(me.getId()), view);
                 convoked(live.getPlayer(me.getId()), view);
+                ObjectNode vote = Votes.current(live);
+                if (vote != null && !String.valueOf(me.getId()).equals(vote.path("voter").asText())) {
+                    view.set("vote", vote);   // someone else is voting: follow the count
+                }
             }
             if (!searching.isEmpty()) {
                 ArrayNode s = view.putArray("searching"); // players whose library you may search
@@ -1510,6 +1514,40 @@ public final class BrowserSeat implements IRemote {
         return out;
     }
 
+    /**
+     * A vote (kind {@code vote}): {@code state} from {@link Votes#describe} (the options with the votes so
+     * far, the voters in order), cards shown as cards, and the ability's text. Answered with the option's
+     * index, or nothing when the vote is optional. Null without an answer. Game thread.
+     */
+    public Integer chooseVote(CardView host, ObjectNode state, List<Object> options, String text, boolean optional) {
+        if (closed) {
+            return null;
+        }
+        GameView gv = gui == null ? null : gui.getGameView();
+        ObjectNode o = msg("ask");
+        o.put("kind", "vote");
+        o.put("title", state.path("cardName").asText("Vote"));
+        o.put("message", state.path("question").asText());
+        if (text != null && !text.isBlank()) {
+            o.put("text", text);
+        }
+        o.put("min", optional ? 0 : 1);
+        o.put("max", 1);
+        if (host != null && gv != null) {
+            o.set("card", views.card(gv, host, me, true));
+        }
+        ArrayNode opts = state.path("options").deepCopy();
+        for (int i = 0; i < options.size() && i < opts.size(); i++) {
+            if (options.get(i) instanceof Card c && gv != null) {
+                ((ObjectNode) opts.get(i)).set("card", views.card(gv, c.getView(), me));
+            }
+        }
+        o.set("options", opts);
+        o.set("voters", state.path("voters").deepCopy());
+        Object answer = waitFor(o, options, null);
+        return answer instanceof Integer i ? i : null;
+    }
+
     /** A modes answer: indexes, each repeated only when allowed, within min..max (of pawprints when weighted); else null. */
     private static List<Integer> modesAnswer(Pending p, JsonNode choice) {
         JsonNode ask = p.ask();
@@ -1882,7 +1920,7 @@ public final class BrowserSeat implements IRemote {
                 }
                 return;
             }
-            if (kind.equals("choose")) {
+            if (kind.equals("choose") || kind.equals("vote")) {
                 // one of our own questions (chooseHelperMana): the option's index, or nothing
                 int i = choice != null && choice.isArray() && choice.size() == 1 ? choice.get(0).asInt(-1) : -1;
                 p.answer().complete(i >= 0 && p.options() != null && i < p.options().size() ? (Object) i : null);

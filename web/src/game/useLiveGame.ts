@@ -108,6 +108,8 @@ export interface AskOption {
   max?: number;
   /** A mana option made another way than the card's own ability ("Convoke", "Improvise"). */
   tag?: string;
+  /** vote: who has voted for it. */
+  votes?: string[];
   /** choose, a creature type: how many of your cards have it. */
   count?: number;
   /** modes: the mode's extra cost ("{1}"), what it does (optional costs), its pawprints. */
@@ -134,7 +136,10 @@ export interface LiveAsk {
    * distribute: divide `amount` among the options (answer: one number per option);
    * damage: split an attacker's `amount` combat damage among its blockers and the defender (answer: one number per option).
    */
-  kind: "choose" | "text" | "number" | "info" | "order" | "distribute" | "damage" | "arrange" | "scry" | "split" | "piles" | "modes";
+  kind: "choose" | "text" | "number" | "info" | "order" | "distribute" | "damage" | "arrange" | "scry" | "split" | "piles" | "modes" | "vote";
+  /** vote (answer: [index], or [] when the vote may be skipped): everyone's votes so far, in turn order; the ability's text. */
+  voters?: { player: string; votes: string[]; now?: boolean }[];
+  text?: string;
   /**
    * modes (answer: the picked indexes, a mode once per time chosen): whether a mode may be chosen more than once,
    * whether `max` counts pawprints (each option's `weight`), whether these are a spell's optional costs (kicker…),

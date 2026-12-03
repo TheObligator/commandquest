@@ -21,6 +21,7 @@ import type { Designations } from "./view";
 import { createContext, useContext, useMemo, useState } from "react";
 import { CardImg } from "../components/CardImg";
 import { FontSymbol, ManaCost } from "../components/ManaCost";
+import { VoterDot, VoterList } from "./VoteWatch";
 import { addMode, countOf, maxMode, picksOk, removeMode, sumMana, totalCost, used, type ModeRules } from "./modes";
 import { cardImage, CardFace, previewFor, usePreview, useTableCards } from "./cards";
 import { ChoiceWindow } from "./ChoiceWindow";
@@ -76,6 +77,8 @@ function Which(props: WindowProps) {
       return <DamageWindow {...props} />;
     case "modes":
       return <ModesWindow {...props} />;
+    case "vote":
+      return <VoteWindow {...props} />;
     default:
       return null;
   }
@@ -84,7 +87,7 @@ function Which(props: WindowProps) {
 /** Is this question asked in a DecisionWindow? (Yes/no stays in the Decision panel.) */
 export function askInWindow(ask: LiveAsk | null | undefined): boolean {
   if (!ask || ask.yesNo || ask.mana || ask.abilities) return false;
-  return ["choose", "info", "text", "number", "order", "arrange", "distribute", "damage", "split", "piles", "modes"].includes(ask.kind);
+  return ["choose", "info", "text", "number", "order", "arrange", "distribute", "damage", "split", "piles", "modes", "vote"].includes(ask.kind);
 }
 
 function Frame(props: {
@@ -335,6 +338,61 @@ function ModesWindow({ ask, onAnswer, onHide }: WindowProps) {
           <span className="dw-total-sum">= <ManaCost cost={total} font /></span>
         </div>
       )}
+    </Frame>
+  );
+}
+
+/**
+ * Your vote: the choices with the votes each has so far (cards with their art), and everyone's votes in
+ * turn order. One click picks, a double-click votes.
+ */
+function VoteWindow({ ask, onAnswer, onHide, viewer, nameOf, colorOf }: WindowProps) {
+  const options = ask.options ?? [];
+  const [picked, setPicked] = useState<number | null>(null);
+  const setPreview = usePreview();
+  const cards = options.some((o) => o.card);
+  return (
+    <Frame
+      ask={ask}
+      wide={cards || options.length > 4}
+      className="vote-window"
+      sub={ask.text}
+      ok={{ label: picked === null ? "Vote" : `Vote ${options[picked].label}`, enabled: picked !== null, onClick: () => picked !== null && onAnswer([picked]) }}
+      extra={ask.min === 0 ? <button className="btn small ghost" onClick={() => onAnswer([])}>Don't vote</button> : undefined}
+      onHide={onHide}
+    >
+      <div className="vote-body">
+        <ul className={cards ? "vote-options cards" : "vote-options"} role="listbox">
+          {options.map((o, i) => (
+            <li key={i}>
+              <button
+                type="button"
+                role="option"
+                aria-selected={picked === i}
+                className={`dw-opt vote-opt${picked === i ? " on" : ""}`}
+                onClick={() => setPicked(i)}
+                onDoubleClick={() => onAnswer([i])}
+                onMouseEnter={() => o.card && setPreview(previewFor(o.card, viewer, nameOf))}
+                onMouseLeave={() => setPreview(null)}
+              >
+                {o.card && <div className="dw-card"><CardFace card={o.card} /></div>}
+                {!o.card && <OptionArt o={o} colorOf={colorOf} />}
+                <span className="vote-label"><SymLabel text={o.label} /></span>
+                <span className="vote-dots">
+                  {(o.votes ?? []).map((p, k) => <VoterDot key={k} id={p} nameOf={nameOf} colorOf={colorOf} />)}
+                  {(o.votes ?? []).length > 0 && <b>{o.votes!.length}</b>}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        {ask.voters && (
+          <aside className="vote-side">
+            <h4 className="dw-group">Votes</h4>
+            <VoterList voters={ask.voters} viewer={viewer} nameOf={nameOf} colorOf={colorOf} />
+          </aside>
+        )}
+      </div>
     </Frame>
   );
 }

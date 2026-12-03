@@ -1347,3 +1347,30 @@ button.zt-label:hover { border-color: var(--accent); color: #fff; }
 .room-window .dw-body { display: flex; gap: 14px; align-items: flex-start; }
 .room-window .rw-card { width: 170px; flex: none; }
 .room-window .rw-map { flex: 1; min-width: 0; }
+
+/* Votes: the vote window, and the panel the others see while someone votes (VoteWatch.tsx) */
+.vote-body { display: grid; grid-template-columns: 1fr 180px; gap: 12px; align-items: start; }
+@media (max-width: 640px) { .vote-body { grid-template-columns: 1fr; } }
+.vote-options { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.vote-options.cards { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+.vote-opt { flex-direction: column; align-items: center; text-align: center; height: 100%; }
+.vote-opt .dw-card { width: 100%; --cw: 120px; }
+.vote-label { font-weight: 600; }
+.vote-dots { display: inline-flex; gap: 3px; align-items: center; min-height: 18px; }
+.vote-dots b { margin-left: 3px; font-size: .8rem; color: #f3c77c; }
+.vote-dot { width: 18px; height: 18px; border-radius: 50%; display: inline-grid; place-items: center; font: 700 9px system-ui, sans-serif; color: #111; flex: none; }
+.vote-side { border-left: 1px solid #2c2719; padding-left: 10px; }
+@media (max-width: 640px) { .vote-side { border: 0; padding: 0; } }
+.vote-voters { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; font-size: .8rem; }
+.vote-voters li { display: flex; align-items: center; gap: 6px; }
+.vote-what { margin-left: auto; color: #d8cfb8; text-align: right; }
+.vote-what em { color: #6c6352; font-style: normal; }
+.vote-watch { position: fixed; z-index: 30; top: 64px; left: 50%; translate: -50% 0; width: min(340px, calc(100vw - 32px)); padding: 10px 12px; border-radius: 12px; color: var(--text);
+  border: 1px solid #3b3424; background: rgb(22 19 14 / 96%); box-shadow: 0 0 0 1px rgb(224 168 79 / 22%), 0 12px 32px rgb(0 0 0 / 60%); font-size: .82rem; }
+.vote-watch header { display: flex; align-items: baseline; gap: 8px; margin-bottom: 6px; }
+.vote-watch header strong { font: italic 600 .95rem Georgia, serif; color: #e7dcc0; }
+.vote-watch header span { margin-left: auto; color: #a89f88; font-size: .75rem; }
+.vote-count { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 4px; }
+.vote-count li { display: flex; align-items: center; gap: 8px; }
+.vote-count .vote-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vote-count b { color: #f3c77c; min-width: 14px; text-align: right; }

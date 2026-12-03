@@ -324,8 +324,21 @@ export interface ExilePlay {
   from?: string;
 }
 
+/** A vote in progress (Votes.java): the options with who voted for each, and the voters in turn order. */
+export interface VoteState {
+  card?: number;
+  cardName?: string;
+  question: string;
+  /** Who votes now. */
+  voter: string;
+  options: { label: string; cardId?: number; playerId?: string; votes: string[] }[];
+  voters: { player: string; votes: string[]; now?: boolean }[];
+}
+
 export interface GameView {
   viewer: string;
+  /** Live games: someone else is voting; follow the count. */
+  vote?: VoteState;
   /** Live games: your auto-yield and always yes / no settings. */
   abilities?: AbilitySettings;
   /** Live games: your combos. */

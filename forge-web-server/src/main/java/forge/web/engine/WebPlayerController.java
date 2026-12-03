@@ -577,6 +577,29 @@ public class WebPlayerController extends PlayerControllerHuman {
         return id >= 0 && top != null && top.getId() == id;
     }
 
+    // ---- Votes: the count so far, for the voter and everyone else ----
+
+    @Override
+    public Object vote(SpellAbility sa, String prompt, List<Object> options, com.google.common.collect.ListMultimap<Object, Player> votes,
+                       Player forPlayer, boolean optional) {
+        if (seat == null || restoring() || options.isEmpty() || sa == null || sa.getHostCard() == null) {
+            return super.vote(sa, prompt, options, votes, forPlayer, optional);
+        }
+        String question = forPlayer == player ? "Your vote." : "Vote for " + forPlayer.getName() + ".";
+        com.fasterxml.jackson.databind.node.ObjectNode state = Votes.describe(sa, question, options, votes, forPlayer);
+        Game g = getGame();
+        Votes.voting(g, state);
+        try {
+            Integer i = seat.chooseVote(sa.getHostCard().getView(), state, options, Entering.abilityText(sa), optional);
+            if (i == null) {
+                return optional ? null : super.vote(sa, prompt, options, votes, forPlayer, optional);
+            }
+            return options.get(i);
+        } finally {
+            Votes.done(g);
+        }
+    }
+
     // ---- Types and colors chosen as a card enters ----
 
     /**

@@ -201,6 +201,7 @@ public final class GameSession {
             }
         });
         g.subscribeToEvents(new FaceUpNotes(g));
+        Votes.onChange(g, () -> browsers.forEach(BrowserSeat::refresh));   // everyone follows a vote's count
         if (options.saves() != null) {
             g.subscribeToEvents(new Object() {
                 private long last;
