@@ -64,6 +64,14 @@ public final class GameSession {
     /** Where a finished game's replay goes ({@code users}: the signed-in user of each human seat). */
     public interface ReplaySink {
         void finished(Recording replay, java.util.Collection<String> users);
+
+        /**
+         * Keeps a game so far for {@code user}'s bug report (docs/feedback.md); completes with the
+         * token their report claims it with, or null when it couldn't be kept.
+         */
+        default java.util.concurrent.CompletableFuture<String> forReport(byte[] replay, String user) {
+            return java.util.concurrent.CompletableFuture.completedFuture(null);
+        }
     }
 
     /**

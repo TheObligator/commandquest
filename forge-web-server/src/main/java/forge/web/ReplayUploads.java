@@ -107,6 +107,42 @@ public final class ReplayUploads implements GameSession.ReplaySink {
         }
     }
 
+    /**
+     * Sends a game so far for a player's bug report to their Convex deployment
+     * ({@code POST <issuer>/feedback/replay}, {@code X-Feedback-User}: their user id). Convex keeps it
+     * for an hour, for the report that claims it with the token it answers.
+     */
+    @Override
+    public java.util.concurrent.CompletableFuture<String> forReport(byte[] replay, String user) {
+        Map<String, List<String>> by = byIssuer(List.of(user));
+        if (by.isEmpty() || replay.length > MAX_BYTES) {
+            return java.util.concurrent.CompletableFuture.completedFuture(null);
+        }
+        Map.Entry<String, List<String>> e = by.entrySet().iterator().next();
+        HttpRequest req = HttpRequest.newBuilder(URI.create(e.getKey() + "/feedback/replay"))
+                .timeout(Duration.ofSeconds(30))
+                .header("Authorization", "Bearer " + secret)
+                .header("Content-Type", "application/gzip")
+                .header("X-Feedback-User", e.getValue().get(0))
+                .POST(HttpRequest.BodyPublishers.ofByteArray(replay))
+                .build();
+        return http.sendAsync(req, HttpResponse.BodyHandlers.ofString()).handle((res, err) -> {
+            if (err != null) {
+                Logger.warn(err, "Bug report replay upload to {} failed", e.getKey());
+                return null;
+            }
+            if (res.statusCode() / 100 != 2) {
+                Logger.warn("Bug report replay upload to {} refused: {} {}", e.getKey(), res.statusCode(), res.body());
+                return null;
+            }
+            try {
+                return json.readTree(res.body()).path("token").asText(null);
+            } catch (Exception ex) {
+                return null;
+            }
+        });
+    }
+
     /** "issuer#id" users, grouped by issuer. */
     static Map<String, List<String>> byIssuer(Collection<String> users) {
         Map<String, List<String>> out = new LinkedHashMap<>();

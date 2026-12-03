@@ -36,6 +36,31 @@ http.route({
 });
 
 /**
+ * The game server sends a player's game so far for their bug report (docs/feedback.md): the gzipped
+ * replay file as the body, the player's user id in X-Feedback-User, authenticated with REPLAY_SECRET.
+ * Answers {token}, which the player's report claims it with (feedback.send).
+ */
+http.route({
+  path: "/feedback/replay",
+  method: "POST",
+  handler: httpAction(async (ctx, req) => {
+    const secret = process.env.REPLAY_SECRET;
+    if (!secret || !sameSecret(req.headers.get("Authorization"), `Bearer ${secret}`)) {
+      return new Response("Forbidden", { status: 403 });
+    }
+    const userId = req.headers.get("X-Feedback-User") ?? "";
+    const blob = await req.blob();
+    if (!userId || blob.size === 0 || blob.size > MAX_REPLAY_BYTES) {
+      return new Response("Player or file missing, or the file is too big", { status: 400 });
+    }
+    const storageId = await ctx.storage.store(new Blob([blob], { type: "application/gzip" }));
+    const token = await ctx.runMutation(internal.feedback.addUpload, { userId, storageId });
+    if (!token) return new Response("No such player", { status: 404 });
+    return Response.json({ token });
+  }),
+});
+
+/**
  * The game server reads who's playing a table's game (docs/tables.md). The game key is the secret:
  * only the table's players get it, from tables.get, and they hand it to the game server.
  */

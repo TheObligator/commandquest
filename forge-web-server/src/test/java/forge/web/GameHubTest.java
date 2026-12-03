@@ -279,6 +279,13 @@ public class GameHubTest {
                     Assert.assertTrue(opp.path("libraryCount").asInt() > 50, "library is a count");
                     Assert.assertTrue(opp.path("name").asText().startsWith("AI "));
                 }
+                // A bug report asks what the player did lately (docs/feedback.md). No replay sink here: no token.
+                ws.sendText("{\"t\":\"report\"}", true);
+                JsonNode report = next(b, "report", 5000);
+                Assert.assertTrue(report.path("actions").toString().contains("neverUntap"), "the player's last actions: " + report);
+                Assert.assertFalse(report.path("actions").toString().contains("\\\"details\\\""), "questions aren't actions: " + report);
+                Assert.assertTrue(report.path("errors").isArray() && report.path("engine").isArray(), report.toString());
+                Assert.assertFalse(report.has("token"), "no replay without a sink");
             } catch (AssertionError e) {
                 trace.subList(0, Math.max(0, trace.size() - 60)).clear();
                 System.out.println("[hub-test] last messages:\n  " + String.join("\n  ", trace));

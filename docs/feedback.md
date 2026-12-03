@@ -33,8 +33,22 @@ description. The rest is added automatically and kept in the report's `context` 
   log lines.
 - **Likely causes:** a rewind or a manual (by hand) action in the last 15 log lines, the card
   being only partly supported (`cardsupport.json`), free play, and browser errors.
+- **From the game server** (`GameHub.report`, asked over the game socket with `{t:"report"}` when a
+  bug report from a game is sent): the player's last 20 messages to the server (what they clicked
+  and chose; questions like `details` left out), their errors there (actions that threw, errors the
+  server sent them), and Forge's crash reports since the game started (`EngineErrors`; Forge doesn't
+  say which game one is from, so they may be another game's). These go in `context` too.
 - **Game snapshot** (a checkbox, ticked by default): the whole `GameView` as the player saw it,
   gzipped in file storage (at most 5 MB). `npm run feedback -- show <id>` saves it as JSON.
+- **Game so far** (the same checkbox): the game's recording up to now (`Recording.soFar`, the replay
+  format in `docs/replays.md`: every move, every hand face up). It's too big for the socket, so the
+  game server uploads it to the player's Convex deployment itself (`POST /feedback/replay`, with
+  `REPLAY_SECRET`, like finished replays), which keeps it in `feedbackUploads` and answers a token.
+  The server sends the browser the token, and `feedback.send` claims it with `replayToken` (only the
+  player it was uploaded for can). Unclaimed uploads are deleted after an hour (`crons.ts`), a player
+  has at most 3 waiting, and the server uploads one at most every 15 seconds per game. Games are only
+  recorded when the server has `REPLAY_SECRET`; without it a report goes without this.
+  `npm run feedback -- show <id>` saves the replay and its last frame with the whole log.
 
 ## Statuses and notices
 
@@ -62,6 +76,7 @@ npm run feedback -- fix <id> --note "Targeted damage now goes to what you picked
 npm run feedback -- wontfix <id> --note "Why not"
 npm run feedback -- duplicate <id>
 npm run feedback -- reopen <id>
+npm run feedback -- delete <id>           # spam or a test: deletes it and its files, no notice
 ```
 
 `fix` on a staging report marks it fixed right away. On a production report it sets `soon`.
@@ -69,4 +84,5 @@ npm run feedback -- reopen <id>
 (`npm run feedback -- release` does the same by hand). Write notes for players: what they'll
 notice, like a changelog entry.
 
-Deleting an account deletes the player's reports and their snapshots (`convex/account.ts`).
+Deleting an account deletes the player's reports, their snapshots and replays, and any upload
+waiting for a report (`convex/account.ts`).

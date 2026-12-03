@@ -103,6 +103,11 @@ public class RecordingTest {
                 }
             }
             Assert.assertNotNull(session.recording());
+            // A bug report mid-game gets the game so far (docs/feedback.md).
+            JsonNode soFar = JSON.readTree(new GZIPInputStream(new ByteArrayInputStream(session.recording().soFar())));
+            Assert.assertTrue(soFar.path("meta").path("inProgress").asBoolean(), soFar.path("meta").toString());
+            Assert.assertEquals(soFar.path("meta").path("title").asText(), "You vs AI 1");
+            Assert.assertTrue(soFar.path("frames").size() > 5, "frames so far: " + soFar.path("frames").size());
         } finally {
             session.abort();
         }

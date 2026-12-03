@@ -121,6 +121,10 @@ public final class GameHub {
         volatile TableGame table;
         /** Put back from a save after a restart: the player is told when they come back. */
         volatile boolean restored;
+        /** What they did lately and what went wrong, for their bug reports (docs/feedback.md). */
+        final ReportTrail trail = new ReportTrail();
+        /** When they last sent the game so far with a bug report (epoch ms). */
+        volatile long lastReport;
 
         Hosted(String user, String seatName, Conn conn) {
             this.user = user;
@@ -289,6 +293,10 @@ public final class GameHub {
             error(c, "Sign in first");
             return;
         }
+        Hosted playing = c.game;
+        if (playing != null) {
+            playing.trail.action(t, text);
+        }
         if (inCombo(c, t, m)) {
             return;
         }
@@ -409,6 +417,7 @@ public final class GameHub {
             });
             case "autopass" -> autoPass(c, m.path("mode").asText(null));
             case "rewind" -> rewind(c, m);
+            case "report" -> report(c, m.path("replay").asBoolean(true));
             default -> error(c, "Unknown message: " + t);
         }
     }
@@ -1025,12 +1034,62 @@ public final class GameHub {
         if (ctl == null) {
             return;
         }
+        Hosted h = c.game;
         FThreads.invokeInEdtLater(() -> {
             try {
                 action.accept(ctl);
             } catch (RuntimeException e) {
                 Logger.warn(e, "Player action failed");
+                if (h != null) {
+                    h.trail.error(e);
+                }
             }
+        });
+    }
+
+    /** A bug report sends the game so far at most this often. */
+    private static final long REPORT_EVERY_MS = 15_000;
+
+    /**
+     * The player is sending a bug report (docs/feedback.md): answers what they did lately, what went
+     * wrong for them and Forge's crash reports since their game started, plus a token for the game so
+     * far (the whole table, every hand) unless {@code replay} is false, which goes straight to Convex:
+     * it's too big for this socket.
+     */
+    private void report(Conn c, boolean replay) {
+        Hosted h = c.game;
+        ObjectNode o = msg("report");
+        if (h == null) {
+            send(c, o);
+            return;
+        }
+        h.trail.actions().forEach(o.putArray("actions")::add);
+        h.trail.errors().forEach(o.putArray("errors")::add);
+        ArrayNode engine = o.putArray("engine");
+        forge.web.engine.EngineErrors.since(h.trail.startedAt).forEach(e -> engine.add(e.line()));
+        GameSession s = h.session;
+        forge.web.engine.Recording rec = s == null ? null : s.recording();
+        long now = System.currentTimeMillis();
+        if (!replay || rec == null || replays == null || now - h.lastReport < REPORT_EVERY_MS) {
+            send(c, o);
+            return;
+        }
+        h.lastReport = now;
+        work.execute(() -> {
+            byte[] body;
+            try {
+                body = rec.soFar();
+            } catch (Exception e) {
+                Logger.warn(e, "Couldn't write the game so far for a bug report");
+                send(c, o);
+                return;
+            }
+            replays.forReport(body, h.user).orTimeout(40, TimeUnit.SECONDS).whenComplete((token, err) -> {
+                if (token != null) {
+                    o.put("token", token);
+                }
+                send(c, o);
+            });
         });
     }
 
@@ -1970,6 +2029,10 @@ public final class GameHub {
     }
 
     private void error(Conn c, String message) {
+        Hosted h = c.game;
+        if (h != null) {
+            h.trail.error("Told the player: " + message);
+        }
         ObjectNode o = msg("error");
         o.put("message", message);
         send(c, o);

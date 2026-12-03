@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cleanFeedback, cleanNote, FeedbackError, MAX_BODY, noticeTitle, statusLabel, titleFrom } from "../convex/model/feedback.ts";
 import { buildContext, describeCard, likelyCauses } from "../src/feedback/context.ts";
+import { replayEnd } from "../scripts/feedback.ts";
 import type { CardView, GameView } from "../src/game/view.ts";
 
 test("cleanFeedback trims, and takes a bug's title from its first line", () => {
@@ -64,7 +65,7 @@ test("likelyCauses flags a recent rewind, a by-hand action, card support, free p
     "Free play is on (manual overrides allowed)",
     "1 error in the browser (below)",
   ]);
-  assert.deepEqual(likelyCauses({ game: { view: view(["Sam draws a card"]) }, errors: [] }), ["Nothing unusual noticed in the browser"]);
+  assert.deepEqual(likelyCauses({ game: { view: view(["Sam draws a card"]) }, errors: [] }), ["Nothing unusual noticed"]);
   assert.deepEqual(likelyCauses({ errors: [] }), []);
 });
 
@@ -79,4 +80,30 @@ test("buildContext writes the moment, players, card, causes and the last log lin
   assert.ok(text.includes("line 149") && text.includes("line 50") && !text.includes("line 49\n"));
   assert.equal(buildContext({ errors: [] }), "");
   assert.match(buildContext({ errors: ["12:00:00 boom"] }), /### Browser errors\n```\n12:00:00 boom/);
+});
+
+test("the game server's side: last actions, its errors and Forge's crash reports, as causes and sections", () => {
+  const server = { actions: ["12:00:01 {\"t\":\"ok\"}"], errors: ["12:00:02 java.lang.NullPointerException\n    at x"], engine: ["12:00:03 Crash\n```boom```"], token: "t" };
+  const input = { game: { view: view(["Sam draws a card"]) }, server, errors: [] };
+  assert.deepEqual(likelyCauses(input), ["1 error on the game server for this player (below)", "1 Forge crash report since the game started (below)"]);
+  const text = buildContext(input);
+  assert.match(text, /### Their last actions \(game server\)\n```\n12:00:01 \{"t":"ok"\}\n```/);
+  assert.match(text, /### Errors on the game server\n```\n12:00:02 java.lang.NullPointerException/);
+  assert.ok(text.includes("Crash\n'''boom'''"), "a fence inside can't end the block");
+  assert.deepEqual(likelyCauses({ game: { view: view([]) }, server: { actions: [], errors: [], engine: [], noAnswer: true }, errors: [] }), [
+    "The game server didn't answer the report (disconnected or stuck?)",
+  ]);
+});
+
+test("replayEnd applies a replay's frames and its log", () => {
+  const end = replayEnd({
+    meta: { turns: 2 },
+    frames: [
+      { turn: 1, players: [{ id: "1" }], cards: { "5": { name: "Plains" } }, logAdd: ["a", "b"] },
+      { turn: 2, cards: { "5": { tapped: true }, "6": { name: "Island" } }, logCut: 1, logAdd: ["c"] },
+    ],
+  });
+  assert.deepEqual(end.view, { turn: 2, players: [{ id: "1" }], cards: { "5": { name: "Plains", tapped: true }, "6": { name: "Island" } } });
+  assert.deepEqual(end.log, ["a", "c"]);
+  assert.equal(end.frames, 2);
 });

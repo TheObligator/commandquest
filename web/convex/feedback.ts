@@ -40,6 +40,8 @@ export const send = mutation({
     client: v.string(),
     context: v.optional(v.string()),
     attachment: v.optional(v.id("_storage")),
+    /** From the game server: claims the game so far it uploaded for this report (addUpload). */
+    replayToken: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const userId = await getAuthUserId(ctx);
@@ -69,6 +71,7 @@ export const send = mutation({
       }
     }
     const card = args.card && { ...args.card, name: args.card.name.slice(0, 200) };
+    const replay = args.replayToken ? await claimUpload(ctx, userId, args.replayToken) : undefined;
     return await ctx.db.insert("feedback", {
       userId,
       author: displayName(user),
@@ -79,9 +82,58 @@ export const send = mutation({
       client: args.client.slice(0, 500),
       ...(args.context ? { context: args.context.slice(0, MAX_CONTEXT) } : {}),
       ...(args.attachment ? { attachment: args.attachment } : {}),
+      ...(replay ? { replay } : {}),
       status: "open",
       createdAt: now,
     });
+  },
+});
+
+/** The game so far the game server uploaded for this player, if the token is theirs; it's the report's now. */
+async function claimUpload(ctx: MutationCtx, userId: Id<"users">, token: string): Promise<Id<"_storage"> | undefined> {
+  const id = ctx.db.normalizeId("feedbackUploads", token);
+  const row = id && (await ctx.db.get(id));
+  if (!row || row.userId !== userId) return undefined;
+  await ctx.db.delete(row._id);
+  return row.storageId;
+}
+
+/** Uploads waiting for a report, per player, at most (a player can't fill the storage). */
+const MAX_PENDING_UPLOADS = 3;
+/** How long an upload waits for its report. */
+export const UPLOAD_KEEP_MS = 60 * 60 * 1000;
+
+/**
+ * The game server uploaded a game so far for this player's bug report (http.ts). Returns the token
+ * their report claims it with, or null for no such player (the file is then deleted).
+ */
+export const addUpload = internalMutation({
+  args: { userId: v.string(), storageId: v.id("_storage") },
+  handler: async (ctx, { userId, storageId }) => {
+    const uid = ctx.db.normalizeId("users", userId);
+    if (!uid || !(await ctx.db.get(uid))) {
+      await ctx.storage.delete(storageId);
+      return null;
+    }
+    const pending = await ctx.db.query("feedbackUploads").withIndex("by_user", (q) => q.eq("userId", uid)).collect();
+    pending.sort((a, b) => a.at - b.at);
+    for (const old of pending.slice(0, Math.max(0, pending.length - MAX_PENDING_UPLOADS + 1))) {
+      await ctx.storage.delete(old.storageId);
+      await ctx.db.delete(old._id);
+    }
+    return await ctx.db.insert("feedbackUploads", { userId: uid, storageId, at: Date.now() });
+  },
+});
+
+/** Uploads no report claimed within the hour (the player didn't send it). From crons.ts. */
+export const forgetUploads = internalMutation({
+  args: {},
+  handler: async (ctx) => {
+    const old = await ctx.db.query("feedbackUploads").withIndex("by_at", (q) => q.lt("at", Date.now() - UPLOAD_KEEP_MS)).take(200);
+    for (const r of old) {
+      await ctx.storage.delete(r.storageId);
+      await ctx.db.delete(r._id);
+    }
   },
 });
 
@@ -134,9 +186,18 @@ export const markSeen = mutation({
 /** Deletes a player's reports and their snapshots (account.ts). */
 export async function purgeUserFeedback(ctx: MutationCtx, userId: Id<"users">) {
   for (const r of await ctx.db.query("feedback").withIndex("by_user_created", (q) => q.eq("userId", userId)).collect()) {
-    if (r.attachment) await ctx.storage.delete(r.attachment);
-    await ctx.db.delete(r._id);
+    await deleteReport(ctx, r);
   }
+  for (const u of await ctx.db.query("feedbackUploads").withIndex("by_user", (q) => q.eq("userId", userId)).collect()) {
+    await ctx.storage.delete(u.storageId);
+    await ctx.db.delete(u._id);
+  }
+}
+
+async function deleteReport(ctx: MutationCtx, r: Doc<"feedback">) {
+  if (r.attachment) await ctx.storage.delete(r.attachment);
+  if (r.replay) await ctx.storage.delete(r.replay);
+  await ctx.db.delete(r._id);
 }
 
 // ---- For `npm run feedback` (scripts/feedback.ts), through `convex run` ----
@@ -166,7 +227,11 @@ export const get = internalQuery({
     const fid = ctx.db.normalizeId("feedback", id);
     const r = fid && (await ctx.db.get(fid));
     if (!r) return null;
-    return { ...forScript(r), attachmentUrl: r.attachment ? await ctx.storage.getUrl(r.attachment) : null };
+    return {
+      ...forScript(r),
+      attachmentUrl: r.attachment ? await ctx.storage.getUrl(r.attachment) : null,
+      replayUrl: r.replay ? await ctx.storage.getUrl(r.replay) : null,
+    };
   },
 });
 
@@ -203,5 +268,17 @@ export const release = internalMutation({
     const soon = await ctx.db.query("feedback").withIndex("by_status_created", (q) => q.eq("status", "soon")).collect();
     for (const r of soon) await setStatusOf(ctx, r, "fixed", undefined);
     return soon.map((r) => ({ id: r._id, title: r.title }));
+  },
+});
+
+/** Deletes a report and its files: spam, or a test. */
+export const remove = internalMutation({
+  args: { id: v.string() },
+  handler: async (ctx, { id }) => {
+    const fid = ctx.db.normalizeId("feedback", id);
+    const r = fid && (await ctx.db.get(fid));
+    if (!r) return null;
+    await deleteReport(ctx, r);
+    return { id: r._id, title: r.title };
   },
 });

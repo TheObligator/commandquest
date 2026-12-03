@@ -216,6 +216,11 @@ public final class Recording {
 
     private void finish(GameEventGameOutcome outcome) {
         finished = true;
+        meta = describe(outcome);
+    }
+
+    /** The replay's meta: players, turns, winner… ({@code outcome} null: the game so far). */
+    private ObjectNode describe(GameEventGameOutcome outcome) {
         ObjectNode m = json.createObjectNode();
         List<String> names = new ArrayList<>();
         ArrayNode players = m.putArray("players");
@@ -239,7 +244,7 @@ public final class Recording {
         if (truncated) {
             m.put("truncated", true);
         }
-        meta = m;
+        return m;
     }
 
     /** What the replay is: players, turns, winner… (null until the game is over). */
@@ -256,10 +261,27 @@ public final class Recording {
         if (meta == null) {
             throw new IllegalStateException("The game isn't over");
         }
+        return write(meta);
+    }
+
+    /**
+     * The game so far, as a replay file, for a player's bug report (docs/feedback.md): its meta says
+     * {@code inProgress} (and has no winner) until the game is over.
+     */
+    public synchronized byte[] soFar() throws IOException {
+        if (meta != null) {
+            return write(meta);
+        }
+        ObjectNode m = describe(null);
+        m.put("inProgress", true);
+        return write(m);
+    }
+
+    private byte[] write(ObjectNode m) throws IOException {
         ByteArrayOutputStream buf = new ByteArrayOutputStream();
         try (OutputStream out = new GZIPOutputStream(buf)) {
             out.write(("{\"version\":" + VERSION + ",\"meta\":").getBytes(StandardCharsets.UTF_8));
-            out.write(json.writeValueAsBytes(meta));
+            out.write(json.writeValueAsBytes(m));
             out.write(",\"frames\":[".getBytes(StandardCharsets.UTF_8));
             for (int i = 0; i < frames.size(); i++) {
                 if (i > 0) {

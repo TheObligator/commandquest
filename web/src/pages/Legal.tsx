@@ -3,7 +3,7 @@
 
 export const CONTACT_EMAIL = "obligator@commandquest.app";
 /** When the Privacy Policy and Terms last changed, as shown on both. */
-export const LEGAL_UPDATED = "December 2, 2026";
+export const LEGAL_UPDATED = "December 3, 2026";
 
 const Mail = () => <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>;
 const Ext = ({ href, children }: { href: string; children: React.ReactNode }) => (
@@ -84,7 +84,8 @@ export function Privacy() {
         <li>
           <strong>Feedback:</strong> bug reports, feature requests and suggestions you send, with your username, the page you were
           on, your browser and screen size, and recent errors on the page. A bug report from a game also has the table as you saw
-          it and the game's log. Only we read them, to fix things and tell you when they're done.
+          it, the game's log, your last actions in it and, if you leave it ticked, the game so far with every player's cards
+          (their hands too, as in a replay). Only we read them, to fix things and tell you when they're done.
         </li>
       </ul>
 

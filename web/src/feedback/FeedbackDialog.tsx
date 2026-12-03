@@ -85,19 +85,23 @@ function ReportForm({ kind, open, onSent, onCancel }: { kind: FeedbackKind; open
   const [body, setBody] = useState("");
   const [expected, setExpected] = useState("");
   const [attach, setAttach] = useState(true);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<false | "sending" | "attaching">(false);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => bodyRef.current?.focus(), []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy || !body.trim()) return;
-    setBusy(true);
+    setBusy("sending");
     try {
       const st = card && support?.status(card.name);
       const moment = reporter && kind === "bug" ? reporter.moment() : undefined;
       if (moment && card?.view) moment.card = card.view;
-      const context = buildContext({ game: moment, errors: recentErrors(), support: st && !st.works ? st.reason : undefined });
+      // The game server's side: the player's last actions, errors, and the game so far (as a token).
+      if (moment && reporter?.server) setBusy("attaching");
+      const server = moment && reporter?.server ? await reporter.server(attach) : undefined;
+      setBusy("sending");
+      const context = buildContext({ game: moment, server, errors: recentErrors(), support: st && !st.works ? st.reason : undefined });
       let attachment: Id<"_storage"> | undefined;
       if (moment && attach) {
         try {
@@ -120,6 +124,7 @@ function ReportForm({ kind, open, onSent, onCancel }: { kind: FeedbackKind; open
         client: clientInfo(),
         context: context || undefined,
         attachment,
+        replayToken: server?.token,
       });
       toast(kind === "bug" ? "Thanks! Bug report sent." : "Thanks! Sent.");
       onSent();
@@ -160,13 +165,13 @@ function ReportForm({ kind, open, onSent, onCancel }: { kind: FeedbackKind; open
       {kind === "bug" && reporter && (
         <label className="fb-attach">
           <input type="checkbox" checked={attach} onChange={(e) => setAttach(e.target.checked)} />
-          <span>Attach this game (the table as you see it, and the log) so it can be reproduced.</span>
+          <span>Attach this game so far (every move, the log and the cards in every hand) so it can be reproduced. Only the developers see it.</span>
         </label>
       )}
       {kind === "bug" && !reporter && <p className="muted small">The page you're on and any recent errors are sent with it.</p>}
       <div className="actions fb-actions">
         <button type="button" className="btn ghost" onClick={onCancel}>Cancel</button>
-        <button className="btn" disabled={busy || !body.trim()}>{busy ? "Sending…" : kind === "bug" ? "Send report" : "Send"}</button>
+        <button className="btn" disabled={!!busy || !body.trim()}>{busy === "attaching" ? "Attaching the game…" : busy ? "Sending…" : kind === "bug" ? "Send report" : "Send"}</button>
       </div>
     </form>
   );

@@ -11,6 +11,7 @@ import { addShown, type LiveShown } from "./shownQueue";
 import type { LaterSpec, SavedLater } from "./later";
 import type { AutoPassMode, StepId } from "./phases";
 import type { CardView, GameView, RewindLevel, VoteState } from "./view";
+import type { ServerReport } from "../feedback/context";
 
 /** Socket URL of the game server: VITE_GAME_SERVER in builds, this origin (Vite's proxy) in dev. */
 /** The game server's plain socket (no deploy slot): see gameServer.ts for picking a slot. */
@@ -372,6 +373,7 @@ export function useLiveGame() {
   const actionWaiters = useRef(new Map<number, ((a: CardActions) => void)[]>());
   const detailWaiters = useRef(new Map<number, ((d: CardDetails) => void)[]>());
   const manaWaiters = useRef<((o: ManaOptions) => void)[]>([]);
+  const reportWaiters = useRef<((r: ServerReport) => void)[]>([]);
   const [autoPass, setAutoPassState] = useState<AutoPassMode | null>(null);
   // The server says when an auto-pass has ended (reached its step, or something needed you):
   // light its button only while it's going.
@@ -586,6 +588,9 @@ export function useLiveGame() {
           case "manaOptions":
             manaWaiters.current.shift()?.({ options: m.options ?? [], reason: m.reason });
             break;
+          case "report":
+            reportWaiters.current.shift()?.({ actions: m.actions ?? [], errors: m.errors ?? [], engine: m.engine ?? [], token: m.token });
+            break;
           case "details": {
             const waiters = detailWaiters.current.get(m.id) ?? [];
             detailWaiters.current.delete(m.id);
@@ -783,6 +788,24 @@ export function useLiveGame() {
     setLater: (id: number, label: string, spec: LaterSpec) => send({ t: "later", action: "set", id, label, ...spec }),
     cancelLater: (id: number) => send({ t: "later", action: "cancel", id }),
     leaveLater: (id: number) => send({ t: "later", action: "leave", id }),
+    /**
+     * For a bug report (src/feedback/): what the game server knows, and with `replay` a token for the
+     * game so far, which it uploads itself. Resolves with `noAnswer` if it doesn't answer in time.
+     */
+    report(replay: boolean): Promise<ServerReport> {
+      return new Promise((resolve) => {
+        const none: ServerReport = { actions: [], errors: [], engine: [], noAnswer: true };
+        if (!send({ t: "report", replay })) return resolve(none);
+        reportWaiters.current.push(resolve);
+        window.setTimeout(() => {
+          const i = reportWaiters.current.indexOf(resolve);
+          if (i >= 0) {
+            reportWaiters.current.splice(i, 1);
+            resolve(none);
+          }
+        }, 45_000);
+      });
+    },
     /** Forge's text for a card, for its details view. */
     details(id: number): Promise<CardDetails> {
       return new Promise((resolve) => {

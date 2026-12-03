@@ -2,7 +2,7 @@
 // what, what the game page can tell a report, and this tab's recent errors.
 import { useSyncExternalStore } from "react";
 import type { CardView } from "../game/view";
-import type { GameMoment } from "./context";
+import type { GameMoment, ServerReport } from "./context";
 
 export type FeedbackTab = "bug" | "feature" | "suggestion" | "mine";
 
@@ -49,6 +49,8 @@ export function useFeedbackOpen(): FeedbackOpen | null {
 /** What a game knows when a report is sent from it: the moment, and the table as this player sees it. */
 export interface GameReporter {
   moment: () => GameMoment;
+  /** Asks the game server what it knows (and, with `replay`, to upload the game so far). */
+  server?: (replay: boolean) => Promise<ServerReport>;
 }
 
 let reporter: GameReporter | null = null;

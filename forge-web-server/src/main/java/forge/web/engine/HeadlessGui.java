@@ -102,6 +102,7 @@ public final class HeadlessGui implements IGuiBase {
     @Override public boolean showBoxedProduct(String title, String message, List<PaperCard> list) { return false; }
     @Override public void showBugReportDialog(String title, String text, boolean showExitAppBtn) {
         Logger.error("Forge bug report: {}\n{}", title, text);
+        EngineErrors.record(title, text);
     }
     @Override public void showImageDialog(ISkinImage image, String message, String title) { }
     @Override public int showOptionDialog(String message, String title, FSkinProp icon, List<String> options, int defaultOption) { return defaultOption; }

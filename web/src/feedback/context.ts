@@ -19,8 +19,23 @@ export interface GameMoment {
   table?: string;
 }
 
+/** What the game server adds to a bug report from a game (GameHub.report). */
+export interface ServerReport {
+  /** The player's last messages to the game server, oldest first ("12:00:01 {...}"). */
+  actions: string[];
+  /** Actions of theirs that failed, and errors the server sent them. */
+  errors: string[];
+  /** Forge's crash reports since the game started (server-wide: maybe another game's). */
+  engine: string[];
+  /** Claims the game so far the server uploaded (feedback.send's replayToken). */
+  token?: string;
+  /** The server didn't answer in time. */
+  noAnswer?: boolean;
+}
+
 export interface ContextInput {
   game?: GameMoment;
+  server?: ServerReport;
   /** Recent errors in this tab (src/feedback/store.ts), oldest first. */
   errors: string[];
   /** Card support's verdict on the reported card (src/cardsupport.ts), if it's not fully supported. */
@@ -56,7 +71,11 @@ export function likelyCauses(input: ContextInput): string[] {
   if (input.support) out.push(`The card isn't fully supported: ${input.support}`);
   if (input.game?.view.freePlay) out.push("Free play is on (manual overrides allowed)");
   if (input.errors.length) out.push(`${input.errors.length} error${input.errors.length === 1 ? "" : "s"} in the browser (below)`);
-  if (input.game && !out.length) out.push("Nothing unusual noticed in the browser");
+  const s = input.server;
+  if (s?.errors.length) out.push(`${s.errors.length} error${s.errors.length === 1 ? "" : "s"} on the game server for this player (below)`);
+  if (s?.engine.length) out.push(`${s.engine.length} Forge crash report${s.engine.length === 1 ? "" : "s"} since the game started (below)`);
+  if (s?.noAnswer) out.push("The game server didn't answer the report (disconnected or stuck?)");
+  if (input.game && !out.length) out.push("Nothing unusual noticed");
   return out;
 }
 
@@ -89,6 +108,17 @@ export function buildContext(input: ContextInput): string {
   const causes = likelyCauses(input);
   if (causes.length) parts.push(`### Likely causes\n${causes.map((c) => `- ${c}`).join("\n")}`);
   if (g) parts.push(`### Last log lines\n\`\`\`\n${g.view.log.slice(-LOG_LINES).join("\n")}\n\`\`\``);
-  if (input.errors.length) parts.push(`### Browser errors\n\`\`\`\n${input.errors.join("\n")}\n\`\`\``);
+  const s = input.server;
+  if (s?.actions.length) parts.push(`### Their last actions (game server)\n${fence(s.actions)}`);
+  if (s?.errors.length) parts.push(`### Errors on the game server\n${fence(s.errors)}`);
+  if (s?.engine.length) parts.push(`### Forge crash reports since the game started (any game on the server)\n${fence(s.engine)}`);
+  if (input.errors.length) parts.push(`### Browser errors\n${fence(input.errors)}`);
   return parts.join("\n\n");
+}
+
+const FENCE = "`".repeat(3);
+
+/** Lines in a code block (a fence inside one can't end it early). */
+function fence(lines: string[]): string {
+  return `${FENCE}\n${lines.join("\n").replaceAll(FENCE, "'".repeat(3))}\n${FENCE}`;
 }

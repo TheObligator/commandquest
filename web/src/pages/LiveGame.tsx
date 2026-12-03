@@ -467,8 +467,8 @@ function LiveTable({ game, view, layout, gameMenu, chat }: { game: ReturnType<ty
   const oppIds = useMemo(() => view.players.slice(1).map((p) => p.id), [view.players.map((p) => p.id).join(",")]); // eslint-disable-line react-hooks/exhaustive-deps
   const st = useTableStops(view.viewer, oppIds);
   // What a bug report sent during this game records (src/feedback/).
-  const latest = useRef({ view, prompt: game.prompt, ask: game.ask });
-  latest.current = { view, prompt: game.prompt, ask: game.ask };
+  const latest = useRef({ view, prompt: game.prompt, ask: game.ask, report: game.report });
+  latest.current = { view, prompt: game.prompt, ask: game.ask, report: game.report };
   useEffect(() => {
     setGameReporter({
       moment: () => {
@@ -481,6 +481,7 @@ function LiveTable({ game, view, layout, gameMenu, chat }: { game: ReturnType<ty
           table,
         };
       },
+      server: (replay) => latest.current.report(replay),
     });
     return () => setGameReporter(null);
   }, []);

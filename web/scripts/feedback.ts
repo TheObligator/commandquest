@@ -10,10 +10,11 @@
 //   npm run feedback -- wontfix|duplicate|reopen <id> [--note "why"]
 //   npm run feedback -- release            production: everything "in next update" is fixed now
 //       (npm run release does this itself after pushing production).
+//   npm run feedback -- delete <id>        deletes a report and its files (spam, tests); no notice
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { parseArgs } from "node:util";
@@ -36,6 +37,8 @@ interface Report {
   context?: string;
   attachment?: string;
   attachmentUrl?: string | null;
+  replay?: string;
+  replayUrl?: string | null;
   status: string;
   note?: string;
   issue?: number;
@@ -65,7 +68,7 @@ function list(statuses: string[]) {
     }
     console.log(`\n${site} · ${rows.length} ${statuses.length === 1 ? statuses[0] : "reports"}`);
     for (const r of rows) {
-      const extra = [r.card ? `card: ${r.card.name}` : "", r.attachment ? "game attached" : r.source === "game" ? "from a game" : "", r.issue ? `#${r.issue}` : ""]
+      const extra = [r.card ? `card: ${r.card.name}` : "", r.replay ? "replay" : r.attachment ? "game attached" : r.source === "game" ? "from a game" : "", r.issue ? `#${r.issue}` : ""]
         .filter(Boolean)
         .join(" · ");
       console.log(`  ${r._id}  ${r.kind.toUpperCase().padEnd(10)} ${r.status.padEnd(9)} ${date(r.createdAt)}  ${r.title}${extra ? `  [${extra}]` : ""}`);
@@ -96,15 +99,61 @@ async function show(id: string) {
   console.log(`\n## What they said\n${r.body}`);
   if (r.expected) console.log(`\n## What they expected\n${r.expected}`);
   if (r.context) console.log(`\n${r.context}`);
-  if (r.attachmentUrl) {
-    const res = await fetch(r.attachmentUrl);
-    const json = gunzipSync(Buffer.from(await res.arrayBuffer())).toString("utf8");
-    const dir = join(tmpdir(), "commandquest-feedback");
-    mkdirSync(dir, { recursive: true });
-    const file = join(dir, `${r._id}.json`);
-    writeFileSync(file, JSON.stringify(JSON.parse(json), null, 1));
-    console.log(`\nGame snapshot (the table as they saw it): ${file}`);
+  if (r.attachmentUrl) console.log(`\nGame snapshot (the table as they saw it): ${await save(r.attachmentUrl, `${r._id}.json`)}`);
+  if (r.replayUrl) {
+    const file = await save(r.replayUrl, `${r._id}.replay.json`);
+    console.log(`Game so far (a replay file, every hand face up; docs/replays.md): ${file}`);
+    const end = replayEnd(JSON.parse(readFileSync(file, "utf8")) as ReplayFile);
+    const endFile = join(dirname(file), `${r._id}.replay-end.json`);
+    writeFileSync(endFile, JSON.stringify(end, null, 1));
+    console.log(`  Its last frame, every hand face up, with the whole log (${end.frames} frames): ${endFile}`);
   }
+}
+
+interface ReplayFile {
+  meta: object;
+  frames: Record<string, unknown>[];
+}
+
+/** JSON merge patch (RFC 7386), as the replay viewer applies frames. */
+function merge(target: unknown, patch: unknown): unknown {
+  if (!patch || typeof patch !== "object" || Array.isArray(patch)) return patch;
+  const out: Record<string, unknown> = target && typeof target === "object" && !Array.isArray(target) ? { ...(target as Record<string, unknown>) } : {};
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === null) delete out[k];
+    else out[k] = merge(out[k], v);
+  }
+  return out;
+}
+
+/** A replay's last frame, with the whole log, for reading a game so far. */
+export function replayEnd(file: ReplayFile): { meta: object; frames: number; view: unknown; log: string[] } {
+  let view: unknown = undefined;
+  const log: string[] = [];
+  for (const f of file.frames) {
+    const { logCut, logAdd, ...patch } = f as { logCut?: number; logAdd?: string[] };
+    if (typeof logCut === "number") log.splice(logCut);
+    if (logAdd) log.push(...logAdd);
+    view = merge(view, patch);
+  }
+  return { meta: file.meta, frames: file.frames.length, view, log };
+}
+
+/** Downloads a gzipped JSON file to the temp folder, unzipped and indented. Returns its path. */
+async function save(url: string, name: string): Promise<string> {
+  const res = await fetch(url);
+  const json = gunzipSync(Buffer.from(await res.arrayBuffer())).toString("utf8");
+  const dir = join(tmpdir(), "commandquest-feedback");
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, name);
+  writeFileSync(file, JSON.stringify(JSON.parse(json), null, 1));
+  return file;
+}
+
+function remove(id: string) {
+  const { site, report } = find(id);
+  convex(site, "feedback:remove", { id: report._id });
+  console.log(`${site}: deleted “${report.title}”.`);
 }
 
 function setStatus(id: string, status: string, note: string | undefined) {
@@ -138,6 +187,7 @@ async function main() {
     case "reopen":
       return setStatus(needId(), cmd, values.note);
     case "release": return releaseFixed();
+    case "delete": return remove(needId());
     default: throw new Error(`Unknown command ${cmd}. See the top of scripts/feedback.ts.`);
   }
 }

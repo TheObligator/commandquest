@@ -365,6 +365,11 @@ export default defineSchema({
     context: v.optional(v.string()),
     /** In a game: the table as this player saw it (gzipped JSON in file storage). */
     attachment: v.optional(v.id("_storage")),
+    /**
+     * In a game: the game so far, the whole table with every hand (a replay file, docs/replays.md),
+     * which the game server uploaded for this report.
+     */
+    replay: v.optional(v.id("_storage")),
     status: v.union(v.literal("open"), v.literal("soon"), v.literal("fixed"), v.literal("wontfix"), v.literal("duplicate")),
     /** What changed, or why not: shown to the player with the status. */
     note: v.optional(v.string()),
@@ -379,6 +384,18 @@ export default defineSchema({
     .index("by_user_unseen", ["userId", "unseen"])
     .index("by_status_created", ["status", "createdAt"])
     .index("by_issue", ["issue"]),
+
+  /**
+   * Games so far that the game server uploaded for bug reports (convex/http.ts), waiting for the
+   * report to claim them (feedback.send). Unclaimed ones are deleted after an hour (crons.ts).
+   */
+  feedbackUploads: defineTable({
+    userId: v.id("users"),
+    storageId: v.id("_storage"),
+    at: v.number(),
+  })
+    .index("by_at", ["at"])
+    .index("by_user", ["userId"]),
 
   /** Per-user settings (convex/settings.ts). One row per user; absent = the defaults. */
   settings: defineTable({
