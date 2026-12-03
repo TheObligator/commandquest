@@ -1,0 +1,6 @@
+{
+  "category": "new",
+  "title": "Auto-yield to activated abilities",
+  "date": "2026-12-03T12:06:48.252Z",
+  "body": "A card's right-click menu now lists its activated abilities too, with the same Auto-yield setting as triggered abilities, so you don't stop each time someone uses one. An \"Auto-yield to all its abilities\" box ticks every ability of the card at once, and unticks them all when they're all already yielded."
+}

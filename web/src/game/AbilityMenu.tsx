@@ -32,7 +32,29 @@ export function AbilityMark({ abilityKey }: { abilityKey: string }) {
   return <AbilityMarks setting={settingFor(useContext(AbilityContext).settings, abilityKey)} />;
 }
 
-/** The menu rows for a card's triggered abilities, each with its settings beside it. */
+/**
+ * "Auto-yield to all its abilities": ticked when every one of the card's abilities is auto-yielded
+ * (set here or one by one); choosing it turns them all on, or all off when they're all on already.
+ */
+export function yieldAllItem(abilities: CardAbility[], controls: AbilityControls, card: string): MenuItem {
+  const { settings, saved, change, save } = controls;
+  const all = abilities.every((a) => settingFor(settings, a.key).autoYield);
+  return {
+    label: "Auto-yield to all its abilities",
+    checked: all,
+    onSelect: () => {
+      for (const a of abilities) {
+        const now = settingFor(settings, a.key);
+        if (now.autoYield === !all) continue;
+        change(a.key, { autoYield: !all });
+        const text = abilityText(a.key);
+        if (isEveryCopy(settings, a.key) && saved?.some((s) => s.text === text)) save(card, text, { ...now, autoYield: !all });
+      }
+    },
+  };
+}
+
+/** The menu rows for a card's triggered or activated abilities, each with its settings beside it. */
 export function abilityItems(abilities: CardAbility[], card: string): MenuItem[] {
   return abilities.map((a) => ({
     label: abilityName(a.text),

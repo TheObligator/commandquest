@@ -19,6 +19,8 @@ export interface MenuItem {
   panel?: React.ReactNode;
   /** Right-click menus: shown at the end of the row (e.g. what's set). */
   badge?: React.ReactNode;
+  /** Right-click menus: a checkbox row, ticked or not. */
+  checked?: boolean;
   /**
    * A number box after the label (e.g. "Add [4] copies"): Enter or the button calls `onAmount`.
    * `onSelect` isn't used for these.

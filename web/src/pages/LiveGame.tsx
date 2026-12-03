@@ -12,7 +12,7 @@ import { openFeedback, setGameReporter } from "../feedback/store";
 import { useCardSupport } from "../cardsupport";
 import { useGameChecks } from "../useGameDecks";
 import { toast } from "../dom";
-import { AbilityPanel, AbilityProvider, abilityItems, type AbilityControls } from "../game/AbilityMenu";
+import { AbilityPanel, AbilityProvider, abilityItems, yieldAllItem, type AbilityControls } from "../game/AbilityMenu";
 import "../game/abilityMarks.css";
 import { BusyLabel, Spinner, Waiting } from "../components/Spinner";
 import { previewFor, useCardData } from "../game/cards";
@@ -1251,7 +1251,9 @@ function LiveTable({ game, view, layout, gameMenu, chat }: { game: ReturnType<ty
           })),
         },
         { title: "Use later", items: laterItems(actions, card.id, card.name ?? "") },
-        { title: "Triggered abilities", items: abilityItems(triggers ?? [], card.name ?? "") },
+        { items: (triggers ?? []).length > 1 ? [yieldAllItem(triggers ?? [], abilityControls, card.name ?? "")] : [] },
+        { title: "Triggered abilities", items: abilityItems((triggers ?? []).filter((a) => !a.activated), card.name ?? "") },
+        { title: "Activated abilities", items: abilityItems((triggers ?? []).filter((a) => a.activated), card.name ?? "") },
         combatSection([card]),
         manualSection(card),
       ],

@@ -135,7 +135,7 @@ public final class AbilitySettings {
     }
 
     /**
-     * The card's triggered abilities for its menu: {@code [{key, text, mayAsk?, mine?}]}. {@code mayAsk}:
+     * The card's triggered and activated ({@code activated}) abilities for its menu: {@code [{key, text, mayAsk?, mine?, activated?}]}. {@code mayAsk}:
      * it can ask {@code me} a "you may" that always yes / always no answers.
      */
     public static ArrayNode list(Card card, Player me, ObjectMapper json) {
@@ -154,6 +154,24 @@ public final class AbilitySettings {
             if (controls && mayAsk(t)) {
                 o.put("mayAsk", true);
             }
+            if (me.equals(card.getOwner()) && !card.isToken()) {
+                o.put("mine", true);
+            }
+        }
+        // Activated abilities (not mana abilities: those never use the stack), auto-yielded by the same key.
+        for (SpellAbility sa : card.getNonManaAbilities()) {
+            if (!sa.isActivatedAbility() || sa.isSpell()) {
+                continue;
+            }
+            String text = sa.toUnsuppressedString();
+            String key = sa.yieldKey();
+            if (text.isBlank() || !seen.add(text) || key.length() > MAX_KEY) {
+                continue;
+            }
+            ObjectNode o = out.addObject();
+            o.put("key", key);
+            o.put("text", text);
+            o.put("activated", true);
             if (me.equals(card.getOwner()) && !card.isToken()) {
                 o.put("mine", true);
             }

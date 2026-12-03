@@ -162,6 +162,23 @@ function Row({ item, onClose }: { item: MenuItem; onClose: () => void }) {
       </div>
     );
   }
+  if (item.checked !== undefined) {
+    return (
+      <button
+        role="menuitemcheckbox"
+        aria-checked={item.checked}
+        className="ab-check"
+        disabled={item.disabled}
+        onClick={() => {
+          item.onSelect();
+          if (!item.keepOpen) onClose();
+        }}
+      >
+        <i className={`box${item.checked ? " on" : ""}`} aria-hidden />
+        <span>{item.label}</span>
+      </button>
+    );
+  }
   const button = (
     <button
       role="menuitem"

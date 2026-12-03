@@ -196,7 +196,7 @@ public class CombosTest {
         throw new AssertionError("never reached your main phase");
     }
 
-    private static Card make(Person p, String name) throws Exception {
+    static Card make(Person p, String name) throws Exception {
         return UseLaterTest.onGameThread(p.game(), () -> {
             Card c = UseLaterTest.make(p.me(), name, ZoneType.Battlefield);
             c.setSickness(false);
@@ -205,7 +205,7 @@ public class CombosTest {
         });
     }
 
-    private static String ability(Card c, Player me, boolean mana) {
+    static String ability(Card c, Player me, boolean mana) {
         for (SpellAbility sa : c.getAllPossibleAbilities(me, false)) {
             if (sa.isActivatedAbility() && sa.isManaAbility() == mana) {
                 return sa.getView().getDescription();

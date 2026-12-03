@@ -14,7 +14,7 @@ export interface AbilitySettings {
   cardOnly: string[];
 }
 
-/** A triggered ability of a card, from `actions` / `details`. */
+/** A triggered or activated ability of a card, from `actions` / `details`. */
 export interface CardAbility {
   /** Forge's key: "Card (id): text". */
   key: string;
@@ -23,6 +23,8 @@ export interface CardAbility {
   mayAsk?: boolean;
   /** From a card you own (not a token): its setting can be saved with your deck. */
   mine?: boolean;
+  /** An activated ability (not a mana ability), rather than a triggered one. */
+  activated?: boolean;
 }
 
 /** A setting saved with a deck, for every copy of the ability. */
