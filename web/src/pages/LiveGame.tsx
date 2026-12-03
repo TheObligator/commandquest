@@ -59,6 +59,7 @@ import { type ExileEntry, ExileWindow } from "../game/ExileWindow";
 import { TopLayer } from "../game/TopLayer";
 import { RestartBanner } from "../game/RestartBanner";
 import { VoteWatch } from "../game/VoteWatch";
+import { voteLine } from "../game/votes";
 import { CostDialog } from "../game/CostDialog";
 import { attackersOf, isAttackPrompt, isBlockPrompt, type AttackTarget } from "../game/AttackArrows";
 
@@ -1408,6 +1409,8 @@ function LiveTable({ game, view, layout, gameMenu, chat }: { game: ReturnType<ty
         onCancel={cancel}
         sent={game.sent}
         onHide={() => setPickHidden(pickKey)}
+        source={game.prompt.card}
+        from={game.prompt.card?.controller ? { player: game.prompt.card.controller, viewer: view.viewer, nameOf, colorOf } : undefined}
       />
     )}
     {libDialog && (
@@ -1532,7 +1535,7 @@ function LiveTable({ game, view, layout, gameMenu, chat }: { game: ReturnType<ty
             preview={game.prompt.card && previewFor(game.prompt.card, view.viewer, nameOf)}
             ok={batch ? { label: "Confirm", enabled: pickOk, onClick: ok } : { ...game.prompt.ok, onClick: ok }}
             cancel={{ ...game.prompt.cancel, onClick: cancel }}
-            status={boxPick && !picked.length ? "Click them, or drag a box over several" : undefined}
+            status={game.prompt.vote ? voteLine(game.prompt.vote, view.viewer, nameOf) : boxPick && !picked.length ? "Click them, or drag a box over several" : undefined}
             steps={stepChips(sel?.steps, pickName)}
             note={sel?.note ?? autoNote(sel?.steps, pickName, true)}
             count={batch && pickMax > 1 ? { picked: picked.length, min: sel?.min ?? 0, max: pickMax } : undefined}

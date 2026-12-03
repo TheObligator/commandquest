@@ -140,12 +140,122 @@ public class WebPlayerController extends PlayerControllerHuman {
             }
         }
         Entering e = Entering.of(Entering.replacement(sa), Entering.Ask.CONFIRM, 0);
+        if (e == null && youMay && sa != null && sa.getHostCard() != null) {
+            // "You may…" as an effect resolves: a window with the card, its ability and the question.
+            Card host = sa.getHostCard();
+            String key = AbilitySettings.optional(sa.getRootAbility()) || AbilitySettings.optional(sa) ? AbilitySettings.key(sa) : null;
+            Entering about = Entering.about(host, "You may", Entering.abilityText(sa), message, null, null);
+            YouMay may = new YouMay(key, Entering.abilityText(sa), mine(host), cause(sa.getRootAbility()));
+            return withYouMay(may, () -> asEntering(about, () -> super.confirmAction(sa, mode, message, options, cardToShow, params)));
+        }
         if (e == null && options != null && options.size() == 2 && sa != null && !youMay) {
             // Two answers of its own (over or under, this or that): a window, not the Decision panel
             e = Entering.about(sa.getHostCard(), sa.getHostCard() == null ? "" : sa.getHostCard().getName(), Entering.abilityText(sa), null, null, null);
         }
         Entering asked = e;
         return asEntering(asked, () -> super.confirmAction(sa, mode, message, options, cardToShow, params));
+    }
+
+    // ---- "You may" in a window: optional triggers and effects ----
+
+    /**
+     * A "you may" question on screen: the ability's settings {@code key} (null when always yes / no
+     * can't answer it), its {@code text}, whether it's on a card you own ({@code mine}, for saving
+     * with the deck), and the card that set it off ({@code cause}), if any.
+     */
+    public record YouMay(String key, String text, boolean mine, Card cause) {
+        /** Adds {@code youMay: true}, {@code preset: {key, text, mayAsk, mine?}} and {@code cause: {card, name}}. */
+        void into(com.fasterxml.jackson.databind.node.ObjectNode entering) {
+            entering.put("youMay", true);
+            if (key != null) {
+                com.fasterxml.jackson.databind.node.ObjectNode p = entering.putObject("preset");
+                p.put("key", key);
+                p.put("text", text);
+                p.put("mayAsk", true);
+                if (mine) {
+                    p.put("mine", true);
+                }
+            }
+            if (cause != null) {
+                com.fasterxml.jackson.databind.node.ObjectNode c = entering.putObject("cause");
+                c.put("card", cause.getId());
+                c.put("name", cause.getName());
+            }
+        }
+    }
+
+    private volatile YouMay youMay;
+
+    /** The "you may" on screen, or null. */
+    public YouMay youMay() {
+        return youMay;
+    }
+
+    private <T> T withYouMay(YouMay may, java.util.function.Supplier<T> ask) {
+        YouMay before = youMay;
+        youMay = may;
+        try {
+            return ask.get();
+        } finally {
+            youMay = before;
+        }
+    }
+
+    private boolean mine(Card host) {
+        return host != null && getPlayer().equals(host.getOwner()) && !host.isToken();
+    }
+
+    /** The card that set off a triggered ability (the creature that entered, the attacker), if the player can see it. */
+    private Card cause(SpellAbility sa) {
+        if (sa == null) {
+            return null;
+        }
+        for (forge.game.ability.AbilityKey k : List.of(forge.game.ability.AbilityKey.Card, forge.game.ability.AbilityKey.Attacker,
+                forge.game.ability.AbilityKey.Blocker, forge.game.ability.AbilityKey.Source)) {
+            Object o = sa.getTriggeringObjects().get(k);
+            if (o instanceof Card c && c != sa.getHostCard() && !c.isFaceDown()) {
+                forge.game.zone.Zone z = getGame().getZoneOf(c);
+                if (c.getController() == getPlayer() || z == null || z.getZoneType().isKnown()) {
+                    return c;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** An optional ("you may") triggered ability: asked in a window with the card, what set it off, and always yes / no. */
+    @Override
+    public boolean confirmTrigger(forge.game.trigger.WrappedAbility wrapper) {
+        forge.game.trigger.Trigger t = wrapper.getTrigger();
+        Card host = t == null ? null : t.getHostCard();
+        if (restoring() || host == null) {
+            return super.confirmTrigger(wrapper);
+        }
+        String text = t.replaceAbilityText(t.toString(), host.getCurrentState());
+        String[] parts = youMayParts(text);
+        Entering about = Entering.about(host, parts[0], text, parts[1], null, null);
+        YouMay may = new YouMay(AbilitySettings.key(host, t), text, mine(host), cause(wrapper.getWrappedAbility()));
+        return withYouMay(may, () -> asEntering(about, () -> super.confirmTrigger(wrapper)));
+    }
+
+    /**
+     * A triggered ability's text split for the window: [when it happens ("Whenever a creature enters"),
+     * the question ("Draw a card?")]. "…, you may draw a card." asks "Draw a card?"; else "Use this ability?".
+     */
+    static String[] youMayParts(String text) {
+        String t = text == null ? "" : text.replaceAll("\\s*\\([^)]*\\)", "").trim();
+        String when = "Use this ability?";
+        String head = "Triggered ability";
+        int comma = t.indexOf(", ");
+        if (comma > 0 && t.matches("(?is)^(when|whenever|at)\\b.*")) {
+            head = t.substring(0, comma);
+        }
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)\\byou may ([^.]+)\\.").matcher(t);
+        if (m.find()) {
+            String q = m.group(1).trim();
+            when = Character.toUpperCase(q.charAt(0)) + q.substring(1) + "?";
+        }
+        return new String[] {head, when};
     }
 
     // ---- Questions asked as a permanent enters (Unleash, Riot, Devour…): see Entering ----
@@ -245,6 +355,9 @@ public class WebPlayerController extends PlayerControllerHuman {
 
     @Override
     public boolean chooseTargetsFor(SpellAbility sa) {
+        if (cancelling(sa)) {
+            return false;   // Cancel was pressed in the modes or optional-costs window: back out
+        }
         autoSteps.remove(sa);
         List<forge.game.GameObject> forced = AutoTarget.forced(sa);
         if (forced != null) {
@@ -590,6 +703,25 @@ public class WebPlayerController extends PlayerControllerHuman {
         Game g = getGame();
         Votes.voting(g, state);
         try {
+            if (Votes.onTable(options)) {
+                // Permanents or players: click one on the table, as when choosing a target.
+                FCollection<GameEntity> choices = new FCollection<>();
+                options.forEach(o -> choices.add((GameEntity) o));
+                InputSelectEntitiesFromList<GameEntity> input = new InputSelectEntitiesFromList<>(this, optional ? 0 : 1, 1, choices, sa);
+                input.setCancelAllowed(optional);
+                input.setMessage(sa.getHostCard().getName() + ": " + (forPlayer == player ? "vote" : "vote for " + forPlayer.getName())
+                        + (prompt == null || prompt.isBlank() ? "" : "\n" + prompt));
+                tableVote = state;
+                try {
+                    input.showAndWait();
+                } finally {
+                    tableVote = null;
+                }
+                if (input.hasCancelled() || input.getSelected().isEmpty()) {
+                    return optional ? null : super.vote(sa, prompt, options, votes, forPlayer, optional);
+                }
+                return input.getFirstSelected();
+            }
             Integer i = seat.chooseVote(sa.getHostCard().getView(), state, options, Entering.abilityText(sa), optional);
             if (i == null) {
                 return optional ? null : super.vote(sa, prompt, options, votes, forPlayer, optional);
@@ -598,6 +730,13 @@ public class WebPlayerController extends PlayerControllerHuman {
         } finally {
             Votes.done(g);
         }
+    }
+
+    private volatile com.fasterxml.jackson.databind.node.ObjectNode tableVote;
+
+    /** The vote being cast by clicking on the table (for the prompt's {@code vote}), or null. */
+    public com.fasterxml.jackson.databind.node.ObjectNode tableVote() {
+        return tableVote;
     }
 
     // ---- Types and colors chosen as a card enters ----
@@ -670,18 +809,26 @@ public class WebPlayerController extends PlayerControllerHuman {
     @Override
     public List<forge.game.spellability.AbilitySub> chooseModeForAbility(SpellAbility sa, List<forge.game.spellability.AbilitySub> possible,
             int min, int num, boolean allowRepeat) {
+        if (cancelling(sa)) {
+            return new ArrayList<>();   // the optional costs were cancelled: don't ask the modes too
+        }
         if ((!allowRepeat && min == num && num == possible.size()) || seat == null || restoring() || possible.isEmpty()) {
             return super.chooseModeForAbility(sa, possible, min, num, allowRepeat);
         }
         Card host = sa.getHostCard();
         boolean weighted = possible.stream().anyMatch(sub -> sub.hasParam("Pawprint"));
+        // Every mode, in the card's order: those Forge left out (no legal target, chosen before) greyed with why.
+        List<forge.game.spellability.AbilitySub> all = new ArrayList<>(sa.getAdditionalAbilityList("Choices"));
+        if (!all.containsAll(possible)) {
+            all = new ArrayList<>(possible);
+        }
         List<BrowserSeat.ModeOpt> opts = new ArrayList<>();
         boolean costs = false;
-        for (forge.game.spellability.AbilitySub sub : possible) {
+        for (forge.game.spellability.AbilitySub sub : all) {
             String cost = sub.hasParam("ModeCost") ? manaText(sub.getParam("ModeCost")) : null;
             costs |= cost != null;
             int weight = weighted && sub.hasParam("Pawprint") ? forge.game.ability.AbilityUtils.calculateAmount(host, sub.getParam("Pawprint"), sub) : 1;
-            opts.add(new BrowserSeat.ModeOpt(sub.toUnsuppressedString(), cost, weight));
+            opts.add(new BrowserSeat.ModeOpt(sub.toUnsuppressedString(), cost, weight, null, possible.contains(sub) ? null : whyNotMode(sub)));
         }
         String escalate = escalateCost(host);
         String base = null;
@@ -690,14 +837,76 @@ public class WebPlayerController extends PlayerControllerHuman {
         }
         String message = modesMessage(min, num, allowRepeat, weighted, possible.size())
                 + (escalate != null ? " Escalate: " + escalate + " for each mode after the first." : "");
+        boolean canCancel = !sa.isTrigger() && !sa.isCopied();
         List<Integer> picked = seat.chooseModes(host.getView(), host.getName(), message, opts,
-                new BrowserSeat.ModeRules(min, num, allowRepeat, weighted, base, escalate != null && escalate.startsWith("{") ? escalate : null));
+                new BrowserSeat.ModeRules(min, num, allowRepeat, weighted, base, escalate != null && escalate.startsWith("{") ? escalate : null, false, canCancel));
+        if (picked == BrowserSeat.CANCELLED) {
+            cancelCast(sa);
+            return new ArrayList<>();
+        }
         if (picked == null) {
             return super.chooseModeForAbility(sa, possible, min, num, allowRepeat);
         }
         List<forge.game.spellability.AbilitySub> chosen = new ArrayList<>();
-        picked.forEach(i -> chosen.add(possible.get(i)));
+        for (int i : picked) {
+            forge.game.spellability.AbilitySub sub = all.get(i);
+            if (possible.contains(sub)) {
+                chosen.add(sub);
+            }
+        }
         return chosen;
+    }
+
+    /** Why Forge left a mode out (CharmEffect.makePossibleOptions): it has no legal target, or it was chosen before. */
+    static String whyNotMode(forge.game.spellability.AbilitySub sub) {
+        if (sub.usesTargeting() && sub.getMinTargets() > 0) {
+            return "No legal target";
+        }
+        return "Already chosen";
+    }
+
+    /** The card being cast or activated by this player right now, or null. */
+    private volatile Card casting;
+
+    /**
+     * The card a question is about when Forge didn't say: the spell or ability resolving, else the one
+     * this player is casting or activating. Null when neither.
+     */
+    public Card askingCard() {
+        Game g = getGame();
+        SpellAbility r = g == null ? null : g.getStack().getResolvingAbility();
+        if (r != null && r.getHostCard() != null) {
+            return r.getHostCard();
+        }
+        return casting;
+    }
+
+    // ---- Cancel in the modes and optional-costs windows ----
+
+    /**
+     * The card whose casting was cancelled in the modes or optional-costs window. Forge has no way to
+     * back out there, so the next targeting or paying step for it is refused ({@link RefuseCosts}),
+     * and Forge rolls the spell back to where it came from.
+     */
+    private volatile Card cancelled;
+
+    private void cancelCast(SpellAbility sa) {
+        cancelled = sa.getHostCard();
+    }
+
+    /** Whether {@code sa} is the spell or ability being cancelled. */
+    private boolean cancelling(SpellAbility sa) {
+        Card c = cancelled;
+        return c != null && sa != null && sa.getHostCard() != null && sa.getHostCard().getId() == c.getId();
+    }
+
+    @Override
+    public forge.game.cost.CostDecisionMakerBase getCostDecisionMaker(Player player, SpellAbility ability, boolean effect, String orString) {
+        if (!effect && cancelling(ability)) {
+            cancelled = null;
+            return new RefuseCosts(player, ability);
+        }
+        return super.getCostDecisionMaker(player, ability, effect, orString);
     }
 
     /**
@@ -723,7 +932,11 @@ public class WebPlayerController extends PlayerControllerHuman {
         String base = chosen.getPayCosts() != null && chosen.getPayCosts().hasManaCost() ? chosen.getPayCosts().getTotalMana().getSimpleString() : null;
         List<Integer> picked = seat.chooseModes(host.getView(), host.getName(),
                 optionalCost.size() == 1 ? "Pay the optional cost?" : "Pay any of the optional costs?", opts,
-                new BrowserSeat.ModeRules(0, optionalCost.size(), false, false, base, null, true));
+                new BrowserSeat.ModeRules(0, optionalCost.size(), false, false, base, null, true, !chosen.isTrigger() && !chosen.isCopied()));
+        if (picked == BrowserSeat.CANCELLED) {
+            cancelCast(chosen);
+            return new ArrayList<>();
+        }
         if (picked == null) {
             return super.chooseOptionalCosts(chosen, optionalCost);
         }
@@ -847,11 +1060,15 @@ public class WebPlayerController extends PlayerControllerHuman {
         Card host = chosenSa.getHostCard();
         boolean played;
         playingAuto = forPlayer;
+        Card castingBefore = casting;
+        casting = host;
         try {
             played = super.playChosenSpellAbility(chosenSa);
         } finally {
+            casting = castingBefore;
             playingAuto = false;
             auto = null;
+            cancelled = null;   // a Cancel only ever backs out of this one
         }
         convoke.finished(chosenSa, played);
         if (!played) {

@@ -10,7 +10,7 @@ import { Sending, type Sent } from "./sending";
 import { addShown, type LiveShown } from "./shownQueue";
 import type { LaterSpec, SavedLater } from "./later";
 import type { AutoPassMode, StepId } from "./phases";
-import type { CardView, GameView, RewindLevel } from "./view";
+import type { CardView, GameView, RewindLevel, VoteState } from "./view";
 
 /** Socket URL of the game server: VITE_GAME_SERVER in builds, this origin (Vite's proxy) in dev. */
 /** The game server's plain socket (no deploy slot): see gameServer.ts for picking a slot. */
@@ -36,6 +36,8 @@ export interface LivePrompt {
   blocks?: LiveBlock[];
   /** Asked as a permanent enters (Unleash, Riot, Devour…): which one, and the question in plain words. */
   entering?: LiveEntering;
+  /** You're voting by clicking a permanent or player on the table (Council's Judgment): the count so far. */
+  vote?: VoteState;
 }
 
 /**
@@ -59,6 +61,12 @@ export interface LiveEntering {
    * window: its title (the card's name) instead of "… is entering".
    */
   heading?: string;
+  /** A "you may" question (an optional trigger, or an effect asking): asked in the window with Yes / No. */
+  youMay?: boolean;
+  /** The ability's always yes / always no setting, for the window's "Always / never…" (absent: it can't be set). */
+  preset?: CardAbility;
+  /** The card that set it off (the creature that entered, the attacker). */
+  cause?: { card: number; name: string };
 }
 
 /**
@@ -116,6 +124,8 @@ export interface AskOption {
   cost?: string;
   detail?: string;
   weight?: number;
+  /** modes: why this mode can't be chosen ("No legal target"); shown greyed. */
+  off?: string;
   /** damage: how much damage destroys it (the defender: life, poison left, loyalty or defense; only shown). */
   lethal?: number;
   /** damage: the player or permanent being attacked, which trample damage goes to. */
@@ -152,7 +162,7 @@ export interface LiveAsk {
   optional?: boolean;
   base?: string;
   escalate?: string;
-  /** number (choose X…; answer: [n], or [] to cancel): whether it can be cancelled (backs out of casting). */
+  /** number (choose X…; answer: [n], or [] to cancel), modes (answer null to cancel): whether it can be cancelled (backs out of casting). */
   cancel?: boolean;
   /** number, for an X in a mana cost: the cost with its X ("{X}{R}"), how many X it has, the most X you can pay now, your floating mana. */
   cost?: string;

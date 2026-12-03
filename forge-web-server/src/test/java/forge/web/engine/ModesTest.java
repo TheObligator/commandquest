@@ -126,8 +126,13 @@ public class ModesTest {
             Assert.assertEquals(ask.path("kind").asText(), "modes", "one window: " + ask);
             Assert.assertTrue(ask.path("repeat").asBoolean());
             Assert.assertEquals(ask.path("max").asInt(), 3);
-            // (modes with no legal target are left out by Forge: nothing to counter or bounce here)
+            // Every mode is listed; those Forge leaves out are greyed with why (nothing on the stack to counter).
+            Assert.assertEquals(ask.path("options").size(), 3, ask.toString());
+            Assert.assertEquals(ask.path("options").get(0).path("off").asText(), "No legal target", ask.toString());
+            Assert.assertTrue(ask.path("cancel").asBoolean(), "a spell can be cancelled here");
             Assert.assertTrue(ask.path("message").asText().contains("more than once"), ask.path("message").asText());
+            seat.answer(ask.path("id").asInt(), picks(0, 0, 0), null);   // a greyed mode isn't taken
+            Assert.assertNotNull(seat.openAsk(), "a mode that can't be chosen isn't taken");
             int draw = -1;
             for (int i = 0; i < ask.path("options").size(); i++) {
                 if (ask.path("options").get(i).path("label").asText().toLowerCase().contains("draw")) {
@@ -149,6 +154,15 @@ public class ModesTest {
             seat.answer(ask.path("id").asInt(), picks(0), null);
             Assert.assertEquals(payThenCancel(seat, me), "{1}{W}");
 
+            // Cancel: the spell goes back to hand, nothing is cast or paid.
+            ask = cast(g, me, seat, "Final Showdown");
+            Assert.assertTrue(ask.path("cancel").asBoolean());
+            seat.answer(ask.path("id").asInt(), null, null);
+            var ctl = seat.webController();
+            waitFor("back to priority", () -> ctl.getInputQueue().getInput() instanceof InputPassPriority && seat.openAsk() == null);
+            Assert.assertTrue(g.getStack().isEmpty(), "nothing cast");
+            Assert.assertTrue(me.getCardsIn(ZoneType.Hand).stream().anyMatch(c -> c.getName().equals("Final Showdown")), "back in hand");
+
             // Whispers of the Muse: buyback, with its cost; taken, the cost grows by {5}.
             ask = cast(g, me, seat, "Whispers of the Muse");
             Assert.assertEquals(ask.path("kind").asText(), "modes");
@@ -158,6 +172,12 @@ public class ModesTest {
             Assert.assertEquals(ask.path("min").asInt(), 0);
             seat.answer(ask.path("id").asInt(), picks(0), null);
             Assert.assertEquals(payThenCancel(seat, me), "{5}{U}");
+
+            // Cancelling the optional costs backs out too.
+            ask = cast(g, me, seat, "Whispers of the Muse");
+            seat.answer(ask.path("id").asInt(), null, null);
+            waitFor("back to priority", () -> ctl.getInputQueue().getInput() instanceof InputPassPriority && seat.openAsk() == null);
+            Assert.assertTrue(g.getStack().isEmpty(), "nothing cast");
         } finally {
             session.abort();
         }
@@ -169,5 +189,9 @@ public class ModesTest {
         Assert.assertEquals(WebPlayerController.modesMessage(1, 3, false, false, 3), "Choose one or more.");
         Assert.assertEquals(WebPlayerController.modesMessage(3, 3, true, false, 3), "Choose three. You may choose the same mode more than once.");
         Assert.assertEquals(WebPlayerController.manaText("3 W W"), "{3}{W}{W}");
+        String[] may = WebPlayerController.youMayParts("Whenever another creature you control enters, you may pay {1}. If you do, draw a card.");
+        Assert.assertEquals(may[0], "Whenever another creature you control enters");
+        Assert.assertEquals(may[1], "Pay {1}?");
+        Assert.assertEquals(WebPlayerController.youMayParts("Draw a card.")[1], "Use this ability?");
     }
 }

@@ -107,6 +107,41 @@ public final class Votes {
         return o;
     }
 
+    /** Whether every option can be clicked on the table: a permanent on the battlefield, or a player. */
+    static boolean onTable(List<Object> options) {
+        for (Object o : options) {
+            boolean ok = o instanceof Player || (o instanceof Card c && c.isInPlay());
+            if (!ok) {
+                return false;
+            }
+        }
+        return !options.isEmpty();
+    }
+
+    /** While a vote is on: each permanent voted for gets {@code votes}, the ids of the players who voted for it. */
+    static void annotate(ObjectNode vote, ObjectNode view) {
+        if (vote == null) {
+            return;
+        }
+        Map<Integer, ArrayNode> by = new java.util.HashMap<>();
+        for (com.fasterxml.jackson.databind.JsonNode o : vote.path("options")) {
+            if (o.has("cardId") && o.path("votes").size() > 0) {
+                by.put(o.path("cardId").asInt(), (ArrayNode) o.path("votes"));
+            }
+        }
+        if (by.isEmpty()) {
+            return;
+        }
+        for (com.fasterxml.jackson.databind.JsonNode pl : view.path("players")) {
+            for (com.fasterxml.jackson.databind.JsonNode c : pl.path("battlefield")) {
+                ArrayNode v = by.get(c.path("id").asInt());
+                if (v != null) {
+                    ((ObjectNode) c).set("votes", v.deepCopy());
+                }
+            }
+        }
+    }
+
     /** {@code voter} is voting (shown to the others) until {@link #done}. */
     static void voting(Game g, ObjectNode state) {
         CURRENT.put(g, state);

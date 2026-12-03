@@ -341,7 +341,7 @@ function ScryPanel({ ask, game }: { ask: LiveAsk; game: LiveGame }) {
           <Kbd action="ok" />
         </button>
       </div>
-      {open && <ScryDialog forced kind={kind} cards={cards} onClose={() => setOpen(false)} onApply={answer} />}
+      {open && <ScryDialog forced kind={kind} cards={cards} source={ask.card} onClose={() => setOpen(false)} onApply={answer} />}
     </section>
   );
 }

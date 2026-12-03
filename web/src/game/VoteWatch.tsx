@@ -63,3 +63,4 @@ export function VoteWatch({ vote, viewer, nameOf, colorOf }: {
     </div>
   );
 }
+

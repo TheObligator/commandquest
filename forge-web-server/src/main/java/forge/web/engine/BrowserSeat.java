@@ -273,6 +273,14 @@ public final class BrowserSeat implements IRemote {
                 Entering entering = asking == null ? null : asking.entering();
                 if (entering != null) {
                     entering.into(o);
+                    WebPlayerController.YouMay may = asking.youMay();
+                    if (may != null) {
+                        may.into((ObjectNode) o.get("entering"));
+                    }
+                }
+                ObjectNode tableVote = asking == null ? null : asking.tableVote();
+                if (tableVote != null) {
+                    o.set("vote", tableVote);
                 }
                 o.set("ok", button((String) a[1], (Boolean) a[3]));
                 o.set("cancel", button((String) a[2], (Boolean) a[4]));
@@ -498,6 +506,7 @@ public final class BrowserSeat implements IRemote {
                 if (vote != null && !String.valueOf(me.getId()).equals(vote.path("voter").asText())) {
                     view.set("vote", vote);   // someone else is voting: follow the count
                 }
+                Votes.annotate(vote, view);
             }
             if (!searching.isEmpty()) {
                 ArrayNode s = view.putArray("searching"); // players whose library you may search
@@ -736,8 +745,30 @@ public final class BrowserSeat implements IRemote {
         GameView gv = g == null ? null : g.getGameView();
         if (c == null) {
             o.remove("card");
+            // A choice (cards to pick, a yes/no) with no card from Forge: the card it's about, so you can see it.
+            WebPlayerController w = webController();
+            forge.gamemodes.match.input.Input in = w == null ? null : w.getInputQueue().getInput();
+            if (in instanceof forge.gamemodes.match.input.InputSelectManyBase<?> || in instanceof forge.gamemodes.match.input.InputConfirm) {
+                askingCard(o, gv);
+            }
         } else {
             o.set("card", views.card(gv, c, me));
+        }
+    }
+
+    /** Adds {@code card}, the card the question is about ({@link WebPlayerController#askingCard}), when there's none. */
+    private void askingCard(ObjectNode o, GameView gv) {
+        WebPlayerController w = webController();
+        if (o.has("card") || w == null || gv == null) {
+            return;
+        }
+        try {
+            Card c = w.askingCard();
+            if (c != null) {
+                o.set("card", views.card(gv, c.getView(), me));
+            }
+        } catch (RuntimeException e) {
+            Logger.debug(e, "Couldn't find the card asking");
         }
     }
 
@@ -1277,6 +1308,7 @@ public final class BrowserSeat implements IRemote {
         }
         // a reveal shows cards outright; any other question may let you look at some (scry, a hand)
         sawCards("info".equals(o.path("kind").asText()) ? options : null);
+        askingCard(o, gv);
         Object answer = waitFor(o, options, ev);
         if (answer instanceof ManaOpt m) {
             // The mana picked: that ability, making that color (Forge then doesn't ask which color).
@@ -1341,6 +1373,7 @@ public final class BrowserSeat implements IRemote {
         o.put("min", 0);
         o.put("max", cards.size());
         sawCards(cards);
+        askingCard(o, gv);
         Object answer = waitFor(o, cards, null);
         return answer instanceof List<?> l ? (List<List<Integer>>) l : null;
     }
@@ -1369,6 +1402,7 @@ public final class BrowserSeat implements IRemote {
         o.put("min", 0);
         o.put("max", cards.size());
         sawCards(cards);
+        askingCard(o, gv);
         Object answer = waitFor(o, cards, null);
         return answer instanceof List<?> l ? (List<Integer>) l : null;
     }
@@ -1443,19 +1477,27 @@ public final class BrowserSeat implements IRemote {
     }
 
     /** One mode of a modal spell: its text, its extra cost (spree, tiered: "{1}", or null) and pawprints (1 otherwise). */
-    public record ModeOpt(String label, String cost, int weight, String detail) {
+    /** {@code off}: why it can't be chosen (shown greyed with the reason), else null. */
+    public record ModeOpt(String label, String cost, int weight, String detail, String off) {
         public ModeOpt(String label, String cost, int weight) {
-            this(label, cost, weight, null);
+            this(label, cost, weight, null, null);
+        }
+
+        public ModeOpt(String label, String cost, int weight, String detail) {
+            this(label, cost, weight, detail, null);
         }
     }
+
+    /** {@link #chooseModes}' answer when the player pressed Cancel: back out of casting it. Compare with ==. */
+    public static final List<Integer> CANCELLED = java.util.Collections.unmodifiableList(new ArrayList<>());
 
     /**
      * How a modal spell's modes are chosen, for {@link #chooseModes}. {@code optional}: these are a spell's
      * optional costs (kicker, buyback…), not modes.
      */
-    public record ModeRules(int min, int max, boolean repeat, boolean weighted, String base, String escalate, boolean optional) {
+    public record ModeRules(int min, int max, boolean repeat, boolean weighted, String base, String escalate, boolean optional, boolean cancel) {
         public ModeRules(int min, int max, boolean repeat, boolean weighted, String base, String escalate) {
-            this(min, max, repeat, weighted, base, escalate, false);
+            this(min, max, repeat, weighted, base, escalate, false, false);
         }
     }
 
@@ -1482,6 +1524,9 @@ public final class BrowserSeat implements IRemote {
         if (rules.optional()) {
             o.put("optional", true);
         }
+        if (rules.cancel()) {
+            o.put("cancel", true);
+        }
         if (rules.base() != null) {
             o.put("base", rules.base());
         }
@@ -1504,8 +1549,14 @@ public final class BrowserSeat implements IRemote {
             if (rules.weighted()) {
                 e.put("weight", m.weight());
             }
+            if (m.off() != null) {
+                e.put("off", m.off());
+            }
         }
         Object answer = waitFor(o, opts, null);
+        if (answer == CANCELLED) {
+            return CANCELLED;
+        }
         if (!(answer instanceof List<?> l)) {
             return null;
         }
@@ -1561,7 +1612,7 @@ public final class BrowserSeat implements IRemote {
         int total = 0;
         for (JsonNode x : choice) {
             int i = x.asInt(-1);
-            if (i < 0 || i >= n || (!repeat && picked.contains(i))) {
+            if (i < 0 || i >= n || (!repeat && picked.contains(i)) || ((ModeOpt) p.options().get(i)).off() != null) {
                 return null;
             }
             picked.add(i);
@@ -1914,6 +1965,10 @@ public final class BrowserSeat implements IRemote {
                 return;
             }
             if (kind.equals("modes")) {
+                if ((choice == null || !choice.isArray()) && p.ask().path("cancel").asBoolean()) {
+                    p.answer().complete(CANCELLED);
+                    return;
+                }
                 List<Integer> modes = modesAnswer(p, choice);
                 if (modes != null) {
                     p.answer().complete(modes);

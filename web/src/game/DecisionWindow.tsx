@@ -23,7 +23,7 @@ import { CardImg } from "../components/CardImg";
 import { FontSymbol, ManaCost } from "../components/ManaCost";
 import { VoterDot, VoterList } from "./VoteWatch";
 import { addMode, countOf, maxMode, picksOk, removeMode, sumMana, totalCost, used, type ModeRules } from "./modes";
-import { cardImage, CardFace, previewFor, usePreview, useTableCards } from "./cards";
+import { cardImage, CardFace, previewFor, useCardData, usePreview, useTableCards } from "./cards";
 import { ChoiceWindow } from "./ChoiceWindow";
 import { DamageWindow } from "./DamageWindow";
 import { fromOf, PickPileWindow, SplitWindow } from "./PilesWindow";
@@ -59,6 +59,7 @@ function Which(props: WindowProps) {
     case "piles":
       return <PickPileWindow {...props} />;
     case "choose":
+      if (props.ask.yesNo) return <YesNoWindow {...props} />;
       if (props.ask.dungeon !== undefined && props.dungeon && props.ask.options?.every((o) => o.room)) return <RoomWindow {...props} />;
       return <ChooseWindow {...props} />;
     case "info":
@@ -84,9 +85,10 @@ function Which(props: WindowProps) {
   }
 }
 
-/** Is this question asked in a DecisionWindow? (Yes/no stays in the Decision panel.) */
+/** Is this question asked in a DecisionWindow? (A yes/no stays in the Decision panel unless it's about a card.) */
 export function askInWindow(ask: LiveAsk | null | undefined): boolean {
-  if (!ask || ask.yesNo || ask.mana || ask.abilities) return false;
+  if (!ask || ask.mana || ask.abilities) return false;
+  if (ask.yesNo) return !!ask.card && (ask.options?.length ?? 0) === 2;   // a yes/no about a card: a window showing it
   return ["choose", "info", "text", "number", "order", "arrange", "distribute", "damage", "split", "piles", "modes", "vote"].includes(ask.kind);
 }
 
@@ -96,12 +98,19 @@ function Frame(props: {
   children: React.ReactNode;
   ok: { label: React.ReactNode; enabled: boolean; onClick: () => void };
   extra?: React.ReactNode;
+  /** Cancel: backs out of casting the spell (modes, optional costs). */
+  onCancel?: () => void;
   onHide: () => void;
   wide?: boolean;
   className?: string;
+  /** Show the asking card's picture beside the question (for windows whose options aren't cards). */
+  showCard?: boolean;
 }) {
   const win = useContext(Win);
   const { ask } = props;
+  const card = props.showCard && ask.card && !ask.card.hidden && ask.card.name ? ask.card : undefined;
+  useCardData(card?.name ? [card.name] : []);
+  const art = card ? cardImage(card.name!, "normal", card.art) : undefined;
   const [first, ...more] = (ask.title || ask.message || "Choose").split("\n");
   const body = ask.title ? ask.message : more.join("\n");
   return (
@@ -120,13 +129,21 @@ function Frame(props: {
       className={`decision-window${props.className ? ` ${props.className}` : ""}`}
       buttons={
         <>
+          {props.onCancel && <button className="btn small ghost" onClick={props.onCancel}>Cancel</button>}
           <button className="btn small ghost" onClick={props.onHide}>Look at the table</button>
           {props.extra}
           <button className="btn small" disabled={!props.ok.enabled} onClick={props.ok.onClick}>{props.ok.label}</button>
         </>
       }
     >
-      <div className="dw-body">{props.children}</div>
+      {card ? (
+        <div className="dw-with-card">
+          {art ? <CardImg className="dw-side-card" name={card.name!} src={art} alt={card.name!} /> : <div className="dw-side-card" aria-hidden />}
+          <div className="dw-body">{props.children}</div>
+        </div>
+      ) : (
+        <div className="dw-body">{props.children}</div>
+      )}
     </ChoiceWindow>
   );
 }
@@ -178,6 +195,7 @@ function ChooseWindow({ ask, onAnswer, onHide, viewer, nameOf, colorOf, complete
   return (
     <Frame
       ask={ask}
+      showCard={!options.some((o) => o.card)}
       wide={cardsOnly || dungeons || options.length > 8}
       sub={[ask.about, info ? undefined : ask.max > 1 ? `Choose ${howMany(ask.min, ask.max)} · ${picked.length} chosen` : ask.min === 0 ? "You may choose none." : undefined].filter(Boolean).join(" · ") || undefined}
       ok={{ label: okLabel, enabled, onClick: answer }}
@@ -272,6 +290,23 @@ function ChooseWindow({ ask, onAnswer, onHide, viewer, nameOf, colorOf, complete
  * row is a checkbox; with it, a count with − and + and Max. A click adds one; at the limit, the mode you
  * picked earliest gives one up (modes.ts). Each mode's extra cost and the total are shown when there are any.
  */
+/** A yes/no about a card ("Reveal it?"): the card beside the question, and its two answers. */
+function YesNoWindow({ ask, onAnswer, onHide }: WindowProps) {
+  const [yes, no] = ask.options ?? [];
+  return (
+    <Frame
+      ask={ask}
+      showCard
+      className="yesno-window"
+      ok={{ label: yes?.label ?? "Yes", enabled: true, onClick: () => onAnswer([0]) }}
+      extra={<button className="btn small" onClick={() => onAnswer([1])}>{no?.label ?? "No"}</button>}
+      onHide={onHide}
+    >
+      {null}
+    </Frame>
+  );
+}
+
 function ModesWindow({ ask, onAnswer, onHide }: WindowProps) {
   const options = ask.options ?? [];
   const rules: ModeRules = { min: ask.min, max: ask.max, repeat: !!ask.repeat, weighted: !!ask.weighted, weights: options.map((o) => o.weight ?? 1) };
@@ -289,11 +324,31 @@ function ModesWindow({ ask, onAnswer, onHide }: WindowProps) {
       className="modes-window"
       sub={ask.optional ? undefined : limit}
       ok={{ label, enabled: ok, onClick: () => onAnswer(picks) }}
+      onCancel={ask.cancel ? () => onAnswer(null) : undefined}
       onHide={onHide}
+      showCard
+      wide={!!ask.card && !ask.card.hidden}
     >
       <ul className="dw-rows" role="listbox" aria-multiselectable>
         {options.map((o, i) => {
           const n = countOf(picks, i);
+          if (o.off) {
+            return (
+              <li key={i}>
+                <div role="option" aria-selected={false} aria-disabled className="dw-opt dw-mode off" title={o.off}>
+                  {rules.repeat ? (
+                    <span className="dw-ctrl dw-count">
+                      <button type="button" disabled>−</button><span className="dw-n">0</span><button type="button" disabled>+</button>
+                      <button type="button" className="dw-word" disabled>Max</button>
+                    </span>
+                  ) : <span className="dw-box" aria-hidden />}
+                  <span className="dw-label"><SymLabel text={o.label} /></span>
+                  <span className="dw-why">{o.off}</span>
+                  {o.cost && <ManaCost cost={o.cost} font />}
+                </div>
+              </li>
+            );
+          }
           return (
             <li key={i}>
               <div
@@ -354,6 +409,7 @@ function VoteWindow({ ask, onAnswer, onHide, viewer, nameOf, colorOf }: WindowPr
   return (
     <Frame
       ask={ask}
+      showCard={!cards}
       wide={cards || options.length > 4}
       className="vote-window"
       sub={ask.text}
@@ -434,7 +490,7 @@ function TextWindow({ ask, onAnswer, onHide }: WindowProps) {
   const step = (by: number) => setText(String(Math.max(0, (Number.isFinite(n) ? n : 0) + by)));
   const enabled = !ask.numeric || (text.trim() !== "" && Number.isFinite(n));
   return (
-    <Frame ask={ask} ok={{ label: "OK", enabled, onClick: () => onAnswer(null, text) }} onHide={onHide}>
+    <Frame ask={ask} showCard ok={{ label: "OK", enabled, onClick: () => onAnswer(null, text) }} onHide={onHide}>
       <form
         className="dw-text"
         onSubmit={(e) => {
@@ -472,6 +528,7 @@ function NumberWindow({ ask, onAnswer, onHide }: WindowProps) {
   return (
     <Frame
       ask={ask}
+      showCard
       ok={{ label, enabled: valid, onClick: answer }}
       extra={ask.cancel ? <button className="btn small ghost" onClick={() => onAnswer([])}>Cancel</button> : undefined}
       onHide={onHide}
@@ -690,6 +747,7 @@ function DistributeWindow({ ask, onAnswer, onHide, colorOf, viewer, nameOf }: Wi
   return (
     <Frame
       ask={ask}
+      showCard
       sub={`${left === 0 ? "All assigned" : left > 0 ? `${left} left to assign` : `${-left} too many`}${ask.atLeastOne ? " · at least 1 each" : ""}`}
       ok={{ label: "OK", enabled, onClick: () => onAnswer(n) }}
       onHide={onHide}

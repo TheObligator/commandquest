@@ -984,6 +984,14 @@ dialog.decision-window[open] { display: flex; }
 .dw-total { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; padding: 8px 10px; border-radius: 8px; background: #1e1a14; border: 1px dashed #4a4130; font-size: .82rem; color: #d8cfb8; }
 .dw-total-sum { margin-left: auto; color: #f3c77c; font-weight: 600; }
 .modes-window .dw-body { padding: 10px 12px; }
+.dw-mode.off { cursor: default; opacity: .5; background: #191b22; }
+.dw-mode.off:hover { border-color: var(--line); }
+.dw-why { flex: none; margin-left: auto; padding: 1px 8px; border-radius: 99px; border: 1px solid #6b4532; color: #e3a07a; font-size: .72rem; white-space: nowrap; }
+/* The card asking, beside a window's question (modes, a number, word choices). */
+.dw-with-card { display: flex; gap: 12px; align-items: flex-start; padding-left: 12px; min-height: 0; }
+.dw-with-card > .dw-body { flex: 1; min-width: 0; }
+.dw-side-card { width: 150px; flex: none; border-radius: 7px; margin-top: 10px; }
+@media (max-width: 640px) { .dw-side-card { width: 84px; } }
 .dw-art { width: 34px; border-radius: 3px; flex: none; }
 .dw-ava { width: 28px; height: 28px; border-radius: 50%; flex: none; display: grid; place-items: center; font-weight: 700; font-size: .72rem; color: #111; }
 .dw-pip { width: 22px; height: 22px; border-radius: 50%; flex: none; border: 1px solid #0006; }
@@ -1374,3 +1382,13 @@ button.zt-label:hover { border-color: var(--accent); color: #fff; }
 .vote-count li { display: flex; align-items: center; gap: 8px; }
 .vote-count .vote-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vote-count b { color: #f3c77c; min-width: 14px; text-align: right; }
+
+/* Votes a permanent has while a vote is on (Council's Judgment). */
+.vote-marks { position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%); z-index: 4; display: flex; align-items: center; gap: 2px; padding: 2px 6px; border-radius: 99px; background: #15130fe6; border: 1px solid #d9a64e; pointer-events: none; }
+.vote-marks i { width: 9px; height: 9px; border-radius: 50%; border: 1px solid #0008; }
+.vote-marks b { margin-left: 3px; font-size: .7rem; color: #f3c77c; }
+
+/* "You may" window: what set it off, and the ability's always yes / no settings. */
+.ew-cause { margin: 6px 0 0; font-size: .8rem; color: var(--muted); }
+.ew-cause b { color: var(--text); font-weight: 600; }
+.ew-preset-pop { z-index: 400; }

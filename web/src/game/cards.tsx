@@ -268,6 +268,17 @@ export function ghostHint(card: CardView): string {
     : `Click to bring ${card.name ?? "it"} back and take back its unspent mana`;
 }
 
+/** The votes this permanent has so far: a dot in each voter's color, and the count. */
+function VoteMarks({ votes }: { votes: string[] }) {
+  const colorOf = useContext(SeatColorContext);
+  return (
+    <span className="vote-marks" title={`${votes.length} vote${votes.length === 1 ? "" : "s"}`}>
+      {votes.map((id, i) => <i key={i} style={{ background: colorOf(id) }} />)}
+      <b>{votes.length}</b>
+    </span>
+  );
+}
+
 export function CardBadges({ card }: { card: CardView }) {
   return (
     <>
@@ -281,6 +292,7 @@ export function CardBadges({ card }: { card: CardView }) {
           <ManaCost cost={`{${card.convoked}}`} font />
         </span>
       )}
+      {card.votes && card.votes.length > 0 && <VoteMarks votes={card.votes} />}
       {card.ghost && <span className="undo-mana" title={ghostHint(card)}>↺</span>}
       {card.commander && <span className="crown" title="Commander">♛</span>}
       {card.ringBearer && <span className="ring-bearer" title="Ring-bearer: the Ring tempted its controller and they chose it">💍</span>}
