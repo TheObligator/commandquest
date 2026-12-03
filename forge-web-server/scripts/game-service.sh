@@ -60,6 +60,9 @@ SLOT_FILE="$HOME_DIR/slot"
 # The auto-deploy job runs a copy of this script from $HOME_DIR, so it passes REPO explicitly.
 REPO=${REPO:-$(cd "$(dirname "$0")/../.." && pwd)}
 JAVA_HOME=${JAVA_HOME:-/opt/homebrew/opt/openjdk@17}
+# Memory: Java would otherwise take up to a quarter of the Mac's and keep it. The heap is capped (GAME_HEAP), and
+# an idle server collects every few minutes and hands back what it no longer uses.
+JVM_OPTS="-Xms128m -Xmx${GAME_HEAP:-3g} -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30 -XX:G1PeriodicGCInterval=300000 -XX:+UseStringDeduplication"
 CLOUDFLARED=$(command -v cloudflared || echo /opt/homebrew/bin/cloudflared)
 DOMAIN="gui/$(id -u)"
 SERVER=com.commandquest.game$SUFFIX
@@ -226,7 +229,7 @@ deploy)
   if [ -z "${NO_HANDOVER:-}" ] && [ -s "$TOKEN" ] && health_of "$old" > /dev/null && routed; then
     cp "$SRC"/forge-web-server/target/forge-web-server-*-all.jar "$(jar_of "$new").new"
     mv "$(jar_of "$new").new" "$(jar_of "$new")"
-    P_VERSION=$ver P_PORT=$(port_of "$new") P_SLOT=$new plist "$(label_of "$new")" "$(log_of "$new")" "$JAVA_HOME/bin/java" -jar "$(jar_of "$new")"
+    P_VERSION=$ver P_PORT=$(port_of "$new") P_SLOT=$new plist "$(label_of "$new")" "$(log_of "$new")" "$JAVA_HOME/bin/java" $JVM_OPTS -jar "$(jar_of "$new")"
     i=0
     until health_of "$new" > /dev/null || [ $i -ge 90 ]; do sleep 1; i=$((i + 1)); done
     if curl -fsS -m 10 "$PUBLIC/$new/health" 2>/dev/null | grep -q "\"slot\":\"$new\""; then
@@ -268,7 +271,7 @@ deploy)
   # handover) finishes its games and stops.
   cp "$SRC"/forge-web-server/target/forge-web-server-*-all.jar "$JAR.new"
   mv "$JAR.new" "$JAR"
-  P_VERSION=$ver P_PORT=$PORT_A P_SLOT=a plist "$SERVER" "$GAME_LOG" "$JAVA_HOME/bin/java" -jar "$JAR"
+  P_VERSION=$ver P_PORT=$PORT_A P_SLOT=a plist "$SERVER" "$GAME_LOG" "$JAVA_HOME/bin/java" $JVM_OPTS -jar "$JAR"
   installed
   if [ "$(cur_slot)" = b ]; then
     curl -fsS -m 5 -X POST -H "X-Restart-Token: $(cat "$RESTART_TOKEN")" "http://127.0.0.1:$PORT_B/admin/drain" > /dev/null 2>&1 || true

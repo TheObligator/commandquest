@@ -17,7 +17,10 @@ production server, built from `production`    staging server, built from `stagin
 Two servers, so the public site always talks to the same code it was built from. Staging's server
 follows `staging` and redeploys whenever `staging` moves. Production's follows `production` and only
 changes when `production` is promoted. Each accepts only its own site's origin and its own Convex deployment's sign-ins.
-An idle server takes about 450 MB of memory and no CPU.
+An idle server takes about 300 MB of memory and no CPU. Its heap is capped at 3 GB (`GAME_HEAP`,
+e.g. `GAME_HEAP=4g … deploy`, if `MAX_GAMES` goes up), and it hands memory back a few minutes after
+the games that needed it are over (`JVM_OPTS` in `game-service.sh`); without those settings Java
+keeps whatever it once used, up to a quarter of the Mac's memory.
 
 | | `SITE=staging` (default) | `SITE=production` |
 |---|---|---|
