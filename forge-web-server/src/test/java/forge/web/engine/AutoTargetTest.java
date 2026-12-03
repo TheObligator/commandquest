@@ -201,7 +201,8 @@ public class AutoTargetTest {
                 return null;
             });
             PaymentTest.waitFor(() -> bears.getCounters(forge.game.card.CounterEnumType.P1P1) == 2, "Bears proliferated");
-            Assert.assertEquals(elves.getCounters(forge.game.card.CounterEnumType.M1M1), 2);
+            // (one card at a time on the game thread: the Elves' counter may come a moment after the Bears')
+            PaymentTest.waitFor(() -> elves.getCounters(forge.game.card.CounterEnumType.M1M1) == 2, "Elves proliferated");
             Assert.assertEquals(picard.getCounters(forge.game.card.CounterEnumType.M1M1), 1, "Picard left alone");
         } finally {
             session.abort();
