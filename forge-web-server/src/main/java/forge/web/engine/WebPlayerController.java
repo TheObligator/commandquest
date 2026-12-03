@@ -1068,6 +1068,15 @@ public class WebPlayerController extends PlayerControllerHuman {
         return new java.util.HashMap<>();
     }
 
+    /** Working out whether a delve spell is affordable: as many cards as it could take, without asking. */
+    @Override
+    public CardCollectionView chooseCardsToDelve(int genericAmount, forge.game.card.CardCollection grave) {
+        if (Explain.checking()) {
+            return new forge.game.card.CardCollection(grave.subList(0, Math.min(Math.max(0, genericAmount), grave.size())));
+        }
+        return super.chooseCardsToDelve(genericAmount, grave);
+    }
+
     /** A click on a creature or artifact that can help pay (convoke, improvise) taps it for that; anything else is Forge's. */
     @Override
     public boolean selectCard(CardView cardView, List<CardView> others, forge.util.ITriggerEvent triggerEvent) {

@@ -85,6 +85,48 @@ public class PlayableTest {
         }
     }
 
+    /**
+     * Working out whether a delve spell can be paid for mustn't ask you how many cards to delve: that question was
+     * sent with every view of the table, each of which worked it out again, until the game crashed.
+     */
+    @Test(timeOut = 240_000)
+    public void aDelveSpellGlowsWithoutAskingHowManyToDelve() throws Exception {
+        MyRandom.setRandom(new Random(5));
+        GameSessionTest.ScriptedBrowser browser = new GameSessionTest.ScriptedBrowser();
+        GameSession session = GameSession.startCommander(List.of(
+                new GameSession.Seat("You", deck("Ezuri, Renegade Leader", "Forest"), browser),
+                new GameSession.Seat("AI 1", deck("Talrand, Sky Summoner", "Island"), null)));
+        try {
+            PlayerView meView = PaymentTest.untilMyMain(session, browser);
+            Game g = session.game();
+            Player me = g.getPlayer(meView.getId());
+            synchronized (browser.asked) {
+                browser.asked.clear();
+            }
+            boolean[] usable = onGameThread(g, () -> {
+                for (Card land : me.getCardsIn(ZoneType.Battlefield).threadSafeIterable()) {
+                    if (land.isLand()) {
+                        land.tap(true, null, null);
+                    }
+                }
+                make(me, "Forest", ZoneType.Battlefield);
+                Card mandrills = make(me, "Hooting Mandrills", ZoneType.Hand);   // {5}{G}, delve
+                boolean before = Explain.usableNow(mandrills, me);
+                for (int i = me.getCardsIn(ZoneType.Graveyard).size(); i < 5; i++) {
+                    make(me, "Forest", ZoneType.Graveyard);
+                }
+                return new boolean[] {before, Explain.usableNow(mandrills, me)};
+            });
+            Assert.assertFalse(usable[0], "one Forest and an empty graveyard can't pay for Hooting Mandrills");
+            Assert.assertTrue(usable[1], "one Forest and five cards to delve can");
+            synchronized (browser.asked) {
+                Assert.assertFalse(browser.asked.contains("getChoices"), "nothing was asked: " + browser.asked);
+            }
+        } finally {
+            session.abort();
+        }
+    }
+
     @Test(timeOut = 240_000)
     public void counterspellsOnlyGlowWithSomethingToCounter() throws Exception {
         MyRandom.setRandom(new Random(5));

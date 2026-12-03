@@ -75,11 +75,11 @@ final class ChooseAmount {
             Integer was = root.getXManaCostPaid();
             root.setXManaCostPaid(0);
             try {
-                return ComputerUtilMana.canPayManaCost(root, p, 0, false);
+                return Explain.quietly(() -> ComputerUtilMana.canPayManaCost(root, p, 0, false));
             } finally {
                 root.setXManaCostPaid(was);
             }
         }
-        return ComputerUtilMana.canPayManaCost(root, p, x, false);
+        return Explain.quietly(() -> ComputerUtilMana.canPayManaCost(root, p, x, false));
     }
 }

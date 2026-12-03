@@ -113,10 +113,30 @@ public final class Explain {
             if (sa.getActivatingPlayer() == null) {
                 sa.setActivatingPlayer(p);
             }
-            return CostPayment.canPayAdditionalCosts(sa.getPayCosts(), sa, false, p)
-                    && ComputerUtilMana.canPayManaCost(sa, p, 0, false);
+            return quietly(() -> CostPayment.canPayAdditionalCosts(sa.getPayCosts(), sa, false, p)
+                    && ComputerUtilMana.canPayManaCost(sa, p, 0, false));
         } catch (RuntimeException e) {
             return true; // when in doubt, let Forge decide
+        }
+    }
+
+    private static final ThreadLocal<Integer> CHECKING = ThreadLocal.withInitial(() -> 0);
+
+    /**
+     * Is this thread only working out whether something could be paid for ({@link #affordable})? Forge works a
+     * cost out by going through its choices (how many cards to delve), and those mustn't reach the player then.
+     */
+    static boolean checking() {
+        return CHECKING.get() > 0;
+    }
+
+    /** Runs a check of what could be paid for, during which the player is asked nothing ({@link #checking}). */
+    static boolean quietly(java.util.function.BooleanSupplier check) {
+        CHECKING.set(CHECKING.get() + 1);
+        try {
+            return check.getAsBoolean();
+        } finally {
+            CHECKING.set(CHECKING.get() - 1);
         }
     }
 
