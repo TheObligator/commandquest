@@ -169,6 +169,13 @@ button.zone-tile:hover .zt-card { outline: 2px solid var(--accent-2); }
 /* Tapped: turned sideways at full size; its cell is a card height wide, so it never covers the next card. */
 .slot.tapped { width: var(--ch); }
 .slot.tapped .bf-card { left: calc((var(--ch) - var(--cw)) / 2); transform: rotate(90deg); }
+/* Stacks (SeatBoard's stackLayout): piles share a cell, each offset by margin-left, untapped ones
+   fanned left to right. Tapped ones lie low, so the name bars of the untapped cards behind them
+   still show above. Hovering any card brings it to the front. */
+.slot.in-stack { justify-self: start; }
+.slot.in-stack:hover { z-index: 300 !important; }
+.slot.low .bf-card { top: calc((var(--ch) - var(--cw)) / 2); }
+.slot.in-stack:not(.tapped) .pile-count { right: auto; left: -4px; }
 .slot:hover .bf-card { box-shadow: 0 0 0 2px var(--accent-2), 0 8px 18px rgb(0 0 0 / 50%); z-index: 2; }
 .bf-card.pile { box-shadow: 3px -3px 0 -1px #2c3242, 6px -6px 0 -2px #222735; }
 .bf-card.sick .card-face img { filter: saturate(.7) brightness(.9); }

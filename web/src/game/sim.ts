@@ -6,6 +6,9 @@ import type { CardState, GameState, PlayerState, ZoneId } from "./view";
 
 interface CardDef {
   types: string[];
+  /** Lands: the mana it makes and whether it does more, as the server says (CardView.mana, utilityLand). */
+  mana?: string;
+  utilityLand?: boolean;
   power?: number;
   toughness?: number;
 }
@@ -19,9 +22,9 @@ const C = (power: number, toughness: number, ...extra: string[]): CardDef => ({ 
 
 const CATALOG: Record<string, CardDef> = {
   // Lands
-  Forest: { types: L }, Island: { types: L }, Plains: { types: L }, Swamp: { types: L }, Mountain: { types: L },
-  "Command Tower": { types: L }, "Breeding Pool": { types: L }, "Hallowed Fountain": { types: L }, "Mosswort Bridge": { types: L },
-  "Watery Grave": { types: L }, "Jungle Shrine": { types: L }, "Savage Lands": { types: L }, "Spinerock Knoll": { types: L },
+  Forest: { types: L, mana: "G" }, Island: { types: L, mana: "U" }, Plains: { types: L, mana: "W" }, Swamp: { types: L, mana: "B" }, Mountain: { types: L, mana: "R" },
+  "Command Tower": { types: L, mana: "WUBRG" }, "Breeding Pool": { types: L, mana: "UG" }, "Hallowed Fountain": { types: L, mana: "WU" }, "Mosswort Bridge": { types: L, mana: "G", utilityLand: true },
+  "Watery Grave": { types: L, mana: "UB" }, "Jungle Shrine": { types: L, mana: "WRG" }, "Savage Lands": { types: L, mana: "BRG" }, "Spinerock Knoll": { types: L, mana: "R", utilityLand: true },
   // Artifacts and enchantments
   "Sol Ring": { types: A }, "Arcane Signet": { types: A }, "Ruby Medallion": { types: A }, "Lightning Greaves": { types: A },
   "Dragon's Hoard": { types: A }, "Herald's Horn": { types: A }, "Swiftfoot Boots": { types: A }, "Strata Scythe": { types: A },
@@ -102,6 +105,7 @@ function addCard(s: GameState, name: string, owner: string, zone: ZoneId, extra:
   const def = CATALOG[name] ?? { types: [] };
   const id = s.cards.reduce((m, c) => Math.max(m, c.id), 0) + 1;
   const card: CardState = { id, name, owner, controller: owner, zone, types: def.types, power: def.power, toughness: def.toughness, ...extra };
+  if (def.mana !== undefined) Object.assign(card, { mana: def.mana }, def.utilityLand && { utilityLand: true });
   s.cards.push(card);
   return card;
 }

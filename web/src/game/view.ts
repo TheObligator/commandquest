@@ -257,6 +257,10 @@ export interface CardView {
    * Clicking it takes that back: "free" at once, "rewind" (it set something off) as a rewind, by the game's rules.
    */
   ghost?: "free" | "rewind";
+  /** Live games, lands on the battlefield: the mana it can make, in WUBRGC order ("UG"; "WUBRG" for any color). */
+  mana?: string;
+  /** Live games, lands on the battlefield: it does more than make mana (Rogue's Passage, Reliquary Tower, fetch lands). */
+  utilityLand?: boolean;
   /** For a face-down card: the players who may look at it. Public, even when the face is hidden. */
   visibleTo?: string[];
   /** Live games: kept from untapping by hand, during its next untap step or never. */
@@ -501,8 +505,10 @@ export function viewFor(state: GameState, viewer: string): GameView {
 // ---- Battlefield layout -----------------------------------------------------------------------
 //
 // Each battlefield has three rows (creatures, other permanents, lands), and each row is a grid of
-// cells, one card (or pile of identical cards) per cell, so cards never overlap. A new card goes in
-// the first free cell of its default row, or onto a pile of identical cards there. A player can
+// cells. A cell holds one card, a pile of identical cards, or a stack of different ones fanned out
+// (SeatBoard). A new card goes in the first free cell of its default row, or onto a pile of
+// identical cards there. Lands stack by themselves: a land joins the stack of lands that make the
+// same mana (landGroup). Other cards only stack when a player drops one onto another. A player can
 // drag cards to any cell of any row; that's only their own view of the table, so it never goes to
 // the server.
 
@@ -523,19 +529,38 @@ export function defaultRow(c: { types?: string[] }): Row {
   return 1;
 }
 
-/** A card's cell: row and column (0 is the left edge). */
+/** A card's cell; `stacked`: dropped onto another card, so it shares that card's cell as a stack. */
 export interface Placement {
   row: Row;
   col: number;
+  stacked?: boolean;
 }
 /** Manual placements by card id. Cards without one go in the first free cell of their default row. */
 export type Arrangement = Record<number, Placement>;
 
-/** Identical cards in one cell, shown as one pile. */
+/** Identical cards in one cell, shown as one pile. Several piles in one cell (the same `col`) are a stack. */
 export interface Pile {
   key: string;
   col: number;
   cards: CardView[];
+}
+
+/**
+ * The stack a land joins on the lands row: lands that make the same mana share one. The key sorts
+ * the groups left to right: one color at a time (W U B R G), then lands of two, three and four colors,
+ * then any color, colorless, lands that make nothing, and last the lands that do more than make mana.
+ * Null for cards that don't group (not a land, a land with cards tucked under it, or one the
+ * server didn't describe, as in replays from before this).
+ */
+export function landGroup(c: CardView): string | null {
+  if (!(c.types ?? []).includes("Land") || c.hidden || c.commander || c.tucked?.length) return null;
+  if (c.utilityLand) return "5";
+  if (c.mana === undefined) return null;
+  const colors = [..."WUBRG"].filter((x) => c.mana!.includes(x));
+  const idx = colors.map((x) => "WUBRG".indexOf(x)).join("");
+  if (colors.length === 5) return "2";
+  if (colors.length) return colors.length === 1 ? `0${idx}` : `1${colors.length}${idx}`;
+  return c.mana.includes("C") ? "3" : "4";
 }
 
 function pileKey(c: CardView): string {
@@ -544,61 +569,88 @@ function pileKey(c: CardView): string {
 }
 
 /**
- * Splits a battlefield into its three rows of piles, each row sorted by column. Cards moved by hand
- * keep their cell. `width`: the columns a row shows. Given, the other cards are centered: a row
+ * Splits a battlefield into its three rows of piles, each row sorted by column (piles sharing a column
+ * are a stack, in the order they joined it). Cards moved by hand keep their cell. On the lands row,
+ * and wherever a card was dropped onto another (`stacked`), cards in one cell stack; elsewhere a card
+ * whose cell holds other cards moves on to the next free one, as when one of a pile of identical
+ * creatures gets tapped. `width`: the columns a row shows. Given, the other cards are centered: a row
  * nobody arranged is laid out in the middle, and a new card joins an arranged row in the free cell
  * nearest the middle. Without it (0), they fill the first free cells from the left.
  */
 export function arrange(cards: CardView[], arr: Arrangement, width = 0): [Pile[], Pile[], Pile[]] {
-  const cells: Map<number, Pile>[] = [new Map(), new Map(), new Map()];
-  const put = (row: Row, from: number, c: CardView) => {
-    const key = pileKey(c);
+  const cells: Map<number, Pile[]>[] = [new Map(), new Map(), new Map()];
+  const stacking = new Set<string>(); // cells where a card was dropped onto another: "row:col"
+  const pileOf = (c: CardView): Pile => ({ key: `${pileKey(c)}@${c.id}`, col: 0, cards: [c] });
+  /** Onto a pile of identical cards in the stack, or as a new pile on top of it. */
+  const join = (stack: Pile[], c: CardView) => {
+    const same = stack.find((x) => pileKey(x.cards[0]) === pileKey(c));
+    if (same) same.cards.push(c);
+    else stack.push({ ...pileOf(c), col: stack[0].col });
+  };
+  const put = (row: Row, from: number, c: CardView, stacked?: boolean) => {
     for (let col = Math.max(0, Math.floor(from)); ; col++) {
       const there = cells[row].get(col);
       if (!there) {
-        cells[row].set(col, { key: `${key}@${c.id}`, col, cards: [c] });
+        cells[row].set(col, [{ ...pileOf(c), col }]);
+        if (stacked) stacking.add(`${row}:${col}`);
         return;
       }
-      if (pileKey(there.cards[0]) === key) {
-        there.cards.push(c);
+      if (row === 2 || stacked || stacking.has(`${row}:${col}`) || there.some((x) => pileKey(x.cards[0]) === pileKey(c))) {
+        if (stacked) stacking.add(`${row}:${col}`);
+        join(there, c);
         return;
       }
     }
   };
+  // Cards dropped onto another go last, so the card they were dropped on is there first.
   const unplaced: CardView[] = [];
-  for (const c of cards) {
-    const p = arr[c.id];
-    if (p) put(p.row, p.col, c);
-    else unplaced.push(c);
-  }
-  // Cards nobody has moved: join a pile of identical cards, or start a new one.
-  const fresh: CardView[][][] = [[], [], []];
+  const placed = cards.filter((c) => arr[c.id] || (unplaced.push(c), false));
+  placed.sort((a, b) => Number(!!arr[a.id].stacked) - Number(!!arr[b.id].stacked));
+  for (const c of placed) put(arr[c.id].row, arr[c.id].col, c, arr[c.id].stacked);
+  // Cards nobody has moved: join a pile of identical cards, or (lands) the stack of their group, or start a new one.
+  const fresh: Pile[][][] = [[], [], []];
+  const freshGroup: (string | null)[][] = [[], [], []];
   for (const c of unplaced) {
     const row = defaultRow(c);
     const key = pileKey(c);
-    const pile = [...cells[row].values()].find((x) => pileKey(x.cards[0]) === key)
-      ?? fresh[row].map((cs) => ({ cards: cs })).find((x) => pileKey(x.cards[0]) === key);
-    if (pile) pile.cards.push(c);
-    else fresh[row].push([c]);
+    const stacks = [...cells[row].values(), ...fresh[row]];
+    const pile = stacks.flat().find((x) => pileKey(x.cards[0]) === key);
+    if (pile) {
+      pile.cards.push(c);
+      continue;
+    }
+    const group = row === 2 ? landGroup(c) : null;
+    const stack = group === null ? undefined : stacks.find((st) => st.some((x) => landGroup(x.cards[0]) === group));
+    if (stack) join(stack, c);
+    else {
+      fresh[row].push([pileOf(c)]);
+      freshGroup[row].push(group);
+    }
   }
-  fresh.forEach((piles, row) => {
-    const place = (col: number, cs: CardView[]) => cells[row].set(col, { key: `${pileKey(cs[0])}@${cs[0].id}`, col, cards: cs });
+  // New land stacks go in group order (lands that don't group after them).
+  const order = fresh[2].map((_, i) => i).sort((a, b) => {
+    const [x, y] = [freshGroup[2][a], freshGroup[2][b]];
+    return x === y ? a - b : x === null ? 1 : y === null ? -1 : x < y ? -1 : 1;
+  });
+  fresh[2] = order.map((i) => fresh[2][i]);
+  fresh.forEach((stacks, row) => {
+    const place = (col: number, st: Pile[]) => cells[row].set(col, st.map((x) => ({ ...x, col })));
     if (!width) {
       // No width known: from the left, in the first free cells.
-      for (const cs of piles) {
+      for (const st of stacks) {
         let col = 0;
         while (cells[row].has(col)) col++;
-        place(col, cs);
+        place(col, st);
       }
     } else if (cells[row].size === 0) {
       // Nothing moved by hand in this row: the row is centered.
-      const start = Math.max(0, Math.floor((width - piles.length) / 2));
-      piles.forEach((cs, i) => place(start + i, cs));
+      const start = Math.max(0, Math.floor((width - stacks.length) / 2));
+      stacks.forEach((st, i) => place(start + i, st));
     } else {
       // Around cards placed by hand: the free cell nearest the middle of the cards already there,
       // then nearest the middle of the row, then the left one, so the group grows evenly.
       const boardMid = (width - 1) / 2;
-      for (const cs of piles) {
+      for (const st of stacks) {
         const used = [...cells[row].keys()];
         const mid = (Math.min(...used) + Math.max(...used)) / 2;
         const score = (col: number) => [Math.abs(col - mid), Math.abs(col - boardMid), col];
@@ -611,11 +663,11 @@ export function arrange(cards: CardView[], arr: Arrangement, width = 0): [Pile[]
             if (a[0] < b[0] || (a[0] === b[0] && (a[1] < b[1] || (a[1] === b[1] && a[2] < b[2])))) best = col;
           }
         }
-        place(best, cs);
+        place(best, st);
       }
     }
   });
-  return cells.map((m) => [...m.values()].sort((a, b) => a.col - b.col)) as [Pile[], Pile[], Pile[]];
+  return cells.map((m) => [...m.entries()].sort((a, b) => a[0] - b[0]).flatMap(([, st]) => st)) as [Pile[], Pile[], Pile[]];
 }
 
 /**
@@ -642,24 +694,51 @@ export function dropRow(row: Row, rows: Pile[][], card?: { types?: string[] }): 
 export const usedCols = (row: Pile[]) => (row.length ? row[row.length - 1].col + 1 : 0);
 
 /**
+ * Every card on the battlefield where it is now, so nothing shifts when one card moves. A card in a
+ * stack outside the lands row stays `stacked` (the lands row stacks anyway).
+ */
+function pinAll(rows: Pile[][], arr: Arrangement): Arrangement {
+  const next: Arrangement = { ...arr };
+  rows.forEach((piles, r) => {
+    const count = new Map<number, number>();
+    for (const pile of piles) count.set(pile.col, (count.get(pile.col) ?? 0) + 1);
+    for (const pile of piles) {
+      const stacked = r !== 2 && (count.get(pile.col)! > 1 || !!arr[pile.cards[0].id]?.stacked);
+      for (const c of pile.cards) next[c.id] = stacked ? { row: r as Row, col: pile.col, stacked } : { row: r as Row, col: pile.col };
+    }
+  });
+  return next;
+}
+
+/** A new cell for a card, still `stacked` if it was. */
+const keepStacked = (to: Placement, was?: Placement): Placement => (was?.stacked ? { ...to, stacked: true } : { row: to.row, col: to.col });
+
+/** The cards already in a cell, other than `moving` ones. */
+const cellOccupied = (rows: Pile[][], row: Row, col: number, moving: Set<number>) => rows[row].some((x) => x.col === col && !x.cards.some((c) => moving.has(c.id)));
+
+/**
  * Moves cards (a pile from the battlefield, or a card played from hand) to a cell. Every card on
  * this battlefield is pinned where it is now, so nothing else shifts. If the cell is taken, its
  * cards swap to where the moved cards came from (or, coming from the hand, move one cell right).
+ * `stack`: instead, the moved cards join the cards there as a stack.
  */
-export function moveCards(cards: CardView[], arr: Arrangement, ids: number[], row: Row, col: number, width = 0): Arrangement {
+export function moveCards(cards: CardView[], arr: Arrangement, ids: number[], row: Row, col: number, width = 0, stack = false): Arrangement {
   const rows = arrange(cards, arr, width);
   const moving = new Set(ids);
-  const next: Arrangement = { ...arr };
+  const next = pinAll(rows, arr);
   let from: Placement | undefined;
   let occupant: Pile | undefined;
   rows.forEach((piles, r) => {
     for (const pile of piles) {
-      for (const c of pile.cards) next[c.id] = { row: r as Row, col: pile.col };
       if (pile.cards.some((c) => moving.has(c.id))) from ??= { row: r as Row, col: pile.col };
-      else if (r === row && pile.col === col) occupant = pile;
+      else if (r === row && pile.col === col) occupant ??= pile;
     }
   });
   col = Math.max(0, Math.floor(col));
+  if (stack && occupant) {
+    for (const id of ids) next[id] = { row, col, stacked: true };
+    return next;
+  }
   for (const id of ids) next[id] = { row, col };
   if (occupant) {
     let to: Placement = from ?? { row, col: col + 1 };
@@ -667,30 +746,36 @@ export function moveCards(cards: CardView[], arr: Arrangement, ids: number[], ro
       const taken = new Set(rows[row].filter((p) => p !== occupant).map((p) => p.col));
       while (taken.has(to.col)) to = { row, col: to.col + 1 };
     }
-    for (const c of occupant.cards) next[c.id] = to;
+    // The whole stack moves, not just the first pile in it.
+    for (const pile of rows[row]) if (pile.col === col && !pile.cards.some((c) => moving.has(c.id))) for (const c of pile.cards) next[c.id] = keepStacked(to, next[c.id]);
   }
   return next;
 }
 
 /**
- * Moves a group of piles on the battlefield (the selected cards) so the one grabbed (`grab`) lands on
- * a cell, keeping the group's shape: each pile keeps its row and column offset from the grabbed one.
+ * Moves a group of piles on the battlefield (the selected cards, or one pile) so the one grabbed
+ * (`grab`) lands on a cell. Dropped on other cards, they all join those cards as a stack. Dropped on
+ * an empty cell, the group keeps its shape: each pile keeps its row and column offset from the grabbed one.
  * `rows` are the rows the board shows, top to bottom; row offsets count in them, and the group shifts
  * back as a whole to stay inside them and off the left edge. A pile already in a cell the group takes
  * moves to the cell that group pile came from (following the chain, if another group pile took that
  * one, to a cell the group left empty), or failing that the nearest free cell in its row.
- * Everything else stays pinned. With one pile this is `moveCards` (a swap).
+ * Everything else stays pinned.
  */
 export function moveGroup(cards: CardView[], arr: Arrangement, ids: number[], grab: number, row: Row, col: number, width = 0, rows: readonly Row[] = [0, 1, 2]): Arrangement {
   const laid = arrange(cards, arr, width);
   const moving = new Set(ids);
-  const next: Arrangement = { ...arr };
+  const next = pinAll(laid, arr);
+  col = Math.max(0, Math.floor(col));
+  if (cellOccupied(laid, row, col, moving)) {
+    for (const id of ids) if (next[id]) next[id] = { row, col, stacked: true };
+    return next;
+  }
   const group: { pile: Pile; from: Placement }[] = [];
   const others: { pile: Pile; at: Placement }[] = [];
   laid.forEach((piles, r) => {
     for (const pile of piles) {
       const at = { row: r as Row, col: pile.col };
-      for (const c of pile.cards) next[c.id] = at;
       if (pile.cards.some((c) => moving.has(c.id))) group.push({ pile, from: at });
       else others.push({ pile, at });
     }
@@ -706,7 +791,9 @@ export function moveGroup(cards: CardView[], arr: Arrangement, ids: number[], gr
   const dest = new Map<string, Placement>(); // a cell the group takes → where the pile taking it came from
   for (const g of group) {
     const to: Placement = { row: shown[idx(g.from.row) + dr], col: g.from.col + dc };
-    for (const c of g.pile.cards) next[c.id] = to;
+    // Moved out of a stack on its own, a card is on its own again; a stack moved whole stays one.
+    const whole = laid[g.from.row].filter((x) => x.col === g.from.col).every((x) => x.cards.some((c) => moving.has(c.id)));
+    for (const c of g.pile.cards) next[c.id] = whole && next[c.id].stacked ? { ...to, stacked: true } : to;
     dest.set(key(to), g.from);
   }
   const taken = new Set([...dest.keys(), ...others.map((o) => key(o.at))]);
@@ -723,7 +810,7 @@ export function moveGroup(cards: CardView[], arr: Arrangement, ids: number[], gr
       if (o.at.col - d >= 0) to = { row: o.at.row, col: o.at.col - d };
     }
     taken.add(key(to));
-    for (const c of o.pile.cards) next[c.id] = to;
+    for (const c of o.pile.cards) next[c.id] = keepStacked(to, next[c.id]);
   }
   return next;
 }

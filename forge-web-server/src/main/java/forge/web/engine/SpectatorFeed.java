@@ -140,6 +140,7 @@ public final class SpectatorFeed {
         ExileStatus.annotate(game, view, json);
         Changed.annotate(game, view, json);
         Designations.annotate(game, view, json);
+        LandKinds.annotate(game, view);
         view.put("spectating", true);
         if (seeAll) {
             view.put("seeAll", true);

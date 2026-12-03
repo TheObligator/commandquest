@@ -3,7 +3,9 @@
 // exile and the commander, each labelled with its count, plus how many cards they hold.
 //
 // The battlefield rows (creatures, other permanents, lands) share the board's height, and each is a
-// grid of cells (one card or pile per cell, so nothing overlaps). Only rows with cards show, plus one
+// grid of cells: one card, a pile of identical cards, or a stack of different cards fanned out (lands
+// that make the same mana, or cards you dropped onto each other). A tapped card lies sideways at full
+// size, so its cell is a card height wide. Only rows with cards show, plus one
 // empty row to play into, so a new board is one row and a board of lands two. Cards shrink to fit
 // so a board never scrolls until they'd get unreadably small. You can drag your own cards to any cell
 // of your board (only your view changes); other players' boards are laid out as they come.
@@ -29,9 +31,6 @@ const ROW_GAP = 6;
 const CARD_GAP = 5;
 /** Free cells kept at the end of each row, to drop cards into. */
 const SPARE = 1;
-/** A tapped card lies sideways at full size, so its cell is a card height (1.4 widths) wide. */
-const TAP_EXTRA = 0.4;
-const tappedCount = (row: Pile[]) => row.filter((p) => p.cards[0].tapped).length;
 /**
  * How much of a tucked card (an aura, equipment, a card exiled with it) shows above the one on top
  * of it, in card heights: its name bar, like the deck builder's stacked view (15% of the width).
@@ -42,26 +41,95 @@ const tuckDepth = (row: Pile[]) => Math.max(0, ...row.map((p) => p.cards[0].tuck
 /** A row's height in card heights. */
 const rowHeight = (row: Pile[]) => 1 + PEEK * tuckDepth(row);
 
+// ---- Stacks: several different cards in one cell (lands that make the same mana, or cards dropped
+// onto each other). Untapped cards fan out left to right, each showing its left part. Tapped ones lie
+// sideways in one low stack from the cell's left edge, on top of the fan, each showing at least its
+// name (which a card turned clockwise has along its right end). A stack always overlaps, so it reads
+// as one, and squeezes tighter as the board needs: cards stay as big as the height allows and stacks
+// squeeze before cards shrink.
+
+/** How much of an untapped card a fan shows, in card widths: at most, and at least. */
+const MAX_SHOW = 0.55;
+const MIN_SHOW = 0.3;
+/** The least of a tapped card a stack shows past the one on top of it: its name, in card widths. */
+const NAME_SHOW = 0.2;
+/** The space between cells: wider on the lands row, so the groups of lands stand apart. */
+const gapOf = (row: Row, cw: number) => (row === 2 ? CARD_GAP + Math.round(cw * 0.15) : CARD_GAP);
+
+/** Where each pile of a cell goes: `x` from the cell's left edge; `low` for a tapped card in a stack. */
+interface Placed {
+  pile: Pile;
+  x: number;
+  z: number;
+  low: boolean;
+}
 /**
- * Picks the card width that fits every shown row in the box: each row gets an equal share of the
- * height and room for its rightmost card plus a spare cell. In `line` mode (short seats) the rows
- * sit side by side, one line each.
+ * Lays out the piles in one cell at card width `cw`. `step`: how much of each untapped card the fan
+ * shows, from MIN_SHOW (tightest) to MAX_SHOW.
  */
-function fitWidth(rows: Pile[][], w: number, h: number, max: number, line = false): number {
-  const cols = rows.map((r) => usedCols(r) + SPARE);
-  // Row widths in card widths: tapped cards take a wider cell.
-  const units = rows.map((r, i) => cols[i] + TAP_EXTRA * tappedCount(r));
-  let cw: number;
-  if (line) {
-    const total = cols.reduce((a, b) => a + b, 0);
-    const totalUnits = units.reduce((a, b) => a + b, 0);
-    cw = Math.min(h / 1.4 / Math.max(...rows.map(rowHeight)), (w - CARD_GAP * total - 16 * 2) / totalUnits);
-  } else {
-    // Rows share the height by how tall they are: a row with cards tucked under others is taller.
-    cw = (h - ROW_GAP * (rows.length - 1)) / rows.reduce((a, r) => a + rowHeight(r), 0) / 1.4;
-    cols.forEach((n, i) => (cw = Math.min(cw, (w - CARD_GAP * (n - 1)) / units[i])));
+function stackLayout(piles: Pile[], cw: number, step: number): { width: number; items: Placed[] } {
+  const ch = cw * 1.4;
+  if (piles.length === 1) return { width: piles[0].cards[0].tapped ? ch : cw, items: [{ pile: piles[0], x: 0, z: 0, low: false }] };
+  const up = piles.filter((p) => !p.cards[0].tapped);
+  const down = piles.filter((p) => p.cards[0].tapped);
+  const adv = step * cw;
+  const fanW = up.length ? (up.length - 1) * adv + cw : 0;
+  // Tapped cards show more of themselves as the fan loosens, and spread out to cover the fan.
+  const t = (step - MIN_SHOW) / (MAX_SHOW - MIN_SHOW);
+  const spread = down.length > 1 ? Math.max(0, fanW - ch) / (down.length - 1) : 0;
+  const downAdv = Math.min(ch * MAX_SHOW, Math.max(spread, NAME_SHOW * cw + t * (ch * MAX_SHOW - NAME_SHOW * cw)));
+  const downW = down.length ? (down.length - 1) * downAdv + ch : 0;
+  return {
+    width: Math.max(fanW, downW),
+    items: [
+      ...up.map((pile, i) => ({ pile, x: i * adv, z: i + 1, low: false })),
+      // The first tapped card on top, so each one's name end shows past the one before it.
+      ...down.map((pile, i) => ({ pile, x: i * downAdv, z: 100 - i, low: true })),
+    ],
+  };
+}
+
+/** Each cell of a row laid out, by column. */
+function rowLayout(row: Pile[], cw: number, step: number): Map<number, { width: number; items: Placed[] }> {
+  const cells = new Map<number, Pile[]>();
+  for (const p of row) cells.set(p.col, [...(cells.get(p.col) ?? []), p]);
+  return new Map([...cells].map(([col, piles]) => [col, stackLayout(piles, cw, step)]));
+}
+
+/** Each column's width in a row, up to `cols` columns: its cell's width, or a card width when empty. */
+function colWidths(row: Pile[], cols: number, cw: number, step: number): number[] {
+  const lay = rowLayout(row, cw, step);
+  return Array.from({ length: cols }, (_, i) => lay.get(i)?.width ?? cw);
+}
+
+/** A row's width in px with its spare cell. */
+function rowWidth(row: Pile[], r: Row, cw: number, step: number): number {
+  const cols = usedCols(row) + SPARE;
+  return colWidths(row, cols, cw, step).reduce((a, b) => a + b, 0) + gapOf(r, cw) * (cols - 1);
+}
+
+/**
+ * Picks the card width that fits every shown row in the box, and how tightly stacks fan out. Each
+ * row gets an equal share of the height (more for rows with cards tucked under others) and room for
+ * its rightmost card plus a spare cell. Stacks squeeze first; cards only shrink once they're as tight
+ * as they go. In `line` mode (short seats) the rows sit side by side, one line each.
+ */
+function fitWidth(rows: { row: Row; piles: Pile[] }[], w: number, h: number, max: number, line = false): { cw: number; step: number } {
+  const tall = line ? h / 1.4 / Math.max(...rows.map((r) => rowHeight(r.piles))) : (h - ROW_GAP * (rows.length - 1)) / rows.reduce((a, r) => a + rowHeight(r.piles), 0) / 1.4;
+  const fits = (cw: number, step: number) => {
+    const widths = rows.map((r) => rowWidth(r.piles, r.row, cw, step));
+    return line ? widths.reduce((a, b) => a + b + CARD_GAP, 0) + 16 * 2 <= w : widths.every((x) => x <= w);
+  };
+  let cw = Math.max(MIN_CW, Math.min(max, Math.floor(tall)));
+  while (cw > MIN_CW && !fits(cw, MIN_SHOW)) cw--;
+  if (fits(cw, MAX_SHOW)) return { cw, step: MAX_SHOW };
+  let [lo, hi] = [MIN_SHOW, MAX_SHOW];
+  for (let i = 0; i < 12; i++) {
+    const mid = (lo + hi) / 2;
+    if (fits(cw, mid)) lo = mid;
+    else hi = mid;
   }
-  return Math.max(MIN_CW, Math.min(max, Math.floor(cw)));
+  return { cw, step: lo };
 }
 
 /** Things on a board that take their own clicks: cards and controls. */
@@ -386,16 +454,14 @@ function Battlefield(props: Parameters<typeof SeatBoard>[0] & { isMe: boolean; h
   const board = boardCards(p.battlefield, props.tucked);
   const packed = arrange(board, arrangement);
   const shown = shownRows(packed);
-  const cw = fitWidth(shown.map((r) => packed[r]), box.w, box.h, props.maxCard, props.line);
-  // Leave room for the widest tapped cells so the row holding them still fits across.
-  const tapRoom = Math.max(0, ...shown.map((r) => tappedCount(packed[r]))) * TAP_EXTRA * cw;
-  const width = props.line ? 0 : Math.max(1, Math.floor((box.w - 8 + CARD_GAP - tapRoom) / (cw + CARD_GAP)));
+  const { cw, step } = fitWidth(shown.map((r) => ({ row: r, piles: packed[r] })), box.w, box.h, props.maxCard, props.line);
+  // How many card-width columns fit across, leaving room for each row's wider cells (tapped cards, stacks).
+  const width = props.line ? 0 : Math.max(1, Math.min(...shown.map((r) => {
+    const extra = colWidths(packed[r], usedCols(packed[r]), cw, step).reduce((a, x) => a + x - cw, 0);
+    const gap = gapOf(r, cw);
+    return Math.floor((box.w - 8 + gap - extra) / (cw + gap));
+  })));
   const rows = props.line ? packed : arrange(board, arrangement, width);
-  /** Each column's width in a row: a card width, or a card height under a tapped card. */
-  const colWidths = (piles: Pile[], cols: number) => {
-    const tapped = new Set(piles.filter((x) => x.cards[0].tapped).map((x) => x.col));
-    return Array.from({ length: cols }, (_, i) => (tapped.has(i) ? cw * (1 + TAP_EXTRA) : cw));
-  };
   // Only your own board takes drops: you can't rearrange other players' cards.
   const fromZone = (d: DragData) => d.from !== "hand" && d.from !== "battlefield";
   const accepts = (d: DragData | null) =>
@@ -403,14 +469,15 @@ function Battlefield(props: Parameters<typeof SeatBoard>[0] & { isMe: boolean; h
     !!d && isMe && (d.from === "hand" ? d.ids.length === 1 : d.seat === p.id && (!fromZone(d) || (!!props.onMoveCards && isPermanentCard(d))));
   /** The cell under the pointer in a row's grid. */
   const cellAt = (e: React.DragEvent, el: HTMLElement, r: Row) => {
-    let x = e.clientX - el.getBoundingClientRect().left - 4 + CARD_GAP / 2;
+    const gap = gapOf(r, cw);
+    let x = e.clientX - el.getBoundingClientRect().left - 4 + gap / 2;
     const piles = rows[r];
-    const widths = colWidths(piles, usedCols(piles));
+    const widths = colWidths(piles, usedCols(piles), cw, step);
     for (let i = 0; i < widths.length; i++) {
-      if (x < widths[i] + CARD_GAP) return i;
-      x -= widths[i] + CARD_GAP;
+      if (x < widths[i] + gap) return i;
+      x -= widths[i] + gap;
     }
-    return widths.length + Math.max(0, Math.floor(x / (cw + CARD_GAP)));
+    return widths.length + Math.max(0, Math.floor(x / (cw + gap)));
   };
 
   /** Where a drag off this battlefield (one pile, or the selected cards together) puts everything. */
@@ -426,15 +493,17 @@ function Battlefield(props: Parameters<typeof SeatBoard>[0] & { isMe: boolean; h
   // card in their way), shown as see-through copies, with the cards faded where they are now.
   const drag = dropAt ? getDrag() : null;
   const previewing = !!drag && drag.from === "battlefield" && drag.seat === p.id && accepts(drag);
-  const ghosts: { pile: Pile; bumped: boolean }[][] = [[], [], []];
+  const ghosts: { pile: Pile; x: number; low: boolean; bumped: boolean }[][] = [[], [], []];
   const leaving = new Set<number>();
   if (previewing && dropAt) {
     const before = new Map<number, string>();
     rows.forEach((piles, r) => piles.forEach((x) => x.cards.forEach((c) => before.set(c.id, `${r}:${x.col}`))));
     arrange(board, groupMove(drag, dropAt.row, dropAt.col), width).forEach((piles, r) => {
+      const lay = rowLayout(piles, cw, step);
       for (const x of piles) {
         if (before.get(x.cards[0].id) === `${r}:${x.col}`) continue;
-        ghosts[r].push({ pile: x, bumped: !x.cards.some((c) => drag.ids.includes(c.id)) });
+        const at = lay.get(x.col)?.items.find((it) => it.pile === x);
+        ghosts[r].push({ pile: x, x: at?.x ?? 0, low: !!at?.low, bumped: !x.cards.some((c) => drag.ids.includes(c.id)) });
         x.cards.forEach((c) => leaving.add(c.id));
       }
     });
@@ -450,8 +519,10 @@ function Battlefield(props: Parameters<typeof SeatBoard>[0] & { isMe: boolean; h
     // Dropped on the empty row: a card whose own row is empty too goes there (a land to the lands row).
     const card = d.from === "hand" || fromZone(d) ? { types: d.types } : board.find((c) => c.id === d.ids[0]);
     row = dropRow(row, rows, card);
-    // A card from hand lands in the cell you dropped it on once it's in play.
-    props.onArrange(moveCards(board, arrangement, d.ids, row, col, width));
+    // A card from hand lands in the cell you dropped it on once it's in play: a land dropped on
+    // lands joins their stack, anything else pushes what's there aside.
+    const onLands = row === 2 && (card?.types ?? []).includes("Land") && rows[2].some((x) => x.col === col);
+    props.onArrange(moveCards(board, arrangement, d.ids, row, col, width, onLands));
     // From a zone window (graveyard, exile, library): put it onto the battlefield by hand.
     if (fromZone(d)) return props.onMoveCards?.(d.ids, "battlefield");
     if (d.from !== "hand") return;
@@ -472,12 +543,13 @@ function Battlefield(props: Parameters<typeof SeatBoard>[0] & { isMe: boolean; h
       {shown.map((r) => {
         const piles = rows[r];
         const cols = Math.max(width, usedCols(piles) + SPARE);
-        const widths = colWidths(piles, cols);
+        const widths = colWidths(piles, cols, cw, step);
+        const lay = rowLayout(piles, cw, step);
         return (
           <div
             key={r}
             className={`bf-row${piles.length ? "" : " empty"}${(previewing ? ghosts[r].some((g) => !g.bumped) : dropAt?.row === r) ? " drop" : ""}`}
-            style={{ gridTemplateColumns: widths.map((w) => `${w}px`).join(" "), flexGrow: props.line ? cols + TAP_EXTRA * tappedCount(piles) : rowHeight(piles), "--depth": tuckDepth(piles) } as React.CSSProperties}
+            style={{ gridTemplateColumns: widths.map((w) => `${w}px`).join(" "), columnGap: gapOf(r, cw), flexGrow: props.line ? widths.reduce((a, x) => a + x, 0) / cw : rowHeight(piles), "--depth": tuckDepth(piles) } as React.CSSProperties}
             onDragOver={(e) => {
               if (!accepts(getDrag())) return;
               e.preventDefault();
@@ -490,14 +562,17 @@ function Battlefield(props: Parameters<typeof SeatBoard>[0] & { isMe: boolean; h
             onDrop={(e) => onDrop(e, r as Row)}
           >
             {previewing
-              ? ghosts[r].map(({ pile: g, bumped }) => (
-                  <div key={`ghost-${g.key}`} className={["slot", "bf-preview", g.cards[0].tapped && "tapped", bumped && "bumped"].filter(Boolean).join(" ")} style={{ gridColumn: g.col + 1 }} aria-hidden>
+              ? ghosts[r].map(({ pile: g, x, low, bumped }) => (
+                  <div key={`ghost-${g.key}`} className={["slot", "bf-preview", g.cards[0].tapped && "tapped", low && "low", bumped && "bumped"].filter(Boolean).join(" ")} style={{ gridColumn: g.col + 1, marginLeft: x }} aria-hidden>
                     <div className="bf-card"><CardFace card={g.cards[0]} asToken /></div>
                   </div>
                 ))
               : dropAt?.row === r && <div className="bf-ghost" style={{ gridColumn: dropAt.col + 1 }} aria-hidden />}
             {piles.map((pile) => {
               const c = pile.cards[0];
+              const cell = lay.get(pile.col)!;
+              const inStack = cell.items.length > 1;
+              const at = cell.items.find((it) => it.pile === pile)!;
               const n = pile.cards.length;
               // A pile is several copies: while choosing, a click takes the next copy that can be
               // chosen and isn't yet (all chosen: it un-chooses the last), so two clicks pick two.
@@ -518,8 +593,8 @@ function Battlefield(props: Parameters<typeof SeatBoard>[0] & { isMe: boolean; h
               return (
                 <div
                   key={pile.key}
-                  className={["slot", c.tucked?.length && "stacked", c.tapped && "tapped", c.phasedOut && "phased", c.goadedBy?.length && "goaded", anySelectable && "selectable", anyChosen && "chosen", c.ghost && "ghost", leaving.has(c.id) && "leaving", props.playable?.has(c.id) && "playable", marked && "marked", canAttack && (blockMode ? "can-block" : "can-attack"), blockable && "block-target", over && (blockMode ? "block-over" : "attack-over")].filter(Boolean).join(" ")}
-                  style={{ gridColumn: pile.col + 1, "--k": c.tucked?.length ?? 0, "--goad": c.goadedBy?.length ? props.colorOf(c.goadedBy[0]) : undefined } as React.CSSProperties}
+                  className={["slot", inStack && "in-stack", at.low && "low", c.tucked?.length && "stacked", c.tapped && "tapped", c.phasedOut && "phased", c.goadedBy?.length && "goaded", anySelectable && "selectable", anyChosen && "chosen", c.ghost && "ghost", leaving.has(c.id) && "leaving", props.playable?.has(c.id) && "playable", marked && "marked", canAttack && (blockMode ? "can-block" : "can-attack"), blockable && "block-target", over && (blockMode ? "block-over" : "attack-over")].filter(Boolean).join(" ")}
+                  style={{ gridColumn: pile.col + 1, marginLeft: at.x || undefined, zIndex: inStack ? at.z : undefined, "--k": c.tucked?.length ?? 0, "--goad": c.goadedBy?.length ? props.colorOf(c.goadedBy[0]) : undefined } as React.CSSProperties}
                   data-card-ids={pile.cards.map((x) => x.id).join(" ")}
                   draggable={isMe && !canAttack && !c.ghost}
                   onPointerDown={canAttack ? (e) => !isMarkClick(e) && atk!.begin(e, ids) : undefined}
