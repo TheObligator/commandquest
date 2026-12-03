@@ -102,6 +102,9 @@ public class LibraryActionsTest {
 
             // Plot from hand, discard from hand, phase out.
             for (String step : List.of("toHand", "plot")) {
+                if (step.equals("toHand") && g.getCardState(growth).isInZone(ZoneType.Hand)) {
+                    continue;   // dealt into the opening hand already
+                }
                 CountDownLatch d = new CountDownLatch(1);
                 Assert.assertTrue(manual.run(g, me, g.getCardState(growth), step, null, d::countDown), step);
                 Assert.assertTrue(d.await(10, TimeUnit.SECONDS), step + " ran");

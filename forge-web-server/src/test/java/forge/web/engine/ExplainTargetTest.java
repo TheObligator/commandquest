@@ -67,6 +67,9 @@ public class ExplainTargetTest {
             Player them = g.getPlayers().stream().filter(p -> p != me).findFirst().orElseThrow();
             ManualActions manual = new ManualActions();
             for (String name : theirs) {
+                if (named(them, name).isInPlay()) {
+                    continue;   // the AI drew and played it already
+                }
                 CountDownLatch done = new CountDownLatch(1);
                 Assert.assertTrue(manual.run(g, them, named(them, name), "toBattlefield", null, done::countDown), name);
                 Assert.assertTrue(done.await(10, TimeUnit.SECONDS), name + " in play");
