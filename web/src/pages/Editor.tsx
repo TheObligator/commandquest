@@ -7,6 +7,7 @@ import { errorMessage } from "../app/errors";
 import { openFeedback } from "../feedback/store";
 import { navigate, replaceQuietly, useLeaveGuard, useRoute } from "../app/router";
 import { closeOnBackdrop, showCardDetails } from "../carddetails";
+import { cardImageFile, cardImageFiles, downloadUrlData, saveCardImages } from "../cardImages";
 import { CARD_TYPE, cardDragData, looksLikeCard, readDeckCards, readDrop, type DroppedCard } from "../carddrop";
 import { useCardSupport, type CardSupport } from "../cardsupport";
 import { mergeDuplicates, parseDecklist, writeDecklist, type ParsedToken } from "../decklist";
@@ -1143,6 +1144,13 @@ function selectionSummary(cards: DeckCard[], format: string): string {
   return `${names} · ${boards.length === 1 ? boardLabel(boards[0], format) : `${boards.length} boards`}`;
 }
 
+/**
+ * Chrome and Edge save a dragged card's PNG through the drag's DownloadURL. Safari and Firefox
+ * don't know DownloadURL but save a dragged picture itself, as on Scryfall, so there the card's
+ * picture starts the drag (our card data goes along as well).
+ */
+const PICTURE_DRAGS = !("userAgentData" in navigator);
+
 /** The picture under the pointer while several cards are dragged: up to three of them fanned, and how many. */
 function dragPile(dt: DataTransfer, cards: DeckCard[]) {
   const pile = document.createElement("div");
@@ -1331,6 +1339,25 @@ function DeckView(props: {
     setSelected((was) => (was.size ? new Set([...was].map((k) => (moving.some((c) => selId(c) === k) ? `${b}|${k.split("|").slice(1).join("|")}` : k))) : was));
     toast(`Moved ${named(moving)} to ${boardLabel(b, deck.format).toLowerCase()}`);
   };
+  /** Saves the pictures of these cards: one as a file, several into a folder or a zip. */
+  const saveImages = (cards: DeckCard[]) => {
+    const known = cards.map((c) => scry.cached(c)).filter((s) => s !== undefined);
+    const files = cardImageFiles(known);
+    if (!files.length) return toast("Those cards' pictures haven't loaded yet", "error");
+    const one = files.length === 1;
+    if (!one) toast(`Getting ${files.length} pictures…`);
+    saveCardImages(files, `${deck.name || "Deck"} images`, (done, total) => toast(`Saving pictures… ${done} of ${total}`)).then(
+      (r) => {
+        if (r === "cancelled") return;
+        const missed = cards.length - known.length;
+        const problems = [...r.failed, ...(missed ? [`${missed} card${missed === 1 ? "" : "s"} not loaded yet`] : [])];
+        if (!r.saved) return toast(`Couldn't get the picture${one ? "" : "s"} from Scryfall`, "error");
+        const saved = one ? `Saved ${files[0].name}` : r.where === "folder" ? `Saved ${r.saved} pictures to the folder` : `Downloaded ${r.saved} pictures as a zip`;
+        toast(problems.length ? `${saved}. Missing: ${problems.slice(0, 3).join(", ")}${problems.length > 3 ? ` and ${problems.length - 3} more` : ""}` : saved, problems.length ? "error" : "info");
+      },
+      (e) => toast(`Couldn't save the pictures: ${errorMessage(e)}`, "error"),
+    );
+  };
   const copyList = (cards: DeckCard[]) =>
     void navigator.clipboard.writeText(cardLines(cards)).then(
       () => toast(`Copied ${named(cards)}`),
@@ -1497,6 +1524,7 @@ function DeckView(props: {
           { label: c.tags?.length ? `Tags: ${c.tags.join(", ")}` : "Add tags…", keys: DECK_SHORTCUTS.tags, onSelect: () => setTagging([selId(c)]) },
           ...(deck.format === PACKAGE ? [] : [{ label: "Add to package…", onSelect: () => setPackaging([c]) }]),
           { label: "Add to another deck…", onSelect: () => setCopyingTo([c]) },
+          { label: s && scry.hasBackImage(s) ? "Save images (both faces)" : "Save image", disabled: !s, onSelect: () => saveImages([c]) },
         ],
       },
       { items: [{ label: "🐞 Report a problem with this card…", onSelect: () => openFeedback({ card: { name: c.name, scryfallId: s?.id ?? c.scryfallId, where: "In the deck editor" } }) }] },
@@ -1543,6 +1571,7 @@ function DeckView(props: {
           { label: "Add to another deck…", onSelect: () => setCopyingTo(cards) },
           ...(deck.format === PACKAGE ? [] : [{ label: "Add to package…", onSelect: () => setPackaging(cards) }]),
           { label: "Copy as a list", keys: ["Ctrl", "C"], onSelect: () => copyList(cards) },
+          { label: "Save images…", onSelect: () => saveImages(cards) },
         ],
       },
       {
@@ -1572,8 +1601,10 @@ function DeckView(props: {
   /**
    * Drag a card to another deck (open in another tab) to copy it there, same printing and copies.
    * Dragging one of several selected cards takes them all, under a pile with their number on it.
+   * Dropped on the desktop or in a folder, it saves the picture of the card that was grabbed (the
+   * face that's showing): one file per drag is all browsers allow, so several go through the menu.
    */
-  const dragOut = (c: DeckCard) => ({
+  const dragOut = (c: DeckCard, face = 0) => ({
     draggable: true,
     onDragStart: (e: React.DragEvent) => {
       // Dragging in the quantity box selects its text instead.
@@ -1582,6 +1613,9 @@ function DeckView(props: {
       e.dataTransfer.setData(CARD_TYPE, cardDragData(many ?? c));
       e.dataTransfer.setData("text/plain", many ? cardLines(many) : c.name);
       e.dataTransfer.effectAllowed = "copy";
+      const s = scry.cached(c);
+      const file = s && cardImageFile(s, face);
+      if (file) e.dataTransfer.setData("DownloadURL", downloadUrlData(file));
       if (many) dragPile(e.dataTransfer, [c, ...many.filter((x) => x !== c)]);
     },
   });
@@ -1636,9 +1670,9 @@ function DeckView(props: {
     const face = flips.face(s);
     const img = s && scry.imageUrl(s, "normal", face);
     return (
-      <div key={key(c, i)} className={`card-tile${s ? "" : " unresolved"}${brokenClass(c, s)}${selClass(c)}`} {...preview.handlers(s, face)} onContextMenu={onContextMenu(c)} {...dragOut(c)} {...selProps(c)}>
+      <div key={key(c, i)} className={`card-tile${s ? "" : " unresolved"}${brokenClass(c, s)}${selClass(c)}`} {...preview.handlers(s, face)} onContextMenu={onContextMenu(c)} {...dragOut(c, face)} {...selProps(c)}>
         <button className="tile-img" title={s ? undefined : c.name} aria-label={`${c.quantity} × ${c.name}: card details`} disabled={!s} onClick={() => s && openDetails(c, s)}>
-          {img ? <CardImg src={img} name={c.name} alt={c.name} loading="lazy" draggable={false} /> : s || missing.includes(c.name) || lookupFailed ? <span className="noimg">{c.name}{missing.includes(c.name) ? " (not found)" : ""}</span> : <CardWait name={c.name} />}
+          {img ? <CardImg src={img} name={c.name} alt={c.name} loading="lazy" draggable={PICTURE_DRAGS} /> : s || missing.includes(c.name) || lookupFailed ? <span className="noimg">{c.name}{missing.includes(c.name) ? " (not found)" : ""}</span> : <CardWait name={c.name} />}
         </button>
         {/* The name as invisible text over the printed one, so the browser's find (Ctrl+F) finds and highlights cards. */}
         {img && <span className="tile-name" aria-hidden="true">{c.name}</span>}
