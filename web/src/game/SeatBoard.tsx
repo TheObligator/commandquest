@@ -44,14 +44,14 @@ const rowHeight = (row: Pile[]) => 1 + PEEK * tuckDepth(row);
 // ---- Stacks: several different cards in one cell (lands that make the same mana, or cards dropped
 // onto each other). Untapped cards fan out left to right, each showing its left part. Tapped ones lie
 // sideways in one low stack from the cell's left edge, on top of the fan, each showing at least its
-// name (which a card turned clockwise has along its right end). A stack always overlaps, so it reads
+// name and no more (which a card turned clockwise has along its right end). A stack always overlaps, so it reads
 // as one, and squeezes tighter as the board needs: cards stay as big as the height allows and stacks
 // squeeze before cards shrink.
 
 /** How much of an untapped card a fan shows, in card widths: at most, and at least. */
 const MAX_SHOW = 0.55;
 const MIN_SHOW = 0.3;
-/** The least of a tapped card a stack shows past the one on top of it: its name, in card widths. */
+/** How much of a tapped card a stack shows past the one on top of it: its name, in card widths. */
 const NAME_SHOW = 0.2;
 /** The space between cells: wider on the lands row, so the groups of lands stand apart. */
 const gapOf = (row: Row, cw: number) => (row === 2 ? CARD_GAP + Math.round(cw * 0.15) : CARD_GAP);
@@ -74,10 +74,8 @@ function stackLayout(piles: Pile[], cw: number, step: number): { width: number; 
   const down = piles.filter((p) => p.cards[0].tapped);
   const adv = step * cw;
   const fanW = up.length ? (up.length - 1) * adv + cw : 0;
-  // Tapped cards show more of themselves as the fan loosens, and spread out to cover the fan.
-  const t = (step - MIN_SHOW) / (MAX_SHOW - MIN_SHOW);
-  const spread = down.length > 1 ? Math.max(0, fanW - ch) / (down.length - 1) : 0;
-  const downAdv = Math.min(ch * MAX_SHOW, Math.max(spread, NAME_SHOW * cw + t * (ch * MAX_SHOW - NAME_SHOW * cw)));
+  // Tapped cards are spent for now: each one past the first shows just its name, room or not.
+  const downAdv = NAME_SHOW * cw;
   const downW = down.length ? (down.length - 1) * downAdv + ch : 0;
   return {
     width: Math.max(fanW, downW),
