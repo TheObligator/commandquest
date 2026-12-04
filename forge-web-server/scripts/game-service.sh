@@ -12,8 +12,8 @@
 #   forge-web-server/scripts/game-service.sh restart-tunnel  restart the tunnel (drops both servers' games)
 #   forge-web-server/scripts/game-service.sh uninstall       stop and remove the server (and the tunnel, if it's the last)
 #   forge-web-server/scripts/game-service.sh auto-on         deploy a newer branch once GitHub CI passes it: staging every
-#                                                             minute, warning games 5 min ahead; production every 15 min,
-#                                                             when no game is running
+#                                                             minute, production every 15 min; games in progress get a
+#                                                             5-min warning (production's then end instead of coming back)
 #   forge-web-server/scripts/game-service.sh auto-off        stop doing that
 #
 # Deploys hand over (docs/game-host.md): each site has two slots, a (PORT) and b (PORT + 2). A deploy
@@ -87,8 +87,10 @@ routed() {
 }
 # The secret the server takes restart warnings with (POST /admin/restart-notice).
 RESTART_TOKEN="$HOME_DIR/restart-token"
-# Staging updates don't wait for games to end: players get this long a warning. Production waits for none running.
-if [ "$SITE" = staging ]; then WARN_DEFAULT=300 INTERVAL=60; else WARN_DEFAULT= INTERVAL=900; fi
+# Updates don't wait for games to end: players get this long a warning. Staging's games come back after the
+# restart (saved games); production's end for good (END_GAMES): its saved games are cleared before it starts again.
+WARN_DEFAULT=300
+if [ "$SITE" = staging ]; then INTERVAL=60 END_GAMES=${END_GAMES:-}; else INTERVAL=900 END_GAMES=${END_GAMES-1}; fi
 
 loaded() { launchctl print "$DOMAIN/$1" > /dev/null 2>&1; }
 
@@ -262,7 +264,7 @@ deploy)
     if [ -n "$n" ] && [ "$n" != 0 ]; then
       echo "$n game(s) in progress: warning players, restarting in $WARN s"
       curl -fsS -m 5 -X POST -H "X-Restart-Token: $(cat "$RESTART_TOKEN" 2>/dev/null)" \
-        "http://127.0.0.1:$(port_of "$(cur_slot)")/admin/restart-notice?seconds=$WARN" > /dev/null 2>&1 \
+        "http://127.0.0.1:$(port_of "$(cur_slot)")/admin/restart-notice?seconds=$WARN${END_GAMES:+&end=1}" > /dev/null 2>&1 \
         || echo "(the running server couldn't show the warning)"
       sleep "$WARN"
     fi
@@ -271,6 +273,11 @@ deploy)
   # handover) finishes its games and stops.
   cp "$SRC"/forge-web-server/target/forge-web-server-*-all.jar "$JAR.new"
   mv "$JAR.new" "$JAR"
+  # END_GAMES: the games in progress end here rather than coming back from their saves.
+  if [ -n "${END_GAMES:-}" ]; then
+    stop "$SERVER"
+    rm -rf "$HOME_DIR/saves-a"
+  fi
   P_VERSION=$ver P_PORT=$PORT_A P_SLOT=a plist "$SERVER" "$GAME_LOG" "$JAVA_HOME/bin/java" $JVM_OPTS -jar "$JAR"
   installed
   if [ "$(cur_slot)" = b ]; then
@@ -310,9 +317,8 @@ logs)
   tail -n 50 -f "$GAME_LOG" "$(log_of b)" "$LOGS/commandquest-tunnel.log"
   ;;
 auto-deploy)
-  # Run by launchd (auto-on). Deploys origin/$BRANCH when it has moved past what's running. Production
-  # only while no game is in progress, so nobody's game is cut off by the restart; staging right away,
-  # with a 5-minute countdown for games in progress (WARN).
+  # Run by launchd (auto-on). Deploys origin/$BRANCH when it has moved past what's running, with a
+  # 5-minute countdown for games in progress (WARN).
   echo "$(date '+%F %T') checking"
   git -C "$REPO" fetch -q origin "$BRANCH"
   want=$(git -C "$REPO" rev-parse "origin/$BRANCH")

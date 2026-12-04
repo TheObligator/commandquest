@@ -196,12 +196,15 @@ public final class GameHub {
 
     /** When the server will restart for an update (epoch ms), announced by the deploy script; 0 for none. */
     private volatile long restartAt;
+    /** The announced restart ends games in progress instead of putting them back (production's updates). */
+    private volatile boolean restartEnds;
 
     /**
      * The server restarts in {@code seconds} (an update, from scripts/game-service.sh): tells everyone signed in now,
-     * and whoever signs in before then, so they can see a countdown.
+     * and whoever signs in before then, so they can see a countdown. {@code ends}: games in progress end then.
      */
-    public void announceRestart(int seconds) {
+    public void announceRestart(int seconds, boolean ends) {
+        restartEnds = ends;
         restartAt = System.currentTimeMillis() + seconds * 1000L;
         for (Conn c : conns.values()) {
             if (c.user != null) {
@@ -215,6 +218,7 @@ public final class GameHub {
         ObjectNode o = msg("restart");
         o.put("at", restartAt);
         o.put("seconds", Math.max(0, (restartAt - System.currentTimeMillis() + 999) / 1000));
+        o.put("ends", restartEnds);
         return o;
     }
 

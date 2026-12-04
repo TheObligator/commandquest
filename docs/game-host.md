@@ -130,7 +130,7 @@ turn are gone. Forge's game-state format keeps every zone in order, counters, at
 cards, life, mana pools, the turn and the step, and `GameSave` adds commander damage and tax, the
 monarch, the initiative and day or night. It loses effects from resolved spells, delayed triggers,
 counts like spells cast this turn, and rewind history. If the server is restarted on purpose
-(`restart`, or an in-place deploy), its games come back too. Only games that end, or are older than
+(`restart`, or an in-place deploy), its games come back too, except a production deploy's (below). Only games that end, or are older than
 12 hours, aren't put back.
 
 ### Restarting in place
@@ -148,13 +148,14 @@ say), it builds and tests the commit on the Mac as before (once more if the test
 timing-sensitive test can fail while the Mac is busy).
 
 - With the slot routes, both sites hand over (above): nobody waits and nobody is warned.
-- Otherwise **staging** checks every minute and doesn't wait for games to end. If games are in progress after
-  the build, it warns them (`POST /admin/restart-notice?seconds=300`, with the secret in
-  `<folder>/restart-token`; the server sends every signed-in browser a `restart` countdown banner),
-  waits 5 minutes, then restarts.
-- **Production** checks every 15 minutes and only deploys when `/health` says `"games":0`, checking
-  again after the build in case a game started meanwhile. So promoting to `production` updates the
-  production server as soon as nobody's playing on it.
+- Otherwise neither site waits for games to end (**staging** checks every minute, **production** every 15
+  minutes). If games are in progress after the build, it warns them (`POST /admin/restart-notice?seconds=300`,
+  with the secret in `<folder>/restart-token`; the server sends every signed-in browser a `restart` countdown
+  banner), waits 5 minutes, then restarts.
+- On **staging** those games come back from their saves after the restart. On **production** they end
+  (`END_GAMES`, on by default there: the warning says `&end=1`, so the banner says the game will end, and the
+  deploy stops the server and clears `saves-a/` before starting the new build). Saves still bring production's
+  games back after a crash or a restart of the Mac.
 
 A commit whose build (or, when it tests here, tests) fails twice isn't retried (it's recorded in `<folder>/failed`) until a
 newer one lands, and the running server stays as it was. The job runs a copy of this script,

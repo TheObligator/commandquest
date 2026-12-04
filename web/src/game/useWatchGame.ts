@@ -16,6 +16,8 @@ export interface WatchState {
   error: string | null;
   /** The game server is about to restart (its countdown's end, ms). */
   restartAt: number | null;
+  /** The restart ends the game instead of bringing it back (production's updates). */
+  restartEnds?: boolean;
 }
 
 const ASK_AGAIN_MS = 3000;
@@ -90,7 +92,7 @@ export function useWatchGame(key: string | null): WatchState {
             if (++missing >= Math.max(1, slots.length) || !next()) set({ status: "gone", error: m.message ?? null });
             break;
           case "restart":
-            set({ restartAt: Date.now() + (m.seconds ?? 0) * 1000 });
+            set({ restartAt: Date.now() + (m.seconds ?? 0) * 1000, restartEnds: !!m.ends });
             break;
           case "error":
             set({ status: "error", error: m.message ?? "Something went wrong" });

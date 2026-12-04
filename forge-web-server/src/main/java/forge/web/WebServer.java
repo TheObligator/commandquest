@@ -134,7 +134,7 @@ public final class WebServer {
             config.routes.post("/admin/restart-notice", ctx -> {
                 checkToken(ctx);
                 int seconds = Math.max(0, Math.min(3600, Integer.parseInt(ctx.queryParamAsClass("seconds", String.class).getOrDefault("300"))));
-                hub.announceRestart(seconds);
+                hub.announceRestart(seconds, "1".equals(ctx.queryParam("end")));
                 ctx.result("ok");
             });
             for (String pre : prefixes) config.routes.wsBeforeUpgrade(pre + "/ws", ctx -> {

@@ -1359,7 +1359,7 @@ function LiveTable({ game, view, layout, gameMenu, chat }: { game: ReturnType<ty
     <AbilityProvider value={abilityControls}>
     <LaterProvider value={laterControls}>
     <TopLayer>
-    <RestartBanner at={game.restartAt} />
+    <RestartBanner at={game.restartAt} ends={game.restartEnds} />
     {view?.vote && <VoteWatch vote={view.vote} viewer={view.viewer} nameOf={nameOf} colorOf={colorOf} />}
     {manaChoice && (
       <ManaChoice

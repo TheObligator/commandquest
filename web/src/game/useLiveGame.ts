@@ -370,6 +370,8 @@ export function useLiveGame() {
   /** When the server restarts for an update (local clock, ms), once announced. */
   const [restartAt, setRestartAt] = useState<number | null>(null);
   const restartRef = useRef<number | null>(null);
+  /** The restart ends games in progress instead of bringing them back (production's updates). */
+  const [restartEnds, setRestartEnds] = useState(false);
   const actionWaiters = useRef(new Map<number, ((a: CardActions) => void)[]>());
   const detailWaiters = useRef(new Map<number, ((d: CardDetails) => void)[]>());
   const manaWaiters = useRef<((o: ManaOptions) => void)[]>([]);
@@ -545,6 +547,7 @@ export function useLiveGame() {
             const at = Date.now() + (m.seconds ?? 0) * 1000; // by the server's countdown, not its clock
             restartRef.current = at;
             setRestartAt(at);
+            setRestartEnds(!!m.ends);
             break;
           }
           case "prompt":
@@ -681,6 +684,7 @@ export function useLiveGame() {
     tableWaiting,
     tableGone,
     restartAt,
+    restartEnds,
     clearError: () => setError(null),
     /** Brings the game back to this tab after it was opened in another one. */
     takeBack: () => reconnect.current(),

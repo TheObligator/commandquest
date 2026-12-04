@@ -68,7 +68,7 @@ export function WatchGame() {
         <button className="btn small ghost" onClick={leave}>Stop watching</button>
       </div>
       {watch.restartAt && watch.restartAt > Date.now() && (
-        <div className="card notice-bar">The game server restarts for an update in {Math.max(1, Math.round((watch.restartAt - Date.now()) / 60000))} min.</div>
+        <div className="card notice-bar">The game server restarts for an update in {Math.max(1, Math.round((watch.restartAt - Date.now()) / 60000))} min{watch.restartEnds ? ", and this game ends then" : ""}.</div>
       )}
       {watch.view ? (
         <Board view={watch.view} chat={{ panel: chatPanel, unread: chat.unread }} over={watch.status === "over"} />
