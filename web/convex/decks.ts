@@ -8,7 +8,7 @@ import { CARD_LIST } from "../src/deckFormats";
 import { DEFAULT_GROUPING, isGroupBy } from "../src/deckGroups";
 import { withSaved } from "../src/game/abilities";
 import { canSaveLater, withSavedLater, type LaterSpec } from "../src/game/later";
-import { deckCard, laterSpec } from "./schema";
+import { deckCard, laterSpec, visibility as visibilityArg } from "./schema";
 import { internal } from "./_generated/api";
 import { recordChange } from "./changelog";
 import { newShareKey, refreshSharing } from "./sharing";
@@ -119,9 +119,10 @@ async function checkFolder(ctx: QueryCtx, userId: Id<"users">, folderId: Id<"dec
   if (!folder || folder.userId !== userId) throw new ConvexError("Folder not found.");
 }
 
+/** `visibility` defaults to public; a copied precon starts private (pages/Precons.tsx), so unedited precons stay out of the deck search. */
 export const create = mutation({
-  args: { ...deckArgs, folderId: v.optional(v.id("deckFolders")) },
-  handler: async (ctx, { folderId, colors, ...args }) => {
+  args: { ...deckArgs, folderId: v.optional(v.id("deckFolders")), visibility: v.optional(visibilityArg) },
+  handler: async (ctx, { folderId, colors, visibility, ...args }) => {
     const userId = await requireUser(ctx);
     const deck = checked(args);
     if (folderId) await checkFolder(ctx, userId, folderId);
@@ -133,7 +134,7 @@ export const create = mutation({
       ...deck,
       ...(folderId ? { folderId } : {}),
       ...colorsPatch(colors),
-      visibility: NEW_DECK_VISIBILITY,
+      visibility: visibility ?? NEW_DECK_VISIBILITY,
       shareKey: newShareKey(),
       updatedAt: now,
     });

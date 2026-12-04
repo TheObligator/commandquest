@@ -83,8 +83,9 @@ export function Precons() {
   async function add(p: Precon) {
     setAdding((s) => new Set(s).add(p.id));
     try {
-      const id = await createDeck({ name: p.name, format: "commander", cards: await withPrintings(p) });
-      toast(`Added ${p.name} to your decks`);
+      // Private: an unedited precon shouldn't fill the deck search. Its owner can share it from the editor.
+      const id = await createDeck({ name: p.name, format: "commander", cards: await withPrintings(p), visibility: "private" });
+      toast(`Added ${p.name} to your decks (private)`);
       return id;
     } catch (e) {
       toast(`Couldn't add ${p.name}: ${errorMessage(e)}`, "error");
@@ -124,7 +125,7 @@ export function Precons() {
           Secret Lair{precons ? ` (${counts["secret-lair"]})` : ""}
         </button>
       </div>
-      <p className="muted small">Newest first. Adding a precon copies it into your decks, where you can edit it like any other deck.</p>
+      <p className="muted small">Newest first. Adding a precon copies it into your decks, where you can edit it like any other deck. Copies start private; share yours from the deck editor.</p>
       {error ? (
         <p className="form-error">{error}</p>
       ) : !precons ? (
