@@ -327,6 +327,14 @@ auto-deploy)
     echo "up to date"
     exit 0
   fi
+  # Nothing the game server runs changed (only the site, which deploys on its own, docs, CI or top-level
+  # notes): count the commit as deployed without restarting, so no game is warned, cut short or put back.
+  if [ -n "$have" ] && git -C "$REPO" diff --quiet "$have" "$want" -- . \
+    ':(exclude)web' ':(exclude)docs' ':(exclude).github' ':(exclude,glob)*.md'; then
+    echo "$(git -C "$REPO" rev-parse --short "$want")" > "$HOME_DIR/version"
+    echo "$want changes nothing the game server runs; not restarting it"
+    exit 0
+  fi
   # A commit whose build or tests failed isn't retried every 15 minutes; a newer commit is.
   if [ "$(cat "$HOME_DIR/failed" 2>/dev/null)" = "$want" ]; then
     echo "$want failed to build before; waiting for a newer commit"

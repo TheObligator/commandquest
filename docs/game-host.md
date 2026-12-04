@@ -147,6 +147,9 @@ and so does a newer commit. With no CI run to go by 10 minutes after the commit 
 say), it builds and tests the commit on the Mac as before (once more if the tests fail, since a
 timing-sensitive test can fail while the Mac is busy).
 
+- A new commit that changes nothing the game server runs (only `web/`, which the site deploys on its own,
+  `docs/`, `.github/` or top-level `*.md` files) is counted as deployed without a restart: nobody is warned and
+  no game ends or is put back. `/health` keeps reporting the build that's running.
 - With the slot routes, both sites hand over (above): nobody waits and nobody is warned.
 - Otherwise neither site waits for games to end (**staging** checks every minute, **production** every 15
   minutes). If games are in progress after the build, it warns them (`POST /admin/restart-notice?seconds=300`,
