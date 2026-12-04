@@ -1,6 +1,0 @@
-{
-  "category": "improved",
-  "title": "Faster loading on the Play page",
-  "date": "2026-11-30T11:13:44.608Z",
-  "body": "Each deck's game check is now saved with the deck when you edit it, so the Play page, table lobby and deck list no longer look up every card first. A deck is checked again when its main deck, commander or sideboard changes (not the maybeboard), and once a week."
-}

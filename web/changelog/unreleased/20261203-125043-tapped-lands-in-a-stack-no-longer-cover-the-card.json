@@ -1,6 +1,0 @@
-{
-  "category": "fixed",
-  "title": "Tapped lands in a stack no longer cover the card preview",
-  "date": "2026-12-03T12:50:43.578Z",
-  "body": "A tapped land lying across a land stack could show in front of the big card preview you get when hovering other cards. It now stays behind it, and behind prompts and windows too."
-}

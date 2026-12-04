@@ -1,6 +1,0 @@
-{
-  "category": "improved",
-  "title": "Modal spells: choose every mode in one window",
-  "date": "2026-12-03T03:59:16.965Z",
-  "body": "Commands, charms, spree, escalate and \"choose one or more\" spells show all their modes at once. Tick the ones you want; if a mode can be chosen more than once, each one has − / + and Max. At the limit, picking another mode takes one away from the mode you picked first. Spree, tiered and escalate show what each mode adds and the total."
-}

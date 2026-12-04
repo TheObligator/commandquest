@@ -1,5 +1,650 @@
 [
   {
+    "version": "1.1.0",
+    "date": "2026-12-04T02:00:02.792Z",
+    "hotfix": false,
+    "entries": [
+      {
+        "category": "new",
+        "title": "Deck import takes CommandQuest links",
+        "date": "2026-11-28T02:20:49.000Z",
+        "body": "Paste a shared deck link or a deck editor link (public or unlisted) to copy that deck."
+      },
+      {
+        "category": "new",
+        "title": "Revealed cards open in a small window you can move and resize",
+        "date": "2026-11-28T03:41:51.000Z"
+      },
+      {
+        "category": "new",
+        "title": "Counterspells: click a spell in the stack window to target it",
+        "date": "2026-11-28T03:49:19.000Z"
+      },
+      {
+        "category": "new",
+        "title": "Replays get a full-width timeline",
+        "date": "2026-11-28T04:22:50.000Z",
+        "body": "With automatic bookmarks and a small tick for every spell cast and attack."
+      },
+      {
+        "category": "new",
+        "title": "Cards show abilities they've gained",
+        "date": "2026-11-28T08:47:39.183Z",
+        "body": "When a permanent gains a keyword or ability from another card (equipment, anthems, pump spells), it gets a marker: an icon for keywords, with what the keyword does on hover, and the ability's text over the card. The card preview and card details list everything gained this game, and where it came from, apart from the card's printed text. Mana symbols in mana choices, your mana pool and paying now use the same icon set."
+      },
+      {
+        "category": "new",
+        "title": "Auto-pay asks before paying: it taps your lands, then Space confirms or Esc undoes so you can tap them yourself",
+        "date": "2026-11-28T10:21:02.332Z"
+      },
+      {
+        "category": "new",
+        "title": "Block by dragging: drag your creature onto an attacker to block it, and blue arrows show who blocks whom",
+        "date": "2026-11-28T10:59:47.529Z"
+      },
+      {
+        "category": "new",
+        "title": "Passing priority, ending your turn or auto-passing with mana floating asks first, since the unspent mana will be lost",
+        "date": "2026-11-29T00:13:20.305Z"
+      },
+      {
+        "category": "new",
+        "title": "Cards show their type now when another card changes it",
+        "date": "2026-11-29T01:23:46.848Z",
+        "body": "Opalescence, Blood Moon, Kenrith's Transformation and the like: the new type line covers the printed one on the card, and a card that lost abilities has its text box covered with what it can do now. Hover or open card details to see which card did it."
+      },
+      {
+        "category": "new",
+        "title": "Exiled cards you may play (impulse draw, Light Up the Stage, Gonti…) open in a \"From exile\" window above your hand, with how long you have and what let you play them",
+        "date": "2026-11-29T01:26:41.560Z"
+      },
+      {
+        "category": "new",
+        "title": "Pop out a graveyard, an exile or the top of a library (when you can see it) into a window that stays open while you play, and in free play drag your cards between those windows, your board, your hand and your zones",
+        "date": "2026-11-29T04:24:09.409Z"
+      },
+      {
+        "category": "new",
+        "title": "Pacifism, Moat and other cards' rules on a creature show on it: a red line over its text box, and an \"Affected by\" list when you hover it",
+        "date": "2026-11-30T00:00:06.486Z"
+      },
+      {
+        "category": "new",
+        "title": "Tokens and copies are marked: a TOKEN pill on tokens, COPY on token copies and clones. A clone's hover and details also show the card it really is.",
+        "date": "2026-11-30T13:08:17.394Z"
+      },
+      {
+        "category": "new",
+        "title": "Drag cards along your hand to sort it; select several (drag a box or Shift/Ctrl/⌘-click) to move them as a block, or to drop them all in a zone",
+        "date": "2026-12-01T00:50:30.926Z"
+      },
+      {
+        "category": "new",
+        "title": "Casting a spell that will be countered right away asks first, and says why (Chalice of the Void has 1 charge counter, so it will counter Lightning Bolt); spells that can't be countered don't",
+        "date": "2026-12-01T01:48:34.762Z"
+      },
+      {
+        "category": "new",
+        "title": "See who has the initiative, the monarch, the Ring and more: chips by each player's name with the real art, a dungeon map showing which room they're in, the Ring's unlocked abilities and Ring-bearer, City's Blessing, speed, emblems, and day or night",
+        "date": "2026-12-01T12:57:14.761Z"
+      },
+      {
+        "category": "new",
+        "title": "Click the Cmd label on any board to see everything in that command zone: commanders, the dungeon (click it for the map), the initiative, the Monarch, the Ring and emblems. Identical emblems stack like tokens, and each kind of emblem gets its own chip by the player's name",
+        "date": "2026-12-01T14:29:27.856Z"
+      },
+      {
+        "category": "new",
+        "title": "Assign combat damage yourself: split a trampler's or a multi-blocked attacker's damage in a window",
+        "date": "2026-12-02T04:22:03.318Z",
+        "body": "Drag the blockers (or a box around several) to choose which ones die first, and the damage refills in that order. Also fixes a game that could freeze when a blocked trampler dealt damage."
+      },
+      {
+        "category": "new",
+        "title": "See phased-out, goaded, suspected, saddled and exerted permanents, and the cards under a mutated creature",
+        "date": "2026-12-02T05:09:44.741Z",
+        "body": "Phased-out permanents stay in place, ghosted. Goaded creatures glow in the goader's color. A mutate pile shows its cards tucked behind the top card, and their abilities are listed on it."
+      },
+      {
+        "category": "new",
+        "title": "Watch a table's game, and chat at the table",
+        "date": "2026-12-02T05:56:12.252Z",
+        "body": "The invite link now offers Sit down or Watch. Spectators see what every player sees (or every hand, if the host allows), and everyone can chat in the lobby and in a Chat tab beside the game's log."
+      },
+      {
+        "category": "new",
+        "title": "Take back a Treasure: one sacrificed for mana you haven't spent stays faded on the table with ↺; click it to get the Treasure back (a rewind, by the game's rewind setting, if sacrificing it set something off)",
+        "date": "2026-12-03T01:12:32.040Z"
+      },
+      {
+        "category": "new",
+        "title": "Send feedback from anywhere",
+        "date": "2026-12-03T06:27:03.625Z",
+        "body": "A Feedback button in the top bar opens a popup to report a bug, ask for a feature or suggest something. In a game or the deck editor, right-click a card to report a problem with it, and bug reports from a game attach what was happening so it can be fixed. The My reports tab shows where yours stand, and you'll get a notice when one is fixed."
+      },
+      {
+        "category": "new",
+        "title": "Auto-yield to activated abilities",
+        "date": "2026-12-03T12:06:48.252Z",
+        "body": "A card's right-click menu now lists its activated abilities too, with the same Auto-yield setting as triggered abilities, so you don't stop each time someone uses one. An \"Auto-yield to all its abilities\" box ticks every ability of the card at once, and unticks them all when they're all already yielded."
+      },
+      {
+        "category": "new",
+        "title": "Save card pictures from the deck editor: drag a card onto your desktop or a folder, or right-click a selection and choose Save images to get them all (into a folder in Chrome and Edge, a zip elsewhere)",
+        "date": "2026-12-03T13:17:27.513Z"
+      },
+      {
+        "category": "improved",
+        "title": "Every deck editor section folds from its heading",
+        "date": "2026-11-28T02:30:45.000Z",
+        "body": "Which sections you folded is remembered on this device."
+      },
+      {
+        "category": "improved",
+        "title": "Card images and data load more reliably",
+        "date": "2026-11-28T02:47:01.000Z",
+        "body": "Tabs share one request schedule with Scryfall and back off when it's busy, and cards look up by name from our own data."
+      },
+      {
+        "category": "improved",
+        "title": "Format legality chips sit in a tight row",
+        "date": "2026-11-28T03:02:26.000Z"
+      },
+      {
+        "category": "improved",
+        "title": "Choosing several cards shows clearly when you've picked them all",
+        "date": "2026-11-28T03:46:11.000Z",
+        "body": "And hand cards you lift draw over the board."
+      },
+      {
+        "category": "improved",
+        "title": "Tapped cards stay full size",
+        "date": "2026-11-28T03:48:08.000Z"
+      },
+      {
+        "category": "improved",
+        "title": "Bigger, easier-to-read count on stacks of identical cards on the battlefield",
+        "date": "2026-11-28T07:27:57.769Z"
+      },
+      {
+        "category": "improved",
+        "title": "End Turn only shows on your own turn",
+        "date": "2026-11-28T07:28:59.371Z"
+      },
+      {
+        "category": "improved",
+        "title": "The stack window opens in the middle of the table",
+        "date": "2026-11-28T08:14:51.071Z"
+      },
+      {
+        "category": "improved",
+        "title": "With a board enlarged, arrows point at the enlarged cards, and a target on another board gets an arrow to the edge saying where it is",
+        "date": "2026-11-28T08:14:51.241Z"
+      },
+      {
+        "category": "improved",
+        "title": "Click a land again to untap it",
+        "date": "2026-11-28T08:53:36.518Z",
+        "body": "Tapped a land for mana by mistake? Click it again to untap it and take the mana back, as long as that mana hasn't been spent. Lands you can take back show ↺."
+      },
+      {
+        "category": "improved",
+        "title": "Same mana popup for every land",
+        "date": "2026-11-28T08:58:49.923Z",
+        "body": "Tapping a land that can make more than one kind of mana (dual lands, pain lands, any-color lands) now always shows the same small mana popup by the card, in one step. Pain lands show which mana deals damage to you."
+      },
+      {
+        "category": "improved",
+        "title": "Gained abilities show in your hand and graveyards too",
+        "date": "2026-11-28T09:13:48.806Z",
+        "body": "Cards in your hand, graveyards and exile show what they've gained as well, like cycling from Tectonic Reformation or flashback from Snapcaster Mage."
+      },
+      {
+        "category": "improved",
+        "title": "Auto-pay takes 1 damage from a pain land or talisman when that's the only way to keep a spell in your hand castable; otherwise it stays painless",
+        "date": "2026-11-28T09:51:36.841Z"
+      },
+      {
+        "category": "improved",
+        "title": "Resize the stack window wider than it is tall and its spells line up left to right",
+        "date": "2026-11-28T09:56:58.777Z"
+      },
+      {
+        "category": "improved",
+        "title": "Cards revealed by each player at once (like Ambassador K'Ehleyr) show in one window, a section per player",
+        "date": "2026-11-28T11:03:08.976Z"
+      },
+      {
+        "category": "improved",
+        "title": "The printings window shows a card's first 24 printings, with Show more for the rest",
+        "date": "2026-11-28T11:09:29.089Z"
+      },
+      {
+        "category": "improved",
+        "title": "Each reveal opens its own window you can move and close whenever you like, instead of a queue you step through with Next",
+        "date": "2026-11-28T20:58:27.693Z"
+      },
+      {
+        "category": "improved",
+        "title": "Decision windows (ordering triggers, choosing, scry, counters…) can be dragged by their title or edges to see the table under them; they still open in the middle",
+        "date": "2026-11-29T00:13:20.135Z"
+      },
+      {
+        "category": "improved",
+        "title": "Counters on cards show their symbol (+1/+1, loyalty, charge, stun, shield and more), and hovering one explains what it does",
+        "date": "2026-11-29T00:26:00.429Z"
+      },
+      {
+        "category": "improved",
+        "title": "Exiled cards show why they're there: suspended (with time counters), foretold, plotted, warped, on an adventure, who can play them, and the card they were exiled with",
+        "date": "2026-11-29T01:20:57.012Z"
+      },
+      {
+        "category": "improved",
+        "title": "Auras and equipment sit tucked under the permanent they're attached to",
+        "date": "2026-11-29T01:51:38.838Z",
+        "body": "Their name bars peek out above it, even when someone else's aura is on your creature (tagged in their colour). A card exiled by Oblivion Ring and similar cards sits under the card holding it. Rows grow taller to fit."
+      },
+      {
+        "category": "improved",
+        "title": "Fact or Fiction has its own window with both piles",
+        "date": "2026-11-29T02:31:32.289Z",
+        "body": "Split the cards by clicking, dragging, or drawing a box around several and dragging them together. When it's your spell, pick a pile with one button. The window says whose spell it is."
+      },
+      {
+        "category": "improved",
+        "title": "Choice windows float over a dimmed table, like the stack window",
+        "date": "2026-11-29T02:31:32.470Z",
+        "body": "Scry, surveil, picking cards and Forge's other questions open in a window you can move and resize. Revealed cards open in their own windows above it instead of inside it. Scry and surveil cards can be dragged and box-selected too."
+      },
+      {
+        "category": "improved",
+        "title": "Cards show their own keywords as icons on the battlefield (white ring; gained ones stay amber), and cycling, flashback, unearth and similar abilities on cards in your hand, graveyards and exile",
+        "date": "2026-11-29T04:05:54.638Z"
+      },
+      {
+        "category": "improved",
+        "title": "Targeting a player: click anywhere on their board, an arrow points at them, and you confirm before it's sent. The target bar now sits in the middle of the table, bigger and easier to see.",
+        "date": "2026-11-29T22:02:59.700Z"
+      },
+      {
+        "category": "improved",
+        "title": "AI opponents' precons show their own printings' art in games",
+        "date": "2026-11-29T22:07:44.216Z"
+      },
+      {
+        "category": "improved",
+        "title": "Drag several selected cards on your battlefield together: they keep their layout, and see-through copies show where everything will land before you let go",
+        "date": "2026-11-29T22:14:14.020Z"
+      },
+      {
+        "category": "improved",
+        "title": "Every pick on the table (targets, discards, sacrifices) waits for Confirm, and when you've picked as many as allowed, clicking another swaps out the first. The target bar shows the card that's asking, with arrows from it to your picks.",
+        "date": "2026-11-29T22:31:42.597Z"
+      },
+      {
+        "category": "improved",
+        "title": "Cards on the battlefield no longer mark keywords that only work elsewhere, like cycling, flashback or kicker. Flash, morph and unearth still show, since some cards care about them there.",
+        "date": "2026-11-29T23:20:34.290Z"
+      },
+      {
+        "category": "improved",
+        "title": "Stack shows an ability's whole text when there's room, without card ID numbers",
+        "date": "2026-11-29T23:27:05.218Z"
+      },
+      {
+        "category": "improved",
+        "title": "Auras, equipment and cards they hold stack like the deck builder's stacked view: just each name bar shows",
+        "date": "2026-11-29T23:39:39.365Z"
+      },
+      {
+        "category": "improved",
+        "title": "Faster loading on the Play page",
+        "date": "2026-11-30T11:13:44.608Z",
+        "body": "Each deck's game check is now saved with the deck when you edit it, so the Play page, table lobby and deck list no longer look up every card first. A deck is checked again when its main deck, commander or sideboard changes (not the maybeboard), and once a week."
+      },
+      {
+        "category": "improved",
+        "title": "Stack items use the card's printing: its art and its printed name (e.g. Sonya Gomez, Learning Together for Loran of the Third Path)",
+        "date": "2026-11-30T12:01:54.179Z"
+      },
+      {
+        "category": "improved",
+        "title": "Effects that stop a creature attacking someone now say whom from your side, like Orzhov Advokist's \"Can't attack you or your planeswalkers until your next turn\", with the card's own wording in the details.",
+        "date": "2026-11-30T13:08:17.560Z"
+      },
+      {
+        "category": "improved",
+        "title": "Choosing several targets, discards or sacrifices: drag a box over the table to pick every card it touches, or over picked cards to take them back",
+        "date": "2026-11-30T13:13:31.764Z"
+      },
+      {
+        "category": "improved",
+        "title": "Damaged creatures show the toughness they have left in red (a 3/3 with 2 damage shows 3/1); hover or inspect for the details",
+        "date": "2026-11-30T13:20:41.531Z"
+      },
+      {
+        "category": "improved",
+        "title": "Choosing how to use a card is a small popup by the card",
+        "date": "2026-12-01T00:06:48.221Z",
+        "body": "Cards with more than one option, like cast or cycle, now show a small popup right next to the card instead of a big window. Click anywhere else or press Esc to close it."
+      },
+      {
+        "category": "improved",
+        "title": "Space (your OK key) confirms your picks: targets, discards, sacrifices and cards in pick windows, once you've chosen something. X cancels while targeting.",
+        "date": "2026-12-01T00:38:47.446Z"
+      },
+      {
+        "category": "improved",
+        "title": "The card popup on hover hides while you drag cards, so it doesn't cover where they're going",
+        "date": "2026-12-01T00:40:25.487Z"
+      },
+      {
+        "category": "improved",
+        "title": "Plain tokens no longer carry a TOKEN tag, since their art already shows they're tokens. A token copy of a card is tagged TOKEN, and a clone is tagged COPY.",
+        "date": "2026-12-01T01:06:55.878Z"
+      },
+      {
+        "category": "improved",
+        "title": "Ward and Protection are written on the card: Ward {2}, Ward Sacrifice a creature, Protection from red",
+        "date": "2026-12-01T01:18:51.609Z"
+      },
+      {
+        "category": "improved",
+        "title": "Clicking something you can't target or cast now says why: protection from red, hexproof (and which card gave it), or the card whose rule stops the spell",
+        "date": "2026-12-01T01:40:35.660Z"
+      },
+      {
+        "category": "improved",
+        "title": "Targets with only one possible choice are chosen for you; spells like Decimate can't be started without all their targets, and each target says what it's targeted as. Proliferate and \"up to\" targets start with the likely picks chosen (your one creature for a counter, the one creature an opponent controls, one from each opponent), ready to confirm.",
+        "date": "2026-12-01T11:37:08.943Z"
+      },
+      {
+        "category": "improved",
+        "title": "Face-down permanents show the Morph, Manifest or disguise token art from the set that turned them face down",
+        "date": "2026-12-01T12:40:59.946Z"
+      },
+      {
+        "category": "improved",
+        "title": "Commander damage shows each commander by name out of 21, turning amber at 15 and red at 18; rad counters explain what they do",
+        "date": "2026-12-01T12:57:14.930Z"
+      },
+      {
+        "category": "improved",
+        "title": "Your own face-down permanents show their token too, with the real card tucked under it: hover it to see the card, right-click it to turn it face up",
+        "date": "2026-12-01T13:33:24.714Z"
+      },
+      {
+        "category": "improved",
+        "title": "Commander damage blinks red when that commander's next attack would be lethal, counting double strike. On the battlefield it uses the commander's current power; elsewhere, its printed power",
+        "date": "2026-12-01T14:29:28.024Z"
+      },
+      {
+        "category": "improved",
+        "title": "Unleash, Riot, Devour and other “as this enters” choices open in their own window that says which card is entering and what each answer does",
+        "date": "2026-12-02T03:00:42.136Z"
+      },
+      {
+        "category": "improved",
+        "title": "Games carry on after the game server restarts",
+        "date": "2026-12-02T06:57:52.109Z",
+        "body": "Games in progress are saved at quiet moments and put back when the server comes back, after an update, a crash or a reboot. Effects that last until end of turn are lost."
+      },
+      {
+        "category": "improved",
+        "title": "Choosing X: a number with ▲ ▼ arrows and a Max button that sets X to all the mana you can make (untapped sources plus floating mana). Also used for other number choices.",
+        "date": "2026-12-02T13:19:20.024Z"
+      },
+      {
+        "category": "improved",
+        "title": "Choosing a dungeon to venture into shows the real dungeon cards (hover one to read it full size) and how many ventures each takes; dungeons you've already completed are marked, and you can still pick them",
+        "date": "2026-12-02T13:35:10.402Z"
+      },
+      {
+        "category": "improved",
+        "title": "Planeswalker loyalty shows large at the card's bottom right, where it's printed, and moves above the power/toughness when the planeswalker becomes a creature",
+        "date": "2026-12-02T13:40:28.588Z"
+      },
+      {
+        "category": "improved",
+        "title": "Choosing the next room in a dungeon shows the dungeon's map: where you are, the rooms you've been through, and the rooms you can go to next. Click one to pick it, or double-click to go straight there",
+        "date": "2026-12-02T13:43:27.083Z"
+      },
+      {
+        "category": "improved",
+        "title": "Lands that make the same mana stack together on your board, with tapped ones lying low across them so every name still shows. Drop any card onto another to make your own stack.",
+        "date": "2026-12-03T01:36:27.296Z"
+      },
+      {
+        "category": "improved",
+        "title": "Convoke and improvise are part of paying",
+        "date": "2026-12-03T03:52:24.428Z",
+        "body": "No separate step first: while you pay for a convoke or improvise spell, your untapped creatures or artifacts light up next to your lands. Click one to tap it for one mana (a convoking creature pays its own color when that's still needed), click it again to take it back. Auto-pay taps your lands first and uses creatures or artifacts only for what the lands can't cover."
+      },
+      {
+        "category": "improved",
+        "title": "Modal spells: choose every mode in one window",
+        "date": "2026-12-03T03:59:16.965Z",
+        "body": "Commands, charms, spree, escalate and \"choose one or more\" spells show all their modes at once. Tick the ones you want; if a mode can be chosen more than once, each one has − / + and Max. At the limit, picking another mode takes one away from the mode you picked first. Spree, tiered and escalate show what each mode adds and the total."
+      },
+      {
+        "category": "improved",
+        "title": "Kicker, buyback and other optional costs show what they cost and do",
+        "date": "2026-12-03T03:59:17.135Z",
+        "body": "Instead of a bare \"choose optional costs\" list, each optional cost shows its cost and what it does, and the button shows the total you'll pay."
+      },
+      {
+        "category": "improved",
+        "title": "Fabricate and other two-answer choices open a window",
+        "date": "2026-12-03T04:05:08.196Z",
+        "body": "Choices like Fabricate (counters or Servos), \"pay {1} or they draw\", echo, tap or untap, and odds or evens now open a small window that shows the card and says what each button does. The Decision panel is left for passing priority."
+      },
+      {
+        "category": "improved",
+        "title": "Clearer questions as a card enters",
+        "date": "2026-12-03T04:05:08.366Z",
+        "body": "Clones ask \"Enter as a copy?\" with \"Choose what to copy\" or \"Enter as itself\". Choosing a creature type or color as a card enters (Cavern of Souls) says which card it's for, and lists your deck's creature types first, with how many cards have each."
+      },
+      {
+        "category": "improved",
+        "title": "Votes show the count as players vote",
+        "date": "2026-12-03T04:08:36.641Z",
+        "body": "Voting on cards like Council's Judgment works like picking a target: click the permanent or player on the table, with the count so far in the bar and voter dots on the cards. Word votes like Expropriate's open a window with each choice's votes and what everyone voted. While another player votes, a small panel at the top of the table shows the count."
+      },
+      {
+        "category": "improved",
+        "title": "Modal spells show the card, every mode and a Cancel button",
+        "date": "2026-12-03T05:37:33.650Z",
+        "body": "The modes window shows the spell's card, lists modes you can't choose right now greyed out with the reason (no legal target, already chosen), and has a Cancel button that backs out of casting. The kicker and buyback window can be cancelled the same way."
+      },
+      {
+        "category": "improved",
+        "title": "\"You may\" questions open a window with the card",
+        "date": "2026-12-03T05:37:33.820Z",
+        "body": "Optional triggers and other \"you may\" questions now open a window instead of the sidebar. It shows the card, the question in plain words, what set it off, and an Always / never… button for that ability's always yes / always no setting."
+      },
+      {
+        "category": "improved",
+        "title": "Every choice shows the card asking",
+        "date": "2026-12-03T05:37:33.989Z",
+        "body": "Choosing a color, a number, cards to pick and the like now shows the card the choice comes from, so you can see what you're deciding for."
+      },
+      {
+        "category": "improved",
+        "title": "Mana color choices show mana symbols",
+        "date": "2026-12-03T11:30:36.635Z",
+        "body": "Choosing a color for mana (Utopia Sprawl, Caged Sun and the like) shows each color's mana symbol. Other color choices, such as protection from a color or Painter's Servant, show the colors' names. The card asking also no longer squeezes the choices out of the window."
+      },
+      {
+        "category": "improved",
+        "title": "Games with rewinding on run faster",
+        "date": "2026-12-03T14:08:10.059Z",
+        "body": "The server saves the game for rewinding about a third as often, so turns go by quicker, most of all against AI players. Rewinding works as before."
+      },
+      {
+        "category": "fixed",
+        "title": "Dragging a selection counts copies, not entries",
+        "date": "2026-11-28T03:19:26.000Z",
+        "body": "On the pile badge and the Added message."
+      },
+      {
+        "category": "fixed",
+        "title": "The Fast mana hint only names cards that are legal in your deck's format (no more Mana Crypt in Commander)",
+        "date": "2026-11-28T07:12:49.777Z"
+      },
+      {
+        "category": "fixed",
+        "title": "Summoning-sick creatures no longer glow as attackers",
+        "date": "2026-11-28T07:57:39.434Z"
+      },
+      {
+        "category": "fixed",
+        "title": "Counterspells like Negate no longer glow as playable when there's nothing on the stack they can counter",
+        "date": "2026-11-28T08:14:50.737Z"
+      },
+      {
+        "category": "fixed",
+        "title": "Tokens from sets with foil-only collector versions (Star Trek Commander) all show the regular print, so one player's tokens match",
+        "date": "2026-11-28T08:14:50.905Z"
+      },
+      {
+        "category": "fixed",
+        "title": "Hover previews, card menus and mana payment show above the graveyard viewer and other card windows instead of behind them",
+        "date": "2026-11-28T08:14:51.411Z"
+      },
+      {
+        "category": "fixed",
+        "title": "Token copies and clones show the card they copy",
+        "date": "2026-11-28T08:34:30.896Z",
+        "body": "Myriad's copies of Caller of the Pack showed a Kithkin token, and Mishra's Warform showed no art. A copy now shows the copied card's art with the copy's own power and toughness."
+      },
+      {
+        "category": "fixed",
+        "title": "Card pictures that fail to load try again by themselves",
+        "date": "2026-11-28T09:15:53.405Z",
+        "body": "A card picture that doesn't load keeps retrying in the background, less and less often, and right away when you come back to the tab or your connection returns, instead of staying blank for the rest of the game."
+      },
+      {
+        "category": "fixed",
+        "title": "Counterspells like Negate: click the spell in the stack window to target it",
+        "date": "2026-11-28T09:52:32.409Z"
+      },
+      {
+        "category": "fixed",
+        "title": "A token's printings no longer include double-sided promo tokens that only have it on the back",
+        "date": "2026-11-28T11:09:29.259Z"
+      },
+      {
+        "category": "fixed",
+        "title": "Auto-pay taps Sol Ring for generic mana",
+        "date": "2026-11-28T13:20:48.261Z",
+        "body": "Auto-pay used to skip Sol Ring and other rocks that tap for {C}{C}, so it tapped dual lands and talismans for generic mana instead. Now Sol Ring pays first and your colored sources stay untapped."
+      },
+      {
+        "category": "fixed",
+        "title": "Cards printed with another name, like Universes Beyond's Orb of the Emissary (Alhammarret's Archive), now show their art in games",
+        "date": "2026-11-28T21:05:12.586Z"
+      },
+      {
+        "category": "fixed",
+        "title": "Cards in a reveal window show the hover preview, and once they've moved to the table you can select, click and right-click them there",
+        "date": "2026-11-28T23:47:47.419Z"
+      },
+      {
+        "category": "fixed",
+        "title": "You can only rearrange cards on your own board",
+        "date": "2026-11-29T01:51:39.005Z"
+      },
+      {
+        "category": "fixed",
+        "title": "Cards in games show the printing your deck has, so a precon shows its own art instead of each card's usual printing",
+        "date": "2026-11-29T21:55:02.536Z"
+      },
+      {
+        "category": "fixed",
+        "title": "A card exiled with an equipment or aura sits behind that card, not between it and the creature it's on",
+        "date": "2026-11-29T23:31:18.888Z"
+      },
+      {
+        "category": "fixed",
+        "title": "When a face-down card turns face up as a copy (like Vesuvan Shapeshifter), the log now says what the card really was",
+        "date": "2026-11-30T12:09:27.030Z"
+      },
+      {
+        "category": "fixed",
+        "title": "Role tokens show their own role: a Virtuous Role no longer shows as the Royal side of its two-role token card",
+        "date": "2026-12-01T00:44:25.927Z"
+      },
+      {
+        "category": "fixed",
+        "title": "A card no longer flashes its usual printing before switching to the deck's printing (on the stack, in previews and in choices)",
+        "date": "2026-12-01T00:55:00.928Z"
+      },
+      {
+        "category": "fixed",
+        "title": "Face-down cards (morph, manifest, disguise, cloak) show as 2/2 creatures: their power and toughness, in the creature row, for every player",
+        "date": "2026-12-01T12:32:50.945Z"
+      },
+      {
+        "category": "fixed",
+        "title": "Blocking follows menace and evasion: you can only drag a creature onto an attacker it may block, menace attackers say they need two or more blockers, and a block Forge refuses now says why",
+        "date": "2026-12-01T12:38:28.448Z"
+      },
+      {
+        "category": "fixed",
+        "title": "Keyword icons and labels on cards in your hand no longer cover the mana cost",
+        "date": "2026-12-01T13:29:57.201Z"
+      },
+      {
+        "category": "fixed",
+        "title": "Disguised and face-down cards from a Commander precon show the token from the set released with it (Murders at Karlov Manor), not one from an unrelated set",
+        "date": "2026-12-01T23:51:56.411Z"
+      },
+      {
+        "category": "fixed",
+        "title": "Cards exiled by Bojuka Bog and similar cards no longer tuck under it",
+        "date": "2026-12-02T13:25:54.743Z"
+      },
+      {
+        "category": "fixed",
+        "title": "Cancelling an equip (or any ability whose only target was picked for you) no longer leaves it unusable, and holding or double-pressing X to cancel no longer goes on to end your turn",
+        "date": "2026-12-02T23:18:15.493Z"
+      },
+      {
+        "category": "fixed",
+        "title": "Clicking a Treasure goes straight to choosing a color (no extra \"sacrifice it?\" question), and clicking a tapped one while paying says why instead of opening an empty \"Choose an ability\" box that blocked later choices",
+        "date": "2026-12-03T00:07:06.668Z"
+      },
+      {
+        "category": "fixed",
+        "title": "Treasures, Clues, Food and other tokens keep their abilities when a game picks up again after a server update (they came back unable to do anything)",
+        "date": "2026-12-03T00:41:38.631Z"
+      },
+      {
+        "category": "fixed",
+        "title": "Tapped lands in a stack no longer cover the card preview",
+        "date": "2026-12-03T12:50:43.578Z",
+        "body": "A tapped land lying across a land stack could show in front of the big card preview you get when hovering other cards. It now stays behind it, and behind prompts and windows too."
+      },
+      {
+        "category": "fixed",
+        "title": "Tapped lands line up at the same height",
+        "date": "2026-12-03T12:53:46.674Z",
+        "body": "A tapped land on its own now sits at the bottom of the lands row like the tapped lands in a stack, instead of higher up."
+      },
+      {
+        "category": "fixed",
+        "title": "After Auto-pay, clicking one of the lands it tapped untaps just that land, so you can pay that part with a different one",
+        "date": "2026-12-03T12:59:35.861Z"
+      },
+      {
+        "category": "fixed",
+        "title": "Holding a delve card (Treasure Cruise, Hooting Mandrills) with cards in your graveyard no longer crashes the game",
+        "date": "2026-12-03T14:08:09.886Z"
+      }
+    ]
+  },
+  {
     "version": "1.0.0",
     "date": "2026-11-28T01:39:35.000Z",
     "hotfix": false,
@@ -7,8 +652,8 @@
       {
         "category": "new",
         "title": "CommandQuest launches at commandquest.app",
-        "body": "Build Commander decks, share them, and play four-player games in your browser, judged by Forge's rules engine.",
-        "date": "2026-11-28T01:39:35.000Z"
+        "date": "2026-11-28T01:39:35.000Z",
+        "body": "Build Commander decks, share them, and play four-player games in your browser, judged by Forge's rules engine."
       }
     ]
   }

@@ -1,6 +1,0 @@
-{
-  "category": "new",
-  "title": "Assign combat damage yourself: split a trampler's or a multi-blocked attacker's damage in a window",
-  "date": "2026-12-02T04:22:03.318Z",
-  "body": "Drag the blockers (or a box around several) to choose which ones die first, and the damage refills in that order. Also fixes a game that could freeze when a blocked trampler dealt damage."
-}

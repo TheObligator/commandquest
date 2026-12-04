@@ -1,6 +1,0 @@
-{
-  "category": "improved",
-  "title": "Choosing how to use a card is a small popup by the card",
-  "date": "2026-12-01T00:06:48.221Z",
-  "body": "Cards with more than one option, like cast or cycle, now show a small popup right next to the card instead of a big window. Click anywhere else or press Esc to close it."
-}

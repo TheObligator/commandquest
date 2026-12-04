@@ -1,6 +1,0 @@
-{
-  "category": "improved",
-  "title": "Modal spells show the card, every mode and a Cancel button",
-  "date": "2026-12-03T05:37:33.650Z",
-  "body": "The modes window shows the spell's card, lists modes you can't choose right now greyed out with the reason (no legal target, already chosen), and has a Cancel button that backs out of casting. The kicker and buyback window can be cancelled the same way."
-}

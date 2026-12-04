@@ -1,6 +1,0 @@
-{
-  "category": "improved",
-  "title": "Games carry on after the game server restarts",
-  "date": "2026-12-02T06:57:52.109Z",
-  "body": "Games in progress are saved at quiet moments and put back when the server comes back, after an update, a crash or a reboot. Effects that last until end of turn are lost."
-}

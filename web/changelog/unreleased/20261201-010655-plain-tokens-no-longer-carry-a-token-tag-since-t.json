@@ -1,5 +1,0 @@
-{
-  "category": "improved",
-  "title": "Plain tokens no longer carry a TOKEN tag, since their art already shows they're tokens. A token copy of a card is tagged TOKEN, and a clone is tagged COPY.",
-  "date": "2026-12-01T01:06:55.878Z"
-}

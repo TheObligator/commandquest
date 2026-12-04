@@ -1,6 +1,0 @@
-{
-  "category": "improved",
-  "title": "\"You may\" questions open a window with the card",
-  "date": "2026-12-03T05:37:33.820Z",
-  "body": "Optional triggers and other \"you may\" questions now open a window instead of the sidebar. It shows the card, the question in plain words, what set it off, and an Always / never… button for that ability's always yes / always no setting."
-}
