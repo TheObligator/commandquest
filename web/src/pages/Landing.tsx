@@ -10,7 +10,7 @@ export function Landing() {
           <p className="eyebrow">Four-player Commander in your browser</p>
           <h1>Gather your pod. <span className="accent">Let the rules engine judge.</span></h1>
           <p className="lead">
-            Free, in any browser, nothing to install. You bring the deck, and the Forge rules engine handles the stack, the triggers and the combat math for more than 30,000 cards.
+            Free, in any browser, nothing to install. You bring the deck, and the Forge rules engine handles the stack, the triggers and the combat math for more than 30,000 cards. Your decks are saved to your account, so they follow you to any device.
           </p>
           <div className="cta">
             <a href="#/play" className="btn big">Play</a>
@@ -20,23 +20,26 @@ export function Landing() {
         </div>
       </section>
       <section className="features">
-        <Feature icon="⚔" title="Play" href="#/play" text="Sit down with up to three AI opponents under Commander rules. Tables with friends are coming next." />
-        <Feature icon="✋" title="Free play" href="#/play" text="Like a paper table: tap, move or copy your cards by hand, add counters, search your library, cast a card free. Logged as “by hand”." />
-        <Feature icon="↶" title="Rewind" href="#/play" text="Misclicked or forgot a blocker? Take the game back to an earlier moment once everyone agrees." />
-        <Feature icon="🗂" title="Deck builder" href="#/decks" text="Search every card on Scryfall, sort by type, check your curve and color identity. Start from any Commander precon." />
-        <Feature icon="⇩" title="Import anywhere" href="#/decks/new?import=1" text="Paste a CommandQuest, Moxfield or Archidekt link, a text export, or upload a .txt file." />
-        <Feature icon="☁" title="Saved to your account" href={isAuthenticated ? "#/decks" : "#/signin"} text="Your decks follow you to any device once you sign in." />
+        <Feature icon="⚔" title="Tables with friends" text="Make a table and send the invite link. Forge AI can fill empty seats with a Commander precon, and the table has chat and spectators." />
+        <Feature icon="🤖" title="Quick games against AI" text="No pod tonight? Sit down with up to three Forge AI opponents under Commander rules." />
+        <Feature icon="✋" title="Free play" text="Like a paper table: tap, move or copy your cards by hand, add counters, search your library, cast a card free. Logged as “by hand”." />
+        <Feature icon="↶" title="Rewind" text="Misclicked or forgot a blocker? Take the game back to an earlier moment once everyone agrees." />
+        <Feature icon="🗂" title="Deck builder" text="Search every card on Scryfall, group by type or category, pick printings, check your curve, color identity and bracket. Start from any Commander precon." />
+        <Feature icon="⇩" title="Bring your list" text="Create a deck from a pasted list, a file, or a Moxfield, Archidekt or CommandQuest link." />
+        <Feature icon="🌐" title="Share and browse" text="Make a deck public, unlisted or private. Browse other players' decks, like them and leave comments." />
+        <Feature icon="∞" title="Combos" text="See the combos in your deck from Commander Spellbook, in the editor and during games." />
+        <Feature icon="▶" title="Replays" text="Watch your finished games back on a timeline, turn by turn." />
       </section>
     </>
   );
 }
 
-function Feature({ icon, title, text, href }: { icon: string; title: string; text: string; href: string }) {
+function Feature({ icon, title, text }: { icon: string; title: string; text: string }) {
   return (
-    <a className="feature" href={href}>
+    <div className="feature">
       <span className="feature-icon" aria-hidden="true">{icon}</span>
       <h3>{title}</h3>
       <p>{text}</p>
-    </a>
+    </div>
   );
 }

@@ -167,9 +167,8 @@ label.inline select { width: auto; padding: 5px 8px; }
 .lead { font-size: 1.12rem; color: #c4c8d2; max-width: 560px; }
 .cta { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 28px; }
 
-.features { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; }
-.feature { display: block; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; color: var(--text); transition: border-color .15s, transform .15s; }
-.feature:hover { text-decoration: none; border-color: var(--accent); transform: translateY(-2px); }
+.features { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 16px; }
+.feature { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; color: var(--text); }
 .feature-icon { font-size: 1.6rem; display: block; margin-bottom: 10px; }
 .feature p { color: var(--muted); margin: 0; font-size: .95rem; }
 
