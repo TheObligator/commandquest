@@ -249,11 +249,16 @@ export function DeckList() {
     </div>
   );
 
+  // New decks come from the top bar's + Create; an empty page also gets its own button.
   const actions = (
     <div className="actions">
       <a href="#/decks/precons" className="btn ghost">Browse precons</a>
-      <a href="#/decks/new?import=1" className="btn ghost">Import deck</a>
-      <button className="btn" onClick={() => setCreating(true)}>+ New deck</button>
+    </div>
+  );
+  const emptyActions = (
+    <div className="actions">
+      <a href="#/decks/precons" className="btn ghost">Browse precons</a>
+      <button className="btn" onClick={() => setCreating(true)}>Create a deck</button>
     </div>
   );
 
@@ -269,7 +274,7 @@ export function DeckList() {
         <div className="empty card">
           <h3>No decks yet</h3>
           <p>Start from scratch, copy a preconstructed deck, or bring a list over from Moxfield, Archidekt or a text file.</p>
-          {actions}
+          {emptyActions}
         </div>
       ) : (
         <>
@@ -338,7 +343,7 @@ export function DeckList() {
               <div className="empty card">
                 <h3>No decks yet</h3>
                 <p>Start from scratch, copy a preconstructed deck, or bring a list over from Moxfield, Archidekt or a text file.</p>
-                {actions}
+                {emptyActions}
               </div>
             ) : shown === "none" ? (
               <div className="empty card">
@@ -349,7 +354,7 @@ export function DeckList() {
               <div className="empty card">
                 <h3>This folder is empty</h3>
                 <p>Make a deck here, or move one in: drag it onto this folder in the deck list, or use the ⋯ menu on the deck.</p>
-                <div className="actions"><button className="btn" onClick={() => setCreating(true)}>+ New deck in {folder?.name}</button></div>
+                <div className="actions"><button className="btn" onClick={() => setCreating(true)}>Create a deck in {folder?.name}</button></div>
               </div>
             ))}
           {!asList && visible.map((d) => {

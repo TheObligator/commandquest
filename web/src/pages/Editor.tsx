@@ -10,6 +10,7 @@ import { closeOnBackdrop, showCardDetails } from "../carddetails";
 import { cardImageFile, cardImageFiles, downloadUrlData, saveCardImages } from "../cardImages";
 import { CARD_TYPE, cardDragData, looksLikeCard, readDeckCards, readDrop, type DroppedCard } from "../carddrop";
 import { useCardSupport, type CardSupport } from "../cardsupport";
+import { takePendingImport } from "../pendingImport";
 import { mergeDuplicates, parseDecklist, writeDecklist, type ParsedToken } from "../decklist";
 import { dismissToastAction, toast } from "../dom";
 import { CardMenu, Keys, type MenuItem, type MenuSection } from "../components/CardMenu";
@@ -274,6 +275,14 @@ function DeckEditor({ initial, initialGroupBy }: { initial: Draft; initialGroupB
 
   useEffect(() => {
     void resolveCards(initial.cards).finally(() => setLoadingCards(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // A decklist from the New deck dialog: the deck already has its cards; this gives them the usual
+  // import treatment (Forge names, your default printings, token art, extra color).
+  useEffect(() => {
+    const pending = takePendingImport(initial.id);
+    if (pending) void applyImport(pending.cards, true, undefined, undefined, pending.tokens);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
