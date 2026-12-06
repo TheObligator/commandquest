@@ -443,6 +443,10 @@ export function SearchResults(props: {
 
   const rankedNames = new Set(ranked.map((r) => scry.deckName(r.card)));
   const shown = cards.filter((c) => !off?.has(c.id) && !rankedNames.has(scry.deckName(c)) && !scry.isTokenLike(c));
+  // The Top EDHREC list leaves out what the deck already has (any board), so it's only cards to consider.
+  const deckNames = new Set(props.deck.map((d) => d.name.toLowerCase()));
+  const rankedShown = edhrecOnly ? ranked.filter((r) => !deckNames.has(scry.deckName(r.card).toLowerCase())) : ranked;
+  const alreadyIn = ranked.length - rankedShown.length;
 
   useEffect(() => {
     if (settings === undefined) return; // wait for the additions
@@ -623,8 +627,9 @@ export function SearchResults(props: {
             "Pick a commander first: the EDHREC list is the cards its decks play most."
           ) : (
             <span className="search-count">
-              {ranked.length ? <><strong>{ranked.length.toLocaleString()} card{ranked.length === 1 ? "" : "s"}</strong> EDHREC lists for {commanderNames}</> : <>Top EDHREC cards for {commanderNames}</>}
+              {ranked.length ? <><strong>{rankedShown.length.toLocaleString()} card{rankedShown.length === 1 ? "" : "s"}</strong> EDHREC lists for {commanderNames}</> : <>Top EDHREC cards for {commanderNames}</>}
               {query && <> matching “{query}”</>}
+              {alreadyIn > 0 && <> · {alreadyIn.toLocaleString()} already in your deck not shown</>}
             </span>
           )
         ) : error ? (
@@ -681,10 +686,11 @@ export function SearchResults(props: {
           <button className="text-link" onClick={() => setSkipAdditions(false)}>Turn them back on</button>
         </p>
       )}
-      {ranked.length > 0 && (
+      {edhrecOnly && ranked.length > 0 && !rankedShown.length && <p className="muted small">Your deck already has every card on this list.</p>}
+      {rankedShown.length > 0 && (
         <>
           {!edhrecOnly && <h3 className="search-section">Most played with {commanderNames}</h3>}
-          <div className="search-grid">{ranked.map((r) => tile(r.card, r.inclusion))}</div>
+          <div className="search-grid">{rankedShown.map((r) => tile(r.card, r.inclusion))}</div>
           {shown.length > 0 && <h3 className="search-section">More cards</h3>}
         </>
       )}
