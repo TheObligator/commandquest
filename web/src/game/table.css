@@ -563,6 +563,9 @@ p.ct-by { margin: 0; font-size: .8rem; color: var(--muted); }
   box-shadow: 0 0 0 2px #5fd38a, 0 0 14px rgb(95 211 138 / 55%); border-radius: 6px;
 }
 .zone-viewer figure.playable, .reveal-window figure.playable { cursor: pointer; }
+/* A zone tile whose usable card is under the top one: a thinner ring, and a pip counting them. */
+.zt-card.playable-under { box-shadow: 0 0 0 2px rgb(95 211 138 / 55%); border-radius: 6px; }
+.zt-playable { position: absolute; top: -7px; right: -8px; z-index: 3; padding: 1px 5px; border-radius: 99px; background: #0b0d12; border: 1.5px solid #5fd38a; color: #5fd38a; font-size: max(9px, calc(var(--zw) * .15)); font-weight: 800; line-height: 1.2; white-space: nowrap; box-shadow: 0 0 8px rgb(95 211 138 / 50%); pointer-events: none; }
 .hand-card.playable:hover { transform: translateY(-4px); }
 
 /* Right-click menu */

@@ -24,7 +24,7 @@ import org.testng.annotations.Test;
  */
 public class StateLockTest {
 
-    private final ObjectMapper json = new ObjectMapper();
+    private static final ObjectMapper json = new ObjectMapper();
 
     @BeforeClass
     public void startEngine() {
@@ -87,7 +87,7 @@ public class StateLockTest {
     }
 
     /** Answers and passes until you have priority in your own main phase. */
-    private void untilMyMain(GameSession session, BrowserSeat seat, BlockingQueue<String> sent) throws Exception {
+    static void untilMyMain(GameSession session, BrowserSeat seat, BlockingQueue<String> sent) throws Exception {
         JsonNode view = json.createObjectNode();
         long end = System.currentTimeMillis() + 120_000;
         while (System.currentTimeMillis() < end) {

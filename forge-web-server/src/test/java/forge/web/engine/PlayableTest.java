@@ -1,5 +1,7 @@
 package forge.web.engine;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import forge.deck.Deck;
 import forge.deck.DeckSection;
 import forge.game.Game;
@@ -12,6 +14,8 @@ import forge.model.FModel;
 import forge.util.MyRandom;
 import java.util.List;
 import java.util.Random;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
@@ -160,6 +164,49 @@ public class PlayableTest {
             Assert.assertFalse(usable[1], "Negate can't counter a creature spell");
             Assert.assertTrue(usable[2], "Negate can counter Giant Growth");
         } finally {
+            session.abort();
+        }
+    }
+
+    /** Future Sight lets you cast the top of your library: it glows like a card in your hand. */
+    @Test(timeOut = 240_000)
+    public void theTopOfYourLibraryGlowsWhenYouCanPlayIt() throws Exception {
+        MyRandom.setRandom(new Random(5));
+        ObjectMapper json = new ObjectMapper();
+        BlockingQueue<String> sent = new LinkedBlockingQueue<>();
+        BrowserSeat seat = new BrowserSeat(json, sent::offer);
+        GameSession session = GameSession.startCommander(List.of(
+                new GameSession.Seat("You", deck("Ezuri, Renegade Leader", "Forest"), seat),
+                new GameSession.Seat("AI 1", deck("Talrand, Sky Summoner", "Island"), null)), 4);
+        try {
+            StateLockTest.untilMyMain(session, seat, sent);
+            Game g = session.game();
+            Player me = g.getPlayer(seat.player().getId());
+            int elves = onGameThread(g, () -> {
+                make(me, "Future Sight", ZoneType.Battlefield);
+                make(me, "Forest", ZoneType.Battlefield);
+                Card c = Card.fromPaperCard(FModel.getMagicDb().getCommonCards().getCard("Llanowar Elves"), me);
+                c = g.getAction().moveToLibrary(c, 0, null, AbilityKey.newMap());
+                g.getAction().checkStaticAbilities();
+                return c.getId();
+            });
+            sent.clear();
+            seat.refresh();
+            JsonNode playable = null;
+            for (String s; (s = sent.poll(5, TimeUnit.SECONDS)) != null; ) {
+                JsonNode m = json.readTree(s);
+                if (m.path("t").asText().equals("state")) {
+                    playable = m.path("view").path("playable");
+                }
+            }
+            Assert.assertNotNull(playable, "a state was sent");
+            boolean found = false;
+            for (JsonNode id : playable) {
+                found |= id.asInt() == elves;
+            }
+            Assert.assertTrue(found, "Llanowar Elves on top of the library is playable: " + playable);
+        } finally {
+            seat.close();
             session.abort();
         }
     }

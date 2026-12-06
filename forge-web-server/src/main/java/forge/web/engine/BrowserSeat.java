@@ -597,6 +597,11 @@ public final class BrowserSeat implements IRemote {
                     ids.add(c.getId());
                 }
             }
+            // The top of your library, when something lets you play it (Future Sight, Bolas's Citadel).
+            Card libTop = p.getZone(ZoneType.Library).isEmpty() ? null : p.getZone(ZoneType.Library).get(0);
+            if (libTop != null && seen.add(libTop.getId()) && !libTop.mayPlay(p).isEmpty() && Explain.usableNow(libTop, p)) {
+                ids.add(libTop.getId());
+            }
             for (Card c : g.getCardsIn(ZoneType.Exile)) { // cards others exiled that you may play
                 if (c.getOwner() != p && seen.add(c.getId()) && !c.mayPlay(p).isEmpty() && Explain.usableNow(c, p)) {
                     ids.add(c.getId());

@@ -204,6 +204,11 @@ export function SeatBoard(props: {
 
   const cmdDmg = Object.entries(p.commanderDamage).filter(([, n]) => n > 0);
   const top = (cards: CardView[]) => cards[cards.length - 1];
+  /** A pile's cards you can use right now: how many, and whether the top one is among them. */
+  const usable = (cards: CardView[]) => {
+    const n = props.playable?.size ? cards.filter((c) => props.playable!.has(c.id)).length : 0;
+    return n ? { count: n, top: props.playable!.has(cards[cards.length - 1].id) } : undefined;
+  };
 
   return (
     <section
@@ -295,17 +300,22 @@ export function SeatBoard(props: {
             {p.handCount}
           </span>
           <ZoneTile tileKey={`${p.id}:library`} label="Lib" count={p.libraryCount} back={p.libraryCount > 0} card={p.libraryTop} hover={hover}
-            hint={p.libraryTop ? `Library: ${p.libraryCount} cards. You can see the top one.` : `Library: ${p.libraryCount} cards`}
+            hint={p.libraryTop ? `Library: ${p.libraryCount} cards. You can see the top one${props.playable?.has(p.libraryTop.id) ? ", and you can play it" : ""}.` : `Library: ${p.libraryCount} cards`}
+            playable={usable(p.libraryTop ? [p.libraryTop] : [])}
+            onClick={p.libraryTop && props.onCardClick && props.playable?.has(p.libraryTop.id) ? ((id) => () => props.onCardClick!(id))(p.libraryTop.id) : undefined}
+            title={p.libraryTop && props.onCardClick && props.playable?.has(p.libraryTop.id) ? `Play ${p.libraryTop.name ?? "the top card"} from the top of your library` : undefined}
             onPopOut={p.libraryTop && props.onPopOut ? () => props.onPopOut!(p.id, "library") : undefined}
             drop={isMe ? { to: "library", seat: p.id, onMove: props.onMoveCards } : undefined}
             onMenu={props.onMenu && ((e) => props.onMenu!(e, { kind: "zone", owner: p.id, zone: "library" }))} />
           <ZoneTile tileKey={`${p.id}:graveyard`} label="GY" count={p.graveyard.length} card={top(p.graveyard)} hover={hover}
             onClick={() => props.onOpenZone(p.id, "graveyard")} title="See the graveyard" glow={p.graveyard.some((c) => props.selectable?.has(c.id))}
+            playable={usable(p.graveyard)}
             onPopOut={props.onPopOut && p.graveyard.length ? () => props.onPopOut!(p.id, "graveyard") : undefined}
             drop={isMe ? { to: "graveyard", seat: p.id, onMove: props.onMoveCards } : undefined}
             onMenu={props.onMenu && ((e) => props.onMenu!(e, { kind: "zone", owner: p.id, zone: "graveyard" }))} />
           <ZoneTile tileKey={`${p.id}:exile`} label="Exile" count={p.exile.length} card={top(p.exile)} hover={hover}
             onClick={() => props.onOpenZone(p.id, "exile")} title="See exiled cards" glow={p.exile.some((c) => props.selectable?.has(c.id))}
+            playable={usable(p.exile)}
             onPopOut={props.onPopOut && p.exile.length ? () => props.onPopOut!(p.id, "exile") : undefined}
             drop={isMe ? { to: "exile", seat: p.id, onMove: props.onMoveCards } : undefined}
             onMenu={props.onMenu && ((e) => props.onMenu!(e, { kind: "zone", owner: p.id, zone: "exile" }))} />
@@ -392,6 +402,8 @@ function ZoneTile(props: {
   onMenu?: (e: React.MouseEvent) => void;
   /** Forge's prompt can choose cards in this pile. */
   glow?: boolean;
+  /** Cards in this pile you can use right now: how many, and whether the top one is. */
+  playable?: { count: number; top: boolean };
   /** Open this zone in a window of its own (⧉). */
   onPopOut?: () => void;
   /** Your zone: cards dragged here move into it. */
@@ -409,9 +421,12 @@ function ZoneTile(props: {
           {props.label}
           {props.count !== undefined && <b>{props.count}</b>}
           {props.extra && <b className="zt-extra">{props.extra}</b>}
-          {props.onClick && props.label !== "Cmd" && <i aria-hidden>⌄</i>}
+          {props.onClick && props.label !== "Cmd" && props.label !== "Lib" && <i aria-hidden>⌄</i>}
         </span>
-        <div className={`zt-card${props.glow ? " selectable" : ""}`} data-card-ids={card?.id}>
+        <div className={`zt-card${props.glow ? " selectable" : props.playable ? (props.playable.top ? " playable" : " playable-under") : ""}`} data-card-ids={card?.id}>
+          {props.playable && (props.playable.count > 1 || !props.playable.top) && (
+            <span className="zt-playable" title={`You can use ${props.playable.count} card${props.playable.count === 1 ? "" : "s"} in here right now`}>▶ {props.playable.count}</span>
+          )}
           {card ? (
             <>
               <CardFace card={card} knownFaceDown={card.faceDown && !card.hidden} />
