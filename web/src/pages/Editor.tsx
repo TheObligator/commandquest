@@ -278,27 +278,43 @@ function DeckEditor({ initial, initialGroupBy }: { initial: Draft; initialGroupB
   }, []);
 
   // ---- Deck changes ----
-  /** Adds one copy. A new card gets your default printing unless `exact` (you picked this printing). */
-  async function addCard(c: scry.ScryCard, to: Board, exact = false, copies = 1) {
+  /**
+   * Adds one copy. A new card gets your default printing unless `exact` (you picked this printing).
+   * The card goes in straight away with the printing that was shown; your default printing (a
+   * Scryfall lookup) replaces it when it arrives, unless the entry's printing changed meanwhile.
+   */
+  function addCard(c: scry.ScryCard, to: Board, exact = false, copies = 1) {
     const board: Board = isPlainList(deckRef.current.format) ? "main" : to;
     const name = scry.deckName(c);
     const p = printingPref();
-    const inBoard = deckRef.current.cards.some((x) => x.board === board && x.name.toLowerCase() === name.toLowerCase());
-    let print = c;
-    if (!exact && !inBoard && p !== "default") {
-      try {
-        print = (await scry.preferredPrintings([name], p)).get(name.toLowerCase()) ?? c;
-      } catch {
-        // Scryfall busy: add the printing that was shown.
-      }
-    }
+    const same = (x: DeckCard) => x.board === board && x.name.toLowerCase() === name.toLowerCase();
+    const inBoard = deckRef.current.cards.some(same);
     change((d) => {
-      const existing = d.cards.find((x) => x.board === board && x.name.toLowerCase() === name.toLowerCase());
+      const existing = d.cards.find(same);
       if (existing) existing.quantity = Math.min(MAX_QUANTITY, existing.quantity + copies);
-      else d.cards.push({ name, quantity: Math.min(MAX_QUANTITY, copies), board, scryfallId: print.id, set: print.set, collectorNumber: print.collector_number });
+      else d.cards.push({ name, quantity: Math.min(MAX_QUANTITY, copies), board, scryfallId: c.id, set: c.set, collectorNumber: c.collector_number });
       return d;
     });
     toast(`Added ${copies > 1 ? `${copies} × ` : ""}${name}${board === "main" ? "" : " to " + BOARDS.find((b) => b.id === board)!.label.toLowerCase()}`);
+    if (!exact && !inBoard && p !== "default") {
+      scry
+        .preferredPrintings([name], p)
+        .then((picks) => {
+          const print = picks.get(name.toLowerCase());
+          if (!mounted.current || !print || print.id === c.id) return;
+          const entry = deckRef.current.cards.find(same);
+          if (entry?.scryfallId !== c.id) return; // removed, or you picked a printing meanwhile
+          change((d) => {
+            const e = d.cards.find(same);
+            if (e?.scryfallId === c.id) Object.assign(e, { scryfallId: print.id, set: print.set, collectorNumber: print.collector_number });
+            return d;
+          });
+          setCardData((n) => n + 1);
+        })
+        .catch(() => {
+          // Scryfall busy: keep the printing that was shown.
+        });
+    }
     return { name, board };
   }
 
@@ -346,7 +362,7 @@ function DeckEditor({ initial, initialGroupBy }: { initial: Draft; initialGroupB
 
   async function addByName(name: string) {
     try {
-      await addCard(await scry.named(name), addBoard);
+      addCard(await scry.named(name), addBoard);
     } catch (e) {
       toast(`Couldn't find ${name}: ${errorMessage(e)}`, "error");
     }
@@ -367,7 +383,7 @@ function DeckEditor({ initial, initialGroupBy }: { initial: Draft; initialGroupB
         continue;
       }
       // From another deck: the same printing and number of copies.
-      const added = await addCard(c, board, d.exact && c.id === d.id, d.quantity ?? 1);
+      const added = addCard(c, board, d.exact && c.id === d.id, d.quantity ?? 1);
       setCardData((n) => n + 1);
       if (d.commander) offerCommanders([added.name], added.board);
       return;
@@ -829,7 +845,7 @@ function DeckEditor({ initial, initialGroupBy }: { initial: Draft; initialGroupB
       onGroupBy={setGroupBy}
       onMakeCommander={makeCommander}
       onPrinting={setPrinting}
-      onAddCommander={(c) => void addCard(c, "commander")}
+      onAddCommander={(c) => addCard(c, "commander")}
       dropTo={dropTo && plain ? "main" : dropTo}
       onExtraColor={(c) => change((d) => ({ ...d, extraColor: c }))}
       onBracket={(b) => change((d) => ({ ...d, bracket: b }))}
