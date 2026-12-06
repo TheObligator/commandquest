@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { commanderSlug, parsePage } from "../src/edhrec.ts";
-import { displayTerms, forEdhrecCards, hasOrder, joinQuery, locallyReadable, nameTerms, restrictToNames, stripDisplay } from "../src/searchquery.ts";
+import { displayTerms, edhrecTop, forEdhrecCards, hasOrder, joinQuery, locallyReadable, nameTerms, restrictToNames, stripDisplay } from "../src/searchquery.ts";
 
 test("display keywords split from the filters", () => {
   assert.equal(stripDisplay("game:paper order:cmc dir:desc"), "game:paper");
@@ -91,4 +91,10 @@ test("deck searches leave out tokens always, digital-only, Un-cards, planes and 
   assert.match(ODD_CARDS, /-is:digital/);
   assert.equal(poolClause("o:sets", false), `${NOT_CARDS} ${ODD_CARDS}`);
   assert.match(NOT_CARDS, /-is:token/);
+});
+
+test("edhrec:top asks for the EDHREC list only, narrowed by the rest of the query", () => {
+  assert.deepEqual(edhrecTop("edhrec:top"), { only: true, rest: "" });
+  assert.deepEqual(edhrecTop("t:creature EDHREC:top c:g"), { only: true, rest: "t:creature c:g" });
+  assert.deepEqual(edhrecTop("t:creature"), { only: false, rest: "t:creature" });
 });

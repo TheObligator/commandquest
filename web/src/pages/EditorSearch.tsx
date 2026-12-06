@@ -18,7 +18,7 @@ import { commanderCards } from "../edhrec";
 import { compileQuery } from "../game/scryquery";
 import { localNames, startLocalSearch } from "../localsearch";
 import * as scry from "../scryfall";
-import { displayTerms, forEdhrecCards, hasOrder, joinQuery, locallyReadable, nameTerms, poolClause, restrictToNames, stripDisplay } from "../searchquery";
+import { displayTerms, edhrecTop, forEdhrecCards, hasOrder, joinQuery, locallyReadable, nameTerms, poolClause, restrictToNames, stripDisplay } from "../searchquery";
 import { BOARDS, boardLabel, boardsFor, inDeckParts } from "./boards";
 
 /** The ⓘ button, drawn in CSS (the Unicode glyph renders badly in many fonts). */
@@ -338,6 +338,8 @@ export function SearchResults(props: {
   onPickName: (name: string) => void;
   onClose: () => void;
 }) {
+  // "edhrec:top": only the cards on the commander's EDHREC page (narrowed by the rest of the query).
+  const { only: edhrecOnly, rest: query } = edhrecTop(props.query);
   const [cards, setCards] = useState<scry.ScryCard[]>([]);
   const [total, setTotal] = useState<number | null>(null);
   const [error, setError] = useState("");
@@ -358,13 +360,13 @@ export function SearchResults(props: {
   const [skipAdditions, setSkipAdditions] = useState(false);
   const [withoutTotal, setWithoutTotal] = useState<number | null>(null);
   const [ranked, setRanked] = useState<{ card: scry.ScryCard; inclusion: number }[]>([]);
-  useEffect(() => setSkipAdditions(false), [props.query]);
+  useEffect(() => setSkipAdditions(false), [query]);
 
   // In a Commander or Conquest deck, only cards the commanders allow, Rulebreakers included,
   // unless the query already filters by color identity or the player asks for every color.
   const conquest = props.format === "conquest";
   const identity = identityFilter(props.format, props.deck, props.commanders, props.extraColor);
-  const canFilter = !!identity && !mentionsIdentity(props.query);
+  const canFilter = !!identity && !mentionsIdentity(query);
   const filtered = canFilter && !allColors;
   const fits = identity?.fits ?? ((card: { color_identity: string[] }, id: Set<string>) => card.color_identity.every((x) => id.has(x)));
   const extraColor = identity?.extraColor;
@@ -372,10 +374,10 @@ export function SearchResults(props: {
   const additionsOn = !!additions.trim() && !skipAdditions;
   const added = additionsOn ? additions : "";
   // Never tokens; digital-only printings, Un-cards, planes and the like only when asked for.
-  const pool = poolClause(`${props.query} ${added}`, withOdd);
+  const pool = poolClause(`${query} ${added}`, withOdd);
   // Display keywords (order:, unique:) go last and outside the parentheses.
-  const fullQuery = [joinQuery(props.query, idClause, stripDisplay(added), pool), displayTerms(added)].filter(Boolean).join(" ");
-  const queryWithout = joinQuery(props.query, idClause, poolClause(props.query, withOdd));
+  const fullQuery = [joinQuery(query, idClause, stripDisplay(added), pool), displayTerms(added)].filter(Boolean).join(" ");
+  const queryWithout = joinQuery(query, idClause, poolClause(query, withOdd));
   // A search for printings (unique:prints, set:, prefer:, ...) shows the printing you want; add that one.
   const exact = PRINTING_QUERY.test(fullQuery);
   const additionsFilter = additionsOn && !!stripDisplay(additions).trim();
@@ -386,11 +388,11 @@ export function SearchResults(props: {
   // against that list locally (and without their own order:); the button ranks any search, asking
   // Scryfall which of the list's cards match when we can't tell locally.
   const commanderNames = props.commanders.map((c) => scry.deckName(c)).join(" and ");
-  const localQuery = joinQuery(forEdhrecCards(props.query), forEdhrecCards(added));
+  const localQuery = joinQuery(forEdhrecCards(query), forEdhrecCards(added));
   const readable = locallyReadable(localQuery);
   const commanderDeck = !!identity;
-  const rankOn = commanderDeck && (rankChoice ?? (readable && !hasOrder(fullQuery)));
-  const filterQuery = joinQuery(props.query, idClause, stripDisplay(added), pool);
+  const rankOn = commanderDeck && (edhrecOnly || (rankChoice ?? (readable && !hasOrder(fullQuery))));
+  const filterQuery = joinQuery(query, idClause, stripDisplay(added), pool);
   const commanderKey = props.commanders.map((c) => c.name).join("|");
 
   useEffect(() => {
@@ -398,7 +400,7 @@ export function SearchResults(props: {
     setRankStatus("");
     if (!rankOn) return;
     let live = true;
-    const pred = readable ? compileQuery(localQuery) : null;
+    const pred = readable ? (localQuery ? compileQuery(localQuery) : () => true) : null;
     void (async () => {
       setRankStatus("Loading EDHREC's list…");
       const list = await commanderCards(props.commanders.map((c) => scry.deckName(c)));
@@ -448,6 +450,8 @@ export function SearchResults(props: {
     setCards([]);
     setTotal(null);
     setError("");
+    setNext(undefined);
+    if (edhrecOnly) return; // just EDHREC's list, below
     scry.search(fullQuery).then(
       (p) => live && (setCards(p.cards), setTotal(p.total), setNext(p.nextPage)),
       (e) => live && setError(scry.lookupError(e)),
@@ -455,12 +459,12 @@ export function SearchResults(props: {
     return () => {
       live = false;
     };
-  }, [fullQuery, settings === undefined, attempt]);
+  }, [fullQuery, settings === undefined, attempt, edhrecOnly]);
 
   // How many cards the additions hid: the same search without them.
   useEffect(() => {
     setWithoutTotal(null);
-    if (!additionsFilter) return;
+    if (!additionsFilter || edhrecOnly) return;
     let live = true;
     scry.search(queryWithout).then(
       (p) => live && setWithoutTotal(p.total),
@@ -614,17 +618,26 @@ export function SearchResults(props: {
         </label>}
       </div>
       <p className="muted small search-status">
-        {error ? (
+        {edhrecOnly ? (
+          !commanderDeck ? (
+            "Pick a commander first: the EDHREC list is the cards its decks play most."
+          ) : (
+            <span className="search-count">
+              {ranked.length ? <><strong>{ranked.length.toLocaleString()} card{ranked.length === 1 ? "" : "s"}</strong> EDHREC lists for {commanderNames}</> : <>Top EDHREC cards for {commanderNames}</>}
+              {query && <> matching “{query}”</>}
+            </span>
+          )
+        ) : error ? (
           <span className="form-error">{error} <button className="text-link" onClick={() => (cards.length ? void more() : setAttempt((n) => n + 1))}>Try again</button></span>
         ) : total === null ? (
-          <ScryfallWaiting text={`Searching for “${props.query}”…`} still="Still searching." className="" />
+          <ScryfallWaiting text={`Searching for “${query}”…`} still="Still searching." className="" />
         ) : total ? (
           <span className="search-count">
-            <strong>{total.toLocaleString()} card{total === 1 ? "" : "s"}</strong> for “{props.query}”
+            <strong>{total.toLocaleString()} card{total === 1 ? "" : "s"}</strong> for “{query}”
             {total > cards.length && <> · showing {cards.length.toLocaleString()}</>}
           </span>
         ) : (
-          `No cards found for “${props.query}”.`
+          `No cards found for “${query}”.`
         )}
         {canFilter && (
           <label className="inline">
@@ -636,7 +649,12 @@ export function SearchResults(props: {
           {" "}
           <input type="checkbox" checked={withOdd} onChange={(e) => setWithOdd(e.target.checked)} /> Include Alchemy, Un-cards, planes, schemes and the like
         </label>
-        {commanderDeck && (
+        {edhrecOnly && query && (
+          <button className="btn small ghost" title="Search every card, with EDHREC's picks first" onClick={() => props.onSearch(query)}>
+            Search all cards for “{query}”
+          </button>
+        )}
+        {commanderDeck && !edhrecOnly && (
           <>
             {" "}
             <button
@@ -665,7 +683,7 @@ export function SearchResults(props: {
       )}
       {ranked.length > 0 && (
         <>
-          <h3 className="search-section">Most played with {commanderNames}</h3>
+          {!edhrecOnly && <h3 className="search-section">Most played with {commanderNames}</h3>}
           <div className="search-grid">{ranked.map((r) => tile(r.card, r.inclusion))}</div>
           {shown.length > 0 && <h3 className="search-section">More cards</h3>}
         </>
@@ -674,7 +692,7 @@ export function SearchResults(props: {
         {shown.map((c) => tile(c))}
         {loadingMore && <CardSkeletons n={Math.min(6, (total ?? 0) - cards.length)} />}
       </div>
-      {total === null && !error && <div className="loading" aria-hidden="true"><div className="spinner" /></div>}
+      {total === null && !error && !edhrecOnly && <div className="loading" aria-hidden="true"><div className="spinner" /></div>}
       {next && (
         <button className="btn ghost wide" disabled={loadingMore} onClick={() => void more()}>
           <BusyLabel busy={loadingMore} working="Loading…">

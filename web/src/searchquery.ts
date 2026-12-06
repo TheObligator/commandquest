@@ -18,6 +18,17 @@ export function displayTerms(q: string): string {
   return words(q).filter((w) => DISPLAY_KEY.test(w)).join(" ");
 }
 
+/** The word that turns a search into the commander's EDHREC list only (the editor's "Top EDHREC cards" button). */
+export const EDHREC_TOP = "edhrec:top";
+const EDHREC_TOP_WORD = /^edhrec:top$/i;
+
+/** Whether the query asks for the EDHREC list only, and the query without that word. */
+export function edhrecTop(q: string): { only: boolean; rest: string } {
+  const all = words(q);
+  const rest = all.filter((w) => !EDHREC_TOP_WORD.test(w));
+  return { only: rest.length < all.length, rest: rest.join(" ") };
+}
+
 /** Does the query pick its own order? */
 export function hasOrder(q: string): boolean {
   return words(q).some((w) => /^(order):/i.test(w));

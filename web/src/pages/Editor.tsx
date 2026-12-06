@@ -60,6 +60,7 @@ import { ChangelogDialog } from "../components/Changelog";
 import { visibilityOf } from "../../convex/model/sharing";
 import { VISIBILITY } from "../sharing";
 import { canCommand, identityFilter, SearchBox, SearchResults } from "./EditorSearch";
+import { EDHREC_TOP } from "../searchquery";
 
 /** Up to this many main-deck planeswalkers are shown beside the commander(s). */
 const MAX_WALKERS_BESIDE_COMMANDER = 3;
@@ -927,7 +928,7 @@ function DeckEditor({ initial, initialGroupBy }: { initial: Draft; initialGroupB
               <button className={`tab${tab === "import" ? " active" : ""}`} onClick={() => setTab("import")}>Import</button>
                 {!isPackage && <button className={`tab${tab === "packages" ? " active" : ""}`} onClick={() => setTab("packages")}>Packages</button>}
             </div>
-            <SearchPane hidden={tab !== "search"} boards={boardsFor(deck.format)} addTo={addBoard} onAddTo={setAddTo} onPick={(n) => void addByName(n)} onSubmit={setSearchQuery} autoFocus={!deck.cards.length && tab === "search"} identity={identityFilter(deck.format, deck.cards, commanders, deck.extraColor)} />
+            <SearchPane hidden={tab !== "search"} boards={boardsFor(deck.format)} addTo={addBoard} onAddTo={setAddTo} onPick={(n) => void addByName(n)} onSubmit={setSearchQuery} autoFocus={!deck.cards.length && tab === "search"} identity={identityFilter(deck.format, deck.cards, commanders, deck.extraColor)} commanderNames={(deck.format === "commander" || deck.format === "conquest") && commanders.length ? commanders.map((c) => scry.deckName(c)).join(" and ") : undefined} />
             <ImportPane hidden={tab !== "import"} startReplacing={deck.cards.length === 0} onImport={applyImport} importFromUrl={(url) => importFromUrl({ url })} autoFocus={tab === "import"} />
             {tab === "packages" && <PackagesPane hidden={false} deck={deck} onAdd={addPackage} />}
           </aside>
@@ -962,10 +963,20 @@ function DeckEditor({ initial, initialGroupBy }: { initial: Draft; initialGroupB
 
 // ---- Search ---------------------------------------------------------------------------
 
-function SearchPane(props: { hidden: boolean; boards: typeof BOARDS; addTo: Board; onAddTo: (b: Board) => void; onPick: (name: string) => void; onSubmit: (q: string) => void; autoFocus: boolean; identity: ReturnType<typeof identityFilter> }) {
+function SearchPane(props: { hidden: boolean; boards: typeof BOARDS; addTo: Board; onAddTo: (b: Board) => void; onPick: (name: string) => void; onSubmit: (q: string) => void; autoFocus: boolean; identity: ReturnType<typeof identityFilter>; commanderNames?: string }) {
   return (
     <div className="pane" hidden={props.hidden}>
       <SearchBox onPick={props.onPick} onSubmit={props.onSubmit} autoFocus={props.autoFocus} identity={props.identity} />
+      {props.commanderNames && (
+        <button
+          type="button"
+          className="btn small ghost edhrec-top-btn"
+          title={`The cards EDHREC says ${props.commanderNames} decks play most, with images. Add words to the search to narrow it, e.g. "${EDHREC_TOP} t:creature".`}
+          onClick={() => props.onSubmit(EDHREC_TOP)}
+        >
+          Top EDHREC cards for {props.commanderNames}
+        </button>
+      )}
       <div className="search-help">
         {props.boards.length > 1 && <label className="inline small muted">
           Picked names go to{" "}
