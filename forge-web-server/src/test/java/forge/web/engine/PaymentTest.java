@@ -551,6 +551,131 @@ public class PaymentTest {
         }
     }
 
+    /** Starts a game and runs {@code body} on your first main phase with every other land and artifact tapped. */
+    private interface Body {
+        void run(Game g, IGameController controller, Player me) throws Exception;
+    }
+
+    private static void inMyMain(String commander, String basic, Body body) throws Exception {
+        MyRandom.setRandom(new Random(5));
+        GameSessionTest.ScriptedBrowser browser = new GameSessionTest.ScriptedBrowser();
+        GameSession session = GameSession.startCommander(List.of(
+                new GameSession.Seat("You", deck(commander, basic), browser),
+                new GameSession.Seat("AI 1", deck("Talrand, Sky Summoner", "Island"), null)));
+        try {
+            PlayerView meView = untilMyMain(session, browser);
+            IGameController controller = session.controller("You", meView);
+            Game g = session.game();
+            Player me = g.getPlayer(meView.getId());
+            onGameThread(g, () -> {
+                tapTheRest(me);
+                return null;
+            });
+            body.run(g, controller, me);
+        } finally {
+            session.abort();
+        }
+    }
+
+    /** Presses Auto-pay for {@code spell} and waits for its mana to float. */
+    private static void pressAutoPay(IGameController controller, Player me, Card spell) throws Exception {
+        onUiThread(() -> controller.selectCard(spell.getView(), null, null));
+        waitFor(() -> Payment.info(controller, me) != null, "the mana payment");
+        onUiThread(() -> {
+            Payment.ok(controller, me);
+            return null;
+        });
+        waitFor(() -> AutoPay.held(controller) != null, "the auto-paid mana");
+    }
+
+    @Test(timeOut = 240_000)
+    public void autoPayTapsASignetBeforeASecondLandAndFeedsItTheColorYourHandDoesntNeed() throws Exception {
+        inMyMain("Ezuri, Renegade Leader", "Forest", (g, controller, me) -> {
+            Card[] cards = onGameThread(g, () -> new Card[] {
+                make(me, "Plains", ZoneType.Battlefield),
+                make(me, "Plains", ZoneType.Battlefield),
+                make(me, "Island", ZoneType.Battlefield),
+                make(me, "Azorius Signet", ZoneType.Battlefield),
+                make(me, "Wall of Omens", ZoneType.Hand),
+                make(me, "Swords to Plowshares", ZoneType.Hand),
+            });
+            pressAutoPay(controller, me, cards[4]);
+            Assert.assertTrue(cards[3].isTapped(), "the Signet makes {W} and the {1}");
+            Assert.assertTrue(cards[2].isTapped(), "the Island pays for the Signet");
+            Assert.assertFalse(cards[0].isTapped() || cards[1].isTapped(), "both Plains stay up for Swords to Plowshares");
+            Assert.assertEquals(me.getManaPool().totalMana(), 2, "the Signet's {W}{U} floats");
+            onUiThread(() -> {
+                Payment.ok(controller, me);
+                return null;
+            });
+            waitFor(() -> Payment.info(controller, me) == null && !g.getStack().isEmpty(), "Wall of Omens on the stack");
+            Assert.assertEquals(me.getManaPool().totalMana(), 0, "all the floating mana was spent");
+        });
+    }
+
+    @Test(timeOut = 240_000)
+    public void undoingAutoPayUntapsTheSignetAndItsLand() throws Exception {
+        inMyMain("Ezuri, Renegade Leader", "Forest", (g, controller, me) -> {
+            Card[] cards = onGameThread(g, () -> new Card[] {
+                make(me, "Plains", ZoneType.Battlefield),
+                make(me, "Plains", ZoneType.Battlefield),
+                make(me, "Azorius Signet", ZoneType.Battlefield),
+                make(me, "Wall of Omens", ZoneType.Hand),
+            });
+            pressAutoPay(controller, me, cards[3]);
+            Assert.assertTrue(cards[2].isTapped(), "the Signet is used");
+            onUiThread(() -> {
+                Payment.cancel(controller, me);
+                return null;
+            });
+            Assert.assertNull(AutoPay.held(controller), "nothing held");
+            for (int i = 0; i < 3; i++) {
+                Assert.assertFalse(cards[i].isTapped(), cards[i].getName() + " untapped again");
+            }
+            Assert.assertEquals(me.getManaPool().totalMana(), 0, "the mana is gone");
+            Assert.assertEquals(Payment.info(controller, me).cost(), "{1}{W}");
+        });
+    }
+
+    @Test(timeOut = 240_000)
+    public void autoPayFiltersThroughAFilterLandBeforeTappingASecondLand() throws Exception {
+        inMyMain("Ezuri, Renegade Leader", "Forest", (g, controller, me) -> {
+            Card[] cards = onGameThread(g, () -> new Card[] {
+                make(me, "Plains", ZoneType.Battlefield),
+                make(me, "Plains", ZoneType.Battlefield),
+                make(me, "Mystic Gate", ZoneType.Battlefield),
+                make(me, "Mind Stone", ZoneType.Hand),
+                make(me, "Swords to Plowshares", ZoneType.Hand),
+            });
+            pressAutoPay(controller, me, cards[3]);
+            Assert.assertTrue(cards[2].isTapped(), "Mystic Gate makes the {2}");
+            Assert.assertEquals((cards[0].isTapped() ? 1 : 0) + (cards[1].isTapped() ? 1 : 0), 1, "one Plains pays for it, one stays up");
+            onUiThread(() -> {
+                Payment.ok(controller, me);
+                return null;
+            });
+            waitFor(() -> Payment.info(controller, me) == null && !g.getStack().isEmpty(), "Mind Stone on the stack");
+            Assert.assertEquals(me.getManaPool().totalMana(), 0, "all the floating mana was spent");
+        });
+    }
+
+    @Test(timeOut = 240_000)
+    public void autoPayPaysGenericWithTheColorYourHandDoesntNeed() throws Exception {
+        inMyMain("Ezuri, Renegade Leader", "Forest", (g, controller, me) -> {
+            Card[] cards = onGameThread(g, () -> new Card[] {
+                make(me, "Plains", ZoneType.Battlefield),
+                make(me, "Plains", ZoneType.Battlefield),
+                make(me, "Swamp", ZoneType.Battlefield),
+                make(me, "Swamp", ZoneType.Battlefield),
+                make(me, "Mind Stone", ZoneType.Hand),
+                make(me, "Serra Angel", ZoneType.Hand),   // can't be cast with what's left either way
+            });
+            pressAutoPay(controller, me, cards[4]);
+            Assert.assertTrue(cards[2].isTapped() && cards[3].isTapped(), "the Swamps pay {2}");
+            Assert.assertFalse(cards[0].isTapped() || cards[1].isTapped(), "the Plains stay up for the white spells");
+        });
+    }
+
     /** The newest pay prompt the browser got after {@code from} messages, once {@code ok} holds for it. */
     private static com.fasterxml.jackson.databind.JsonNode payPrompt(CombosTest.Person p, int from,
             java.util.function.Predicate<com.fasterxml.jackson.databind.JsonNode> ok, String what) throws InterruptedException {

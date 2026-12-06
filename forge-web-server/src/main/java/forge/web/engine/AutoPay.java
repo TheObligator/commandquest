@@ -8,6 +8,7 @@ import forge.game.Game;
 import forge.game.card.Card;
 import forge.game.cost.CostPart;
 import forge.game.cost.CostTap;
+import forge.game.mana.Mana;
 import forge.game.mana.ManaCostBeingPaid;
 import forge.game.player.Player;
 import forge.game.spellability.AbilityManaPart;
@@ -33,7 +34,10 @@ import org.tinylog.Logger;
  * before a filter land), creatures last, and what's left untapped should still cast as many of the
  * spells in your hand as it can (keep a Plains up for the Swords to Plowshares). It only takes
  * damage from a pain land or talisman when tapping painlessly would leave a spell in your hand
- * uncastable that the damage keeps castable. It taps them
+ * uncastable that the damage keeps castable. Signets and filter lands ({@link Converter}) go before a second land when
+ * both their mana go to the payment, fed by the land your hand needs least, unless the colors they make are what
+ * keeps a spell in your hand castable. Between equal sources, the colors with the most pips in your hand stay
+ * untapped. It taps them
  * through Forge's own payment, in an order where each tap's color is unambiguous. When it can't plan a payment (hybrid or Phyrexian
  * costs, floating mana, only sources with drawbacks left), Forge's own auto-payment does it.
  *
@@ -64,6 +68,30 @@ public final class AutoPay {
     /** A tap: this source's ability, making {@code color} (0 for generic). */
     record Tap(Source source, SpellAbility ability, byte color) {
     }
+
+    /**
+     * A source whose mana ability costs one mana besides {T} and makes two: a Signet ({1}, {T}: add {W}{U}) or a filter
+     * land ({W/U}, {T}: add {W}{W}, {W}{U} or {U}{U}). {@code input}: the colors that can pay its cost (empty: generic);
+     * {@code outputs}: the pairs it can make (ManaAtom colors, COLORLESS for {C}).
+     */
+    record Converter(Card card, SpellAbility ability, Set<Byte> input, List<byte[]> outputs, int penalty) {
+    }
+
+    /** A converter in a plan: paid with one {@code input} mana (0: any of the generic taps' mana), making {@code output}. */
+    record ConvUse(Converter conv, byte input, byte[] output) {
+    }
+
+    /** A whole plan: plain taps, then the converters they feed. */
+    record Plan(List<Tap> taps, List<ConvUse> convs) {
+    }
+
+    /**
+     * What a converter costs a plan. It needs another source's mana to run, so it's best spent while that mana is
+     * there: less than any land, so a Signet and a land pay two before two lands do.
+     */
+    static final int CONVERTER = 1;
+    /** At most this many converters are tried together. */
+    private static final int MAX_CONVERTERS = 4;
 
     /** Auto-paid mana floating for a payment, waiting for a second press or Undo. {@code helpers}: convoke's, say. */
     record Held(List<Card> tapped, List<Tap> later, List<String> helpers) {
@@ -106,11 +134,12 @@ public final class AutoPay {
         if (input == null || input.isPaid() || Payment.input(ctl) != input) {
             return;   // the creatures or artifacts paid it all
         }
-        List<Tap> plan = combo ? null : plan(ctl, me, input);
+        Plan full = combo ? null : planFull(ctl, me, input);
         List<Tap> now = new ArrayList<>();
         List<Tap> later = new ArrayList<>();
-        if (plan != null) {
-            for (Tap t : plan) {
+        List<ConvUse> convs = full == null ? List.of() : full.convs();
+        if (full != null) {
+            for (Tap t : full.taps()) {
                 (painful(t) ? later : now).add(t);
             }
         }
@@ -123,13 +152,23 @@ public final class AutoPay {
         FLOATING.add(input);
         g.getAction().invoke(() -> {   // on the game thread, like tapping for mana (tapForMana)
             try {
+                List<Mana> generic = new ArrayList<>();   // the generic taps' mana: what a Signet's {1} is paid with
                 for (Tap t : now) {
                     if (floatMana(g, me, t)) {
                         tapped.add(t.source().card());
+                        if (t.color() == 0) {
+                            generic.addAll(t.ability().getManaPart().getLastManaProduced());
+                        }
                     }
                 }
-                if (tapped.size() < now.size()) {
-                    Logger.warn("Auto-pay floated {} of {} taps", tapped.size(), now.size());
+                // Then the Signets and filter lands, paid from that floating mana (each undoes before its feeder).
+                for (ConvUse u : convs) {
+                    if (floatConverter(g, me, u, generic)) {
+                        tapped.add(u.conv().card());
+                    }
+                }
+                if (tapped.size() < now.size() + convs.size()) {
+                    Logger.warn("Auto-pay floated {} of {} taps", tapped.size(), now.size() + convs.size());
                 }
                 if (!tapped.isEmpty()) {
                     HELD.put(input, new Held(tapped, later, List.copyOf(helpers)));
@@ -278,6 +317,77 @@ public final class AutoPay {
         g.getStack().add(sa); // a mana ability resolves right away
         g.getAction().checkStaticAbilities();
         return true;
+    }
+
+    /**
+     * Activates a Signet or filter land, paying its one mana from the pool (for {1}, one of {@code generic}, the generic
+     * taps' mana) and leaving what it makes floating. Its paid mana goes back to the pool if it's undone. Game thread.
+     */
+    private static boolean floatConverter(Game g, Player me, ConvUse u, List<Mana> generic) {
+        SpellAbility sa = u.conv().ability();
+        Card c = u.conv().card();
+        if (c.isTapped()) {
+            return false;
+        }
+        forge.game.cost.CostPartMana manaPart = null;
+        for (CostPart part : sa.getPayCosts().getCostParts()) {
+            if (part instanceof forge.game.cost.CostPartMana m) {
+                manaPart = m;
+            }
+        }
+        if (manaPart == null) {
+            return false;
+        }
+        List<Mana> floating = new ArrayList<>();
+        me.getManaPool().forEach(floating::add);
+        Mana pay = null;
+        if (u.input() == 0) {
+            pay = generic.stream().filter(floating::contains).findFirst().orElse(null);
+        } else {
+            for (Mana m : floating) {
+                if (m.getColor() == u.input()) {
+                    pay = m;
+                    break;
+                }
+            }
+        }
+        if (pay == null) {
+            return false;
+        }
+        sa.setActivatingPlayer(me);
+        ManaCostBeingPaid cost = new ManaCostBeingPaid(manaPart.getMana());
+        if (!me.getManaPool().tryPayCostWithMana(sa, cost, pay, false)) {
+            return false;
+        }
+        generic.remove(pay);
+        sa.getPayingMana().add(pay);
+        AbilityManaPart mp = sa.getManaPart();
+        if (mp.isComboMana()) {
+            mp.setExpressChoice(MagicColor.toShortString(u.output()[0]) + " " + MagicColor.toShortString(u.output()[1]));
+        }
+        for (CostPart part : sa.getPayCosts().getCostParts()) {
+            if (part instanceof CostTap) {
+                part.payAsDecided(me, null, sa, false);
+            }
+        }
+        g.getStack().add(sa); // a mana ability resolves right away
+        g.getAction().checkStaticAbilities();
+        return true;
+    }
+
+    /** The plan for the Auto-pay button: {@link #plan(IGameController, Player, InputPayMana)} with Signets and filter lands too. */
+    private static Plan planFull(IGameController ctl, Player me, InputPayMana input) {
+        SpellAbility paidFor = me == null ? null : me.getPaidForSA();
+        ManaCostBeingPaid cost = paidFor == null ? null : paidFor.getManaCostBeingPaid();
+        try {
+            if (input != null && cost != null && me.getManaPool().isEmpty() && !paidFor.tracksManaSpent()) {
+                UseLater later = ctl instanceof WebPlayerController w ? w.later() : null;
+                return plan(sources(me, paidFor, later), converters(me, paidFor, later), shards(cost), keep(me, paidFor, later));
+            }
+        } catch (RuntimeException e) {
+            Logger.debug(e, "Couldn't plan the payment");
+        }
+        return null;
     }
 
     private static List<Tap> plan(IGameController ctl, Player me, InputPayMana input) {
@@ -444,6 +554,96 @@ public final class AutoPay {
         return out;
     }
 
+    /** Your untapped Signets and filter lands ({@link Converter}) that can help pay for {@code paidFor}. */
+    static List<Converter> converters(Player me, SpellAbility paidFor, UseLater later) {
+        Set<Integer> waiting = later == null ? Set.of() : later.waitingCards();
+        List<Converter> out = new ArrayList<>();
+        for (Card c : me.getCardsIn(ZoneType.Battlefield)) {
+            if (c.isTapped() || c.isPhasedOut() || (c.isCreature() && c.isSick())) {
+                continue;
+            }
+            for (SpellAbility ma : InputPayMana.getAllManaAbilities(c, me)) {
+                Converter conv = converter(ma, c, paidFor, CONVERTER + (c.isCreature() ? 20 : 0) + (waiting.contains(c.getId()) ? 30 : 0));
+                if (conv != null) {
+                    out.add(conv);
+                    break;
+                }
+            }
+        }
+        out.sort(Comparator.comparingInt(Converter::penalty).thenComparingInt(v -> v.card().getId()));
+        return out;
+    }
+
+    /** {@code ma} as a converter: {T} and one mana, nothing else happens, and it makes exactly two mana. Else null. */
+    private static Converter converter(SpellAbility ma, Card c, SpellAbility paidFor, int penalty) {
+        AbilityManaPart mp = ma.getManaPart();
+        if (mp == null || ma.getSubAbility() != null || mp.isAnyMana() || mp.isSpecialMana() || ma.amountOfManaGenerated(true) != 2) {
+            return null;
+        }
+        boolean tap = false;
+        forge.card.mana.ManaCost cost = null;
+        for (CostPart p : ma.getPayCosts().getCostParts()) {
+            if (p instanceof CostTap) {
+                tap = true;
+            } else if (p instanceof forge.game.cost.CostPartMana m && cost == null) {
+                cost = m.getMana();
+            } else {
+                return null;
+            }
+        }
+        if (!tap || cost == null || cost.getCMC() != 1 || cost.countX() > 0) {
+            return null;
+        }
+        Set<Byte> input = new HashSet<>();
+        if (cost.getGenericCost() != 1) {
+            for (ManaCostShard s : cost) {
+                if (s.isPhyrexian() || s.isSnow() || s.isOr2Generic() || s.isColorless()) {
+                    return null;
+                }
+                for (byte color : COLORS) {
+                    if ((s.getColorMask() & color) != 0) {
+                        input.add(color);
+                    }
+                }
+            }
+            if (input.isEmpty()) {
+                return null;
+            }
+        }
+        // What it makes: "W U" (a Signet), or "Combo W U" with two to choose (a filter land).
+        List<byte[]> outputs = new ArrayList<>();
+        List<Byte> made = new ArrayList<>();
+        String produced = mp.isComboMana() ? mp.getComboColors(ma) : mp.mana(ma);
+        for (String s : produced.trim().split(" ")) {
+            byte b = "C".equals(s) ? (byte) ManaAtom.COLORLESS : MagicColor.fromName(s);
+            if (b == 0) {
+                return null;
+            }
+            made.add(b);
+        }
+        if (mp.isComboMana()) {
+            for (int i = 0; i < made.size(); i++) {
+                for (int j = i; j < made.size(); j++) {
+                    outputs.add(new byte[] {made.get(i), made.get(j)});
+                }
+            }
+        } else if (made.size() == 2) {
+            outputs.add(new byte[] {made.get(0), made.get(1)});
+        } else if (made.size() == 1) {
+            outputs.add(new byte[] {made.get(0), made.get(0)});
+        } else {
+            return null;
+        }
+        for (byte[] o : outputs) {
+            for (byte b : o) {
+                if (!ma.isManaAbilityFor(paidFor, b)) {
+                    return null;
+                }
+            }
+        }
+        return new Converter(c, ma, input, outputs, penalty);
+    }
+
     /** Only {T}, one mana, nothing else happens, and the source can tap now. */
     private static boolean clean(SpellAbility ma, Card c) {
         return ma.getSubAbility() == null && tapsForOne(ma, c);
@@ -543,6 +743,19 @@ public final class AutoPay {
         return new HandSpell(colored, mc.getGenericCost());
     }
 
+    /**
+     * Could these sources (the ones not {@code used}), with {@code extras} (untapped Signets and filter lands, each
+     * counted as one more mana of the colors it makes), pay for this spell?
+     */
+    static boolean canPay(List<Source> sources, boolean[] used, List<Source> extras, HandSpell spell) {
+        if (extras.isEmpty()) {
+            return canPay(sources, used, spell);
+        }
+        List<Source> all = new ArrayList<>(sources);
+        all.addAll(extras);
+        return canPay(all, java.util.Arrays.copyOf(used, all.size()), spell);
+    }
+
     /** Could these sources (the ones not {@code used}) pay for this spell? */
     static boolean canPay(List<Source> sources, boolean[] used, HandSpell spell) {
         List<Byte> colored = new ArrayList<>();
@@ -590,15 +803,173 @@ public final class AutoPay {
      * castable (or it's the only way to pay), the one of those that takes the least damage.
      */
     static List<Tap> plan(List<Source> sources, Map<Byte, Integer> need, List<HandSpell> hand) {
-        List<Tap> painless = plan(sources, need, hand, false);
-        List<Tap> pain = plan(sources, need, hand, true);
+        return plan(sources, need, hand, List.of());
+    }
+
+    /** {@code extras}: as in {@link #canPay(List, boolean[], List, HandSpell)}. */
+    private static List<Tap> plan(List<Source> sources, Map<Byte, Integer> need, List<HandSpell> hand, List<Source> extras) {
+        List<Tap> painless = plan(sources, need, hand, extras, false);
+        List<Tap> pain = plan(sources, need, hand, extras, true);
         if (pain == null || damage(pain) == 0) {
             return painless;
         }
-        if (painless == null || lost(sources, pain, hand) < lost(sources, painless, hand)) {
+        if (painless == null || lost(sources, pain, hand, extras) < lost(sources, painless, hand, extras)) {
             return pain;
         }
         return painless;
+    }
+
+    /**
+     * The best plan using Signets and filter lands too: each set of them (up to {@link #MAX_CONVERTERS}) makes what it
+     * can of the cost, plain sources pay the rest and feed them, and the plans compare by spells in {@code hand} left
+     * uncastable (an untapped converter counts toward casting them), then damage, then cost. A converter is only used
+     * when both its mana go to this payment, and never fed by a painful tap.
+     */
+    static Plan plan(List<Source> sources, List<Converter> convs, Map<Byte, Integer> need, List<HandSpell> hand) {
+        List<Converter> cands = convs.subList(0, Math.min(convs.size(), MAX_CONVERTERS));
+        List<Tap> base = plan(sources, need, hand, extras(cands, List.of()));
+        Plan best = base == null ? null : new Plan(base, List.of());
+        long bestScore = base == null ? Long.MAX_VALUE : score(sources, base, need, hand, extras(cands, List.of()), 0);
+        if (need == null) {
+            return best;
+        }
+        for (int mask = 1; mask < (1 << cands.size()); mask++) {
+            List<Converter> use = new ArrayList<>();
+            for (int i = 0; i < cands.size(); i++) {
+                if ((mask & (1 << i)) != 0) {
+                    use.add(cands.get(i));
+                }
+            }
+            Map<Byte, Integer> left = new LinkedHashMap<>(need);
+            List<byte[]> outs = new ArrayList<>();
+            for (Converter v : use) {
+                byte[] o = bestOutput(v, left);
+                if (o == null) {
+                    break;
+                }
+                outs.add(o);
+            }
+            if (outs.size() < use.size()) {
+                continue;   // some of the mana would go to waste
+            }
+            Set<Card> used = new HashSet<>();
+            int penalties = 0;
+            for (Converter v : use) {
+                used.add(v.card());
+                penalties += v.penalty();
+            }
+            List<Source> plain = sources.stream().filter(s -> !used.contains(s.card())).toList();
+            List<Source> extras = extras(cands, use);
+            for (byte[] inputs : inputChoices(use)) {
+                Map<Byte, Integer> need2 = new LinkedHashMap<>(left);
+                for (byte b : inputs) {
+                    need2.merge(b, 1, Integer::sum);
+                }
+                need2.values().removeIf(n -> n <= 0);
+                List<Tap> taps = need2.isEmpty() ? null : plan(plain, need2, hand, extras, false);
+                if (taps == null) {
+                    continue;
+                }
+                long sc = score(plain, taps, need2, hand, extras, penalties);
+                if (sc < bestScore) {
+                    bestScore = sc;
+                    List<ConvUse> cu = new ArrayList<>();
+                    for (int i = 0; i < use.size(); i++) {
+                        cu.add(new ConvUse(use.get(i), inputs[i], outs.get(i)));
+                    }
+                    best = new Plan(taps, cu);
+                }
+            }
+        }
+        return best;
+    }
+
+    /**
+     * The pair {@code v} makes that this payment uses best (colors it still needs first, then generic), taken off
+     * {@code left}; null if every pair would leave some of its mana unused.
+     */
+    private static byte[] bestOutput(Converter v, Map<Byte, Integer> left) {
+        byte[] best = null;
+        int bestColored = -1;
+        for (byte[] o : v.outputs()) {
+            Map<Byte, Integer> t = new HashMap<>(left);
+            int colored = 0;
+            boolean fits = true;
+            for (byte b : o) {
+                if (t.getOrDefault(b, 0) > 0) {
+                    t.merge(b, -1, Integer::sum);
+                    colored++;
+                } else if (t.getOrDefault((byte) 0, 0) > 0) {
+                    t.merge((byte) 0, -1, Integer::sum);
+                } else {
+                    fits = false;
+                }
+            }
+            if (fits && colored > bestColored) {
+                best = o;
+                bestColored = colored;
+            }
+        }
+        if (best != null) {
+            for (byte b : best) {
+                left.merge(left.getOrDefault(b, 0) > 0 ? b : (byte) 0, -1, Integer::sum);
+            }
+        }
+        return best;
+    }
+
+    /** Every way to pay these converters' costs: one color each from its input (0 for generic). */
+    private static List<byte[]> inputChoices(List<Converter> use) {
+        List<byte[]> out = new ArrayList<>();
+        out.add(new byte[use.size()]);
+        for (int i = 0; i < use.size(); i++) {
+            Set<Byte> in = use.get(i).input();
+            if (in.isEmpty()) {
+                continue;
+            }
+            List<byte[]> next = new ArrayList<>();
+            for (byte[] o : out) {
+                for (byte b : in) {
+                    byte[] c = o.clone();
+                    c[i] = b;
+                    next.add(c);
+                }
+            }
+            out = next;
+        }
+        return out;
+    }
+
+    /** The converters in {@code all} not in {@code use}, each as a one-mana source of its colors (for {@link #canPay}). */
+    private static List<Source> extras(List<Converter> all, List<Converter> use) {
+        List<Source> out = new ArrayList<>();
+        for (Converter v : all) {
+            if (use.contains(v)) {
+                continue;
+            }
+            Map<Byte, SpellAbility> byColor = new HashMap<>();
+            for (byte[] o : v.outputs()) {
+                for (byte b : o) {
+                    byColor.put(b, v.ability());
+                }
+            }
+            out.add(new Source(v.card(), byColor, v.penalty(), false));
+        }
+        return out;
+    }
+
+    /** How a plan compares: spells left uncastable, then damage, then what its taps cost (as {@link Search} counts it). */
+    private static long score(List<Source> sources, List<Tap> taps, Map<Byte, Integer> need, List<HandSpell> hand, List<Source> extras, int convPenalties) {
+        Map<Byte, Integer> demand = demand(hand);
+        long cost = (long) convPenalties * SCALE;
+        int made = 0;
+        for (Tap t : taps) {
+            cost += (long) t.source().penalty() * SCALE + demand(t.source(), demand);
+            made += t.source().amount();
+        }
+        int needed = need.values().stream().mapToInt(Integer::intValue).sum();
+        cost += (long) WASTED * SCALE * Math.max(0, made - needed);
+        return lost(sources, taps, hand, extras) * 1_000_000_000L + damage(taps) * 1_000_000L + cost;
     }
 
     /** Damage these taps deal you. */
@@ -612,16 +983,47 @@ public final class AutoPay {
 
     /** How many spells in {@code hand} what's left untapped after {@code taps} couldn't pay for. */
     static int lost(List<Source> sources, List<Tap> taps, List<HandSpell> hand) {
+        return lost(sources, taps, hand, List.of());
+    }
+
+    private static int lost(List<Source> sources, List<Tap> taps, List<HandSpell> hand, List<Source> extras) {
         boolean[] used = new boolean[sources.size()];
         for (Tap t : taps) {
             used[sources.indexOf(t.source())] = true;
         }
         int n = 0;
         for (HandSpell h : hand) {
-            n += canPay(sources, used, h) ? 0 : 1;
+            n += canPay(sources, used, extras, h) ? 0 : 1;
         }
         return n;
     }
+
+    /** The colored pips of the spells in {@code hand}, by color. */
+    static Map<Byte, Integer> demand(List<HandSpell> hand) {
+        Map<Byte, Integer> out = new HashMap<>();
+        for (HandSpell h : hand) {
+            h.colored().forEach((col, n) -> out.merge(col, n, Integer::sum));
+        }
+        return out;
+    }
+
+    /**
+     * A tiebreak between sources that cost the same (two Plains and two Swamps for {2}): the pips in your hand of the
+     * colors this source makes, so the colors your spells want stay untapped. Under {@link #SCALE}, so it never
+     * outweighs a real difference.
+     */
+    static int demand(Source src, Map<Byte, Integer> demand) {
+        int n = 0;
+        for (byte col : src.byColor().keySet()) {
+            if (!src.painful().contains(col)) {
+                n += demand.getOrDefault(col, 0);
+            }
+        }
+        return Math.min(SCALE - 1, n);
+    }
+
+    /** {@link Search} costs are source penalties times this, plus the {@link #demand(Source, Map)} tiebreak. */
+    static final int SCALE = 10;
 
     /**
      * The cheapest taps that pay {@code need} (color -> count, 0 = generic), or null. The cost of a
@@ -630,7 +1032,7 @@ public final class AutoPay {
      * candidates first), then generic. Any-color sources only pay colored shards (for generic Forge
      * would ask which color).
      */
-    private static List<Tap> plan(List<Source> sources, Map<Byte, Integer> need, List<HandSpell> hand, boolean allowPain) {
+    private static List<Tap> plan(List<Source> sources, Map<Byte, Integer> need, List<HandSpell> hand, List<Source> extras, boolean allowPain) {
         if (need == null || need.isEmpty()) {
             return null;
         }
@@ -649,7 +1051,7 @@ public final class AutoPay {
             return null;
         }
         colored.sort(Comparator.comparingLong(col -> sources.stream().filter(s -> s.byColor().containsKey(col)).count()));
-        Search s = new Search(sources, colored, generic, hand, allowPain);
+        Search s = new Search(sources, colored, generic, hand, extras, allowPain);
         s.go(0, new boolean[sources.size()], new ArrayList<>(), 0);
         return s.best;
     }
@@ -665,19 +1067,23 @@ public final class AutoPay {
         final List<Byte> colored;
         final int generic;
         final List<HandSpell> hand;
+        final List<Source> extras;
+        final Map<Byte, Integer> demand;
         final boolean allowPain;
         final int lostSpell;
         List<Tap> best;
         int bestCost = Integer.MAX_VALUE;
         int nodes;
 
-        Search(List<Source> sources, List<Byte> colored, int generic, List<HandSpell> hand, boolean allowPain) {
+        Search(List<Source> sources, List<Byte> colored, int generic, List<HandSpell> hand, List<Source> extras, boolean allowPain) {
             this.sources = sources;
             this.colored = colored;
             this.generic = generic;
             this.hand = hand;
+            this.extras = extras;
+            this.demand = AutoPay.demand(hand);
             this.allowPain = allowPain;
-            this.lostSpell = allowPain ? LOST_SPELL_WITH_PAIN : KEEP_CASTABLE;
+            this.lostSpell = (allowPain ? LOST_SPELL_WITH_PAIN : KEEP_CASTABLE) * SCALE;
         }
 
         /** What tapping {@code src} for {@code color} (0: generic) costs, or -1 if this search can't. */
@@ -686,7 +1092,7 @@ public final class AutoPay {
             if (pain && !allowPain) {
                 return -1;
             }
-            return src.penalty() + (pain ? PAIN : 0);
+            return (src.penalty() + (pain ? PAIN : 0)) * SCALE + AutoPay.demand(src, demand);
         }
 
         /** Generic: the cheapest sources left first, trying other sets too (each set once, in source order). */
@@ -697,7 +1103,7 @@ public final class AutoPay {
             if (left == 0) {
                 int total = cost;
                 for (HandSpell h : hand) {
-                    if (!canPay(sources, used, h)) {
+                    if (!canPay(sources, used, extras, h)) {
                         total += lostSpell;
                     }
                 }
@@ -720,7 +1126,7 @@ public final class AutoPay {
                 int use = Math.min(src.amount(), left);
                 used[k] = true;
                 taps.add(new Tap(src, ab, (byte) 0));
-                generic(k + 1, left - use, used, taps, cost + c + WASTED * (src.amount() - use));
+                generic(k + 1, left - use, used, taps, cost + c + WASTED * SCALE * (src.amount() - use));
                 taps.remove(taps.size() - 1);
                 used[k] = false;
             }
