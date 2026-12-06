@@ -178,6 +178,10 @@ button.zone-tile:hover .zt-card { outline: 2px solid var(--accent-2); }
 .slot.in-stack { justify-self: start; }
 .slot.in-stack:hover { z-index: 300 !important; }
 .slot.low .bf-card { top: calc((var(--ch) - var(--cw)) / 2); }
+/* A low tapped card's box is a card height square, but the card only fills its bottom: the empty top
+   would cover the name bars of the untapped cards behind it. Only the card itself takes clicks. */
+.slot.low { pointer-events: none; }
+.slot.low > * { pointer-events: auto; }
 .slot.in-stack:not(.tapped) .pile-count { right: auto; left: -4px; }
 .slot:hover .bf-card { box-shadow: 0 0 0 2px var(--accent-2), 0 8px 18px rgb(0 0 0 / 50%); z-index: 2; }
 .bf-card.pile { box-shadow: 3px -3px 0 -1px #2c3242, 6px -6px 0 -2px #222735; }
