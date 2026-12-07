@@ -61,6 +61,7 @@ import { visibilityOf } from "../../convex/model/sharing";
 import { VISIBILITY } from "../sharing";
 import { canCommand, identityFilter, SearchBox, SearchResults } from "./EditorSearch";
 import { EDHREC_TOP } from "../searchquery";
+import { followCommanders } from "../commanderName";
 
 /** Up to this many main-deck planeswalkers are shown beside the commander(s). */
 const MAX_WALKERS_BESIDE_COMMANDER = 3;
@@ -71,6 +72,7 @@ const UNTITLED_PACKAGE = "Untitled package";
 const UNTITLED_NAMES = [UNTITLED, UNTITLED_PACKAGE, "Untitled list"];
 /** A card name compared without case or its back face ("Delver of Secrets // Insectile Aberration"). */
 const front = (name: string) => name.split(" // ")[0].toLowerCase();
+const commanderNames = (d: { cards: DeckCard[] }) => d.cards.filter((c) => c.board === "commander").map((c) => c.name);
 
 type TokenPick = { identity: string; scryfallId: string };
 
@@ -233,7 +235,12 @@ function DeckEditor({ initial, initialGroupBy }: { initial: Draft; initialGroupB
   };
 
   const change = (fn: (d: Draft) => Draft) => {
-    setDeck((d) => fn({ ...d, cards: d.cards.map((c) => ({ ...c })) }));
+    setDeck((d) => {
+      const next = fn({ ...d, cards: d.cards.map((c) => ({ ...c })) });
+      // A deck named after its commander is renamed when the commander changes.
+      const name = followCommanders(next.name, commanderNames(d), commanderNames(next));
+      return name === next.name ? next : { ...next, name };
+    });
     markChanged();
   };
 
