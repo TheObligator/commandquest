@@ -1,5 +1,57 @@
 [
   {
+    "version": "1.2.0",
+    "date": "2026-12-07T02:51:01.080Z",
+    "hotfix": false,
+    "entries": [
+      {
+        "category": "new",
+        "title": "Commander search can include cards that aren't legal (like Un-set cards): untick Search only legal cards. For Conquest it also follows Conquest's ban lists.",
+        "date": "2026-12-06T02:08:03.687Z"
+      },
+      {
+        "category": "new",
+        "title": "Deck editor: a Top EDHREC cards button under the search box shows the cards your commander's decks play most that yours doesn't have yet",
+        "date": "2026-12-06T11:46:38.923Z"
+      },
+      {
+        "category": "improved",
+        "title": "Precons you add to your decks start private, so unedited copies stay out of deck search",
+        "date": "2026-12-04T12:26:23.715Z"
+      },
+      {
+        "category": "improved",
+        "title": "Adding a card from search shows up instantly, even with a preferred printing set",
+        "date": "2026-12-06T02:06:00.027Z"
+      },
+      {
+        "category": "improved",
+        "title": "Create a deck from the top bar's + Create: Advanced options set its folder and visibility and start it from a pasted list, a file or a Moxfield, Archidekt or CommandQuest link. The Decks page's Import deck and + New deck buttons are gone.",
+        "date": "2026-12-06T02:08:03.511Z"
+      },
+      {
+        "category": "improved",
+        "title": "The front page shows what CommandQuest does today: tables with friends, sharing decks, combos and replays",
+        "date": "2026-12-06T02:08:33.767Z"
+      },
+      {
+        "category": "improved",
+        "title": "Cards you can play from your graveyard, exile or the top of your library light up their pile, with a count when the usable card isn't on top",
+        "date": "2026-12-06T07:49:59.330Z"
+      },
+      {
+        "category": "improved",
+        "title": "Auto-pay uses Signets and filter lands before tapping another land, and pays generic mana with the colors your hand needs least",
+        "date": "2026-12-06T07:59:58.165Z"
+      },
+      {
+        "category": "fixed",
+        "title": "Clicking an untapped land behind a tapped one in a land stack works again (the tapped land's empty space no longer blocks it)",
+        "date": "2026-12-06T07:59:58.000Z"
+      }
+    ]
+  },
+  {
     "version": "1.1.1",
     "date": "2026-12-04T05:29:35.427Z",
     "hotfix": true,
