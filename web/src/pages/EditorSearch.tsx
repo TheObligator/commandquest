@@ -351,6 +351,8 @@ export function SearchResults(props: {
   const [allColors, setAllColors] = useState(false);
   /** Show digital-only cards (Alchemy, Arena, MTGO), Un-cards, planes, schemes and the like too (hidden by default). */
   const [withOdd, setWithOdd] = useState(false);
+  /** On the Top EDHREC list, leave out cards the deck already has (on by default). Kept across searches. */
+  const [hideInDeck, setHideInDeck] = useState(true);
   /** The player's pick for ranking by the commander's EDHREC list; null = the default. Kept across searches. */
   const [rankChoice, setRankChoice] = useState<boolean | null>(null);
   const [rankStatus, setRankStatus] = useState("");
@@ -443,9 +445,9 @@ export function SearchResults(props: {
 
   const rankedNames = new Set(ranked.map((r) => scry.deckName(r.card)));
   const shown = cards.filter((c) => !off?.has(c.id) && !rankedNames.has(scry.deckName(c)) && !scry.isTokenLike(c));
-  // The Top EDHREC list leaves out what the deck already has (any board), so it's only cards to consider.
+  // The Top EDHREC list leaves out what the deck already has (any board) unless the player asks to see it.
   const deckNames = new Set(props.deck.map((d) => d.name.toLowerCase()));
-  const rankedShown = edhrecOnly ? ranked.filter((r) => !deckNames.has(scry.deckName(r.card).toLowerCase())) : ranked;
+  const rankedShown = edhrecOnly && hideInDeck ? ranked.filter((r) => !deckNames.has(scry.deckName(r.card).toLowerCase())) : ranked;
   const alreadyIn = ranked.length - rankedShown.length;
 
   useEffect(() => {
@@ -650,6 +652,12 @@ export function SearchResults(props: {
             <input type="checkbox" checked={!allColors} onChange={(e) => setAllColors(!e.target.checked)} /> Only cards your commander allows
           </label>
         )}
+        {edhrecOnly && commanderDeck && (
+          <label className="inline">
+            {" "}
+            <input type="checkbox" checked={hideInDeck} onChange={(e) => setHideInDeck(e.target.checked)} /> Hide cards already in your deck
+          </label>
+        )}
         <label className="inline" title="Digital-only: Alchemy, Arena and MTGO cards and printings. Un-cards: silver-bordered and acorn joke cards. Other formats’ cards: planes, phenomena, schemes, conspiracies, dungeons and Vanguard. None of them go in a Commander deck. When this is off, a card shows its paper printing.">
           {" "}
           <input type="checkbox" checked={withOdd} onChange={(e) => setWithOdd(e.target.checked)} /> Include Alchemy, Un-cards, planes, schemes and the like
@@ -686,7 +694,7 @@ export function SearchResults(props: {
           <button className="text-link" onClick={() => setSkipAdditions(false)}>Turn them back on</button>
         </p>
       )}
-      {edhrecOnly && ranked.length > 0 && !rankedShown.length && <p className="muted small">Your deck already has every card on this list.</p>}
+      {edhrecOnly && ranked.length > 0 && !rankedShown.length && <p className="muted small">Your deck already has every card on this list. <button className="text-link" onClick={() => setHideInDeck(false)}>Show them</button></p>}
       {rankedShown.length > 0 && (
         <>
           {!edhrecOnly && <h3 className="search-section">Most played with {commanderNames}</h3>}
