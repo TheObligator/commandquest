@@ -5,7 +5,7 @@ import { FoldSection } from "./Collapsible";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { DeckCard } from "../../convex/model/deckRules";
 import { MAX_BRACKET_TAG_LENGTH, MAX_BRACKET_TAGS } from "../../convex/model/deckRules";
-import { GLANCE, REASON_TAGS, bracketFloor, bracketName, glance, glanceHint, total, type GlanceCard } from "../brackets";
+import { gameChangerCategory, BRACKETS, GLANCE, REASON_TAGS, bracketFloor, bracketName, glance, glanceHint, total, type GlanceCard } from "../brackets";
 import { knownTags, lookUpTags, pendingQueries } from "../cardtags";
 import { errorMessage } from "../app/errors";
 import { BracketMenu } from "./BracketMenu";
@@ -29,8 +29,7 @@ export function DeckBracket(props: {
     const byName = new Map<string, GlanceCard>();
     for (const c of props.cards) {
       if (c.board !== "main" && c.board !== "commander") continue;
-      const s = scry.cached(c);
-      const e = byName.get(c.name) ?? { name: c.name, quantity: 0, gameChanger: s?.game_changer };
+      const e = byName.get(c.name) ?? { name: c.name, quantity: 0 };
       e.quantity += c.quantity;
       byName.set(c.name, e);
     }
@@ -84,7 +83,7 @@ export function DeckBracket(props: {
   };
   const openCat = GLANCE.find((c) => c.id === open);
 
-  const floor = bracketFloor({ gameChangers: count("gameChanger"), massLandDenial: count("massLandDenial"), extraTurns: count("extraTurn") });
+  const floor = bracketFloor({ gameChangers: count("gameChanger"), massLandDenial: count("massLandDenial"), permanentMana: count("permanentMana"), tags: props.tags });
 
   return (
     <FoldSection id="bracket" className="glance-panel" title={props.commander ? "Bracket and key cards" : "Key cards"}>
@@ -106,6 +105,12 @@ export function DeckBracket(props: {
           <FloorIndicator floor={floor} picked={props.bracket} />
           <ReasonTags tags={props.tags} onTags={props.onTags} />
         </div>
+      )}
+      {props.commander && props.bracket && (
+        <p className="muted small">
+          {BRACKETS.find(b => b.n === props.bracket)?.blurb}{" "}
+          {props.bracket <= 3 && "Avoid mass land denial, planned two-card combos and plans for multiple extra turns."}
+        </p>
       )}
       <div className="glance-head">
         <span className="muted small">
@@ -145,7 +150,7 @@ export function DeckBracket(props: {
           {groups.get(openCat.id)?.length ? (
             <ul>
               {[...groups.get(openCat.id)!].sort((a, z) => a.name.localeCompare(z.name)).map((c) => (
-                <li key={c.name} {...preview.handlers(cardFor(c.name))}>{c.quantity > 1 ? `${c.quantity} × ` : ""}{c.name}</li>
+                <li key={c.name} {...preview.handlers(cardFor(c.name))}>{c.quantity > 1 ? `${c.quantity} × ` : ""}{c.name}{openCat.id === "gameChanger" && ` · ${gameChangerCategory(c.name)}`}</li>
               ))}
             </ul>
           ) : (
@@ -155,14 +160,14 @@ export function DeckBracket(props: {
       )}
       {preview.element}
       <p className="muted small glance-source">
-        Game Changers from Scryfall; other counts from <a href="https://tagger.scryfall.com/" target="_blank" rel="noopener">Scryfall Tagger</a>, where players tag cards, so they can miss a card or two.
+        Game Changers from <a href="https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-december-14-2026" target="_blank" rel="noopener">Wizards (Dec 2026)</a>. Community tags from <a href="https://tagger.scryfall.com/" target="_blank" rel="noopener">Scryfall Tagger</a>, where players tag cards, so they can miss a card or two.
       </p>
     </FoldSection>
   );
 }
 
 /**
- * A small chip saying what the cards allow ("Cards: Bracket 2+"); red when the picked bracket is
+ * A small chip saying what the cards allow ("Guide: Bracket 2+"); red when the picked bracket is
  * lower. Click (or hover) for the reasons.
  */
 function FloorIndicator({ floor, picked }: { floor: ReturnType<typeof bracketFloor>; picked?: number }) {
@@ -170,7 +175,7 @@ function FloorIndicator({ floor, picked }: { floor: ReturnType<typeof bracketFlo
   const ref = useDismiss(open, () => setOpen(false));
   const below = !!picked && picked < floor.bracket;
   const state = below ? "warn" : floor.reasons.length ? "info" : "ok";
-  const text = below ? `Cards say ${floor.bracket}+` : floor.reasons.length ? `Cards: ${floor.bracket}+` : "Cards: any bracket";
+  const text = below ? `Suggested ${floor.bracket}+` : floor.reasons.length ? `Guide: ${floor.bracket}+` : "Guide: any bracket";
   return (
     <div className="floor-ind-wrap" ref={ref}>
       <button className={`floor-ind ${state}`} aria-expanded={open} onClick={() => setOpen((o) => !o)}>
@@ -189,7 +194,7 @@ function FloorIndicator({ floor, picked }: { floor: ReturnType<typeof bracketFlo
           ) : (
             <p>Nothing in the list rules out Bracket 1.</p>
           )}
-          <p className="muted small">Checks Game Changers, mass land denial and extra turns. Two-card combos and how early the deck wins aren't checked: tag them.</p>
+          <p className="muted small">Brackets 1–3 avoid planned two-card combos and multiple extra turns. Use reason tags to declare those plans. Discuss win speed with your table.</p>
         </div>
       )}
     </div>

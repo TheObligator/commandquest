@@ -1,3 +1,4 @@
+import { gameChangerCategory } from "../brackets";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../convex/_generated/api";
@@ -1244,7 +1245,7 @@ function DeckView(props: {
   const { deck, missing, lookupFailed, count } = props;
   /** "GC" on Game Changers in Commander decks (Commander Brackets). */
   const gameChanger = (s: scry.ScryCard | undefined, className: string) =>
-    deck.format === "commander" && s?.game_changer ? <span className={className} title="Game Changer: Exhibition and Core decks allow none, Upgraded up to 3">GC</span> : null;
+    deck.format === "commander" && s && gameChangerCategory(s.name) ? <span className={className} title={`Game Changer · ${gameChangerCategory(s.name)}`}>GC</span> : null;
   const noun = nounOf(deck.format);
   /** The cards being added to a package, or to another deck. */
   const [packaging, setPackaging] = useState<DeckCard[] | null>(null);

@@ -1,3 +1,4 @@
+import { formatLegality } from "./brackets";
 // Deck checks shared by the deck editor (its warnings) and the Play page (which decks can start a
 // game). Card data comes from `card()`, Scryfall's data for a deck entry (undefined if unknown).
 import { MAX_DECK_SIZE, type Board, type DeckCard } from "../convex/model/deckRules";
@@ -94,7 +95,7 @@ export function checkDeck(
     const illegal = deck.cards
       .filter((c) => c.board !== "maybe")
       .filter((c) => {
-        const l = card(c)?.legalities?.[fmt];
+        const l = formatLegality(card(c), fmt);
         return l === "banned" || l === "not_legal";
       })
       .map((c) => c.name);

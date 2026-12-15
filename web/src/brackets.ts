@@ -1,27 +1,98 @@
-// Commander Brackets (Wizards of the Coast, beta; criteria as of the October 2025 update and the
-// February 2026 Game Changers list), and the "at a glance" card counts shown beside them.
-//
-// What the rules say per bracket:
-//   1 Exhibition  no Game Changers, no mass land denial, no extra turns, no two-card combos
-//   2 Core        no Game Changers, no mass land denial, extra turns only a few and not chained,
-//                 no two-card combos
-//   3 Upgraded    up to 3 Game Changers, no mass land denial, extra turns not chained,
-//                 two-card combos only late in the game
-//   4 Optimized   anything legal
-//   5 cEDH        anything legal, built for the competitive metagame
-// Tutors no longer have a bracket limit (the strongest ones are Game Changers).
-//
-// Game Changers come from Scryfall's `game_changer` flag. The other counts come from Scryfall
-// Tagger's oracle tags (`otag:`), looked up per card in src/cardtags.ts, except fast mana, which
-// Tagger has no tag for, so it's the list below. Nothing here can see two-card combos, so the
-// player marks those with a reason tag.
+// https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-december-14-2026
+// Use the published categories even when cached Scryfall flags predate the update.
+const categories = {
+  "Disruption": [
+    "Aura Shards",
+    "Braids, Cabal Minion",
+    "Cyclonic Rift",
+    "Drannith Magistrate",
+    "Farewell",
+    "Fierce Guardianship",
+    "Force of Will",
+    "Glacial Chasm",
+    "Grand Arbiter Augustin IV",
+    "Humility",
+    "Narset, Parter of Veils",
+    "Notion Thief",
+    "Opposition Agent",
+    "Orcish Bowmasters",
+    "Teferi's Protection",
+    "Tergrid, God of Fright",
+    "The Tabernacle at Pendrell Vale"
+  ],
+  "Tutors": [
+    "Crop Rotation",
+    "Demonic Consultation",
+    "Demonic Tutor",
+    "Enlightened Tutor",
+    "Entomb",
+    "Gamble",
+    "Gifts Ungiven",
+    "Imperial Seal",
+    "Intuition",
+    "Mystical Tutor",
+    "Natural Order",
+    "Survival of the Fittest",
+    "Tainted Pact",
+    "Vampiric Tutor",
+    "Worldly Tutor"
+  ],
+  "Resource Advantage": [
+    "Bolas's Citadel",
+    "Field of the Dead",
+    "Griselbrand",
+    "Jeska's Will",
+    "Mana Drain",
+    "Necropotence",
+    "Rhystic Study",
+    "Seedborn Muse",
+    "Smothering Tithe",
+    "Sylvan Primordial",
+    "The One Ring"
+  ],
+  "Permanent Fast Mana": [
+    "Ancient Tomb",
+    "Chrome Mox",
+    "Gaea's Cradle",
+    "Gemstone Caverns",
+    "Grim Monolith",
+    "Lion's Eye Diamond",
+    "Mana Vault",
+    "Mishra's Workshop",
+    "Mox Amber",
+    "Mox Diamond",
+    "Mox Opal",
+    "Serra's Sanctum"
+  ],
+  "Combo Pieces": [
+    "Ad Nauseam",
+    "Displacer Kitten",
+    "Thassa's Oracle",
+    "Underworld Breach"
+  ]
+} as const;
+const changers = new Map<string, string>();
+for (const [category, names] of Object.entries(categories)) {
+  for (const name of names) changers.set(name.toLowerCase(), category);
+}
+
+export function gameChangerCategory(name: string) {
+  return changers.get(name.split(" // ")[0].trim().replaceAll("’", "'").toLowerCase());
+}
+
+// https://magic.wizards.com/en/news/announcements/commander-banned-and-restricted-december-14-2026
+export function formatLegality(card: { name: string; legalities: Record<string, string> } | undefined, format: string) {
+  const status = card?.legalities?.[format];
+  if (format === "commander" && status === "banned" && /^(Griselbrand|Sylvan Primordial)$/i.test(card!.name)) return "legal";
+  return status;
+}
 
 export const BRACKETS = [
-  { n: 1, name: "Exhibition", short: "theme over power", blurb: "Theme over power. Games go 9+ turns." },
-  { n: 2, name: "Core", short: "precon level", blurb: "Precon level: no Game Changers. Games go 8+ turns." },
-  { n: 3, name: "Upgraded", short: "up to 3 Game Changers", blurb: "Tuned, up to 3 Game Changers, no early combos. Games go 6+ turns." },
-  { n: 4, name: "Optimized", short: "anything legal", blurb: "High power, anything legal. Games go 4+ turns." },
-  { n: 5, name: "cEDH", short: "competitive", blurb: "Competitive: built to win as fast as possible." },
+  { n: 1, name: "Exhibition", short: "theme first · no Game Changers", blurb: "Theme first. About 9 setup turns. No Game Changers." },
+  { n: 2, name: "Battlecruiser", short: "gradual wins · no Game Changers", blurb: "Build toward a gradual win over about 8 turns. No Game Changers." },
+  { n: 3, name: "Clash", short: "up to 3 GC · no permanent fast mana GC", blurb: "About 7 setup turns. Up to 3 Game Changers, excluding permanent fast mana." },
+  { n: 4, name: "High-Power", short: "up to 6 GC · 3 fast mana within 6", blurb: "About 5 setup turns. Up to 6 Game Changers including up to 3 permanent fast mana. No mass land denial." },
+  { n: 5, name: "Unlimited", short: "anything legal · includes cEDH", blurb: "All legal strategies, including cEDH." },
 ] as const;
 
 export const bracketName = (n: number) => BRACKETS.find((b) => b.n === n)?.name ?? "";
@@ -32,7 +103,7 @@ export const REASON_TAGS = [
   "Two-card combo",
   "Early win",
   "Mass land denial",
-  "Chained extra turns",
+  "Multiple extra turns",
   "Many tutors",
   "Fast mana",
   "Stax",
@@ -65,11 +136,12 @@ export interface GlanceCategory {
 
 /** The counts shown at a glance, in display order. */
 export const GLANCE: GlanceCategory[] = [
-  { id: "gameChanger", label: "Game Changers", hint: "On the official Game Changers list. Exhibition and Core allow none, Upgraded up to 3." },
+  { id: "gameChanger", label: "Game Changers", hint: "On the official Game Changers list. Brackets 1–2 allow none, Clash up to 3 and High-Power up to 6." },
+  { id: "permanentMana", label: "Fast mana GC", hint: "Permanent Fast Mana Game Changers. Only High-Power (up to 3) and Unlimited allow these." },
   { id: "tutor", label: "Tutors", query: "otag:tutor -otag:ramp -t:land", hint: "Search your library for a card (land searches don't count)." },
   { id: "fastMana", label: "Fast mana", hint: "Cards that make more mana than they cost, early (a fixed list)." },
-  { id: "massLandDenial", label: "Mass land denial", query: "otag:mass-land-denial", hint: "Destroys or locks down many lands. Only Optimized and cEDH allow it." },
-  { id: "extraTurn", label: "Extra turns", query: "otag:extra-turn", hint: "Exhibition allows none; Core and Upgraded only a few, never chained." },
+  { id: "massLandDenial", label: "Mass land denial", query: "otag:mass-land-denial", hint: "Destroys or locks down many lands. Only Unlimited allows it." },
+  { id: "extraTurn", label: "Extra turns", query: "otag:extra-turn", hint: "In Brackets 1–3, plan to take at most one extra turn per game." },
   { id: "interaction", label: "Interaction", hint: "Removal, board wipes and counterspells together (each card once)." },
   { id: "removal", label: "Removal", query: "otag:spot-removal", hint: "Removes a single permanent." },
   { id: "boardWipe", label: "Board wipes", query: "otag:board-wipe -otag:mass-land-denial", hint: "Removes many permanents at once." },
@@ -105,7 +177,6 @@ const INTERACTION = ["removal", "boardWipe", "counterspell"];
 export interface GlanceCard {
   name: string;
   quantity: number;
-  gameChanger?: boolean;
 }
 
 /**
@@ -117,7 +188,8 @@ export function glance(cards: GlanceCard[], tagged: Map<string, Set<string>>): M
   const has = (id: string, c: GlanceCard) => tagged.get(id)?.has(c.name.toLowerCase()) ?? false;
   for (const cat of GLANCE) {
     let match: (c: GlanceCard) => boolean;
-    if (cat.id === "gameChanger") match = (c) => !!c.gameChanger;
+    if (cat.id === "gameChanger") match = (c) => !!gameChangerCategory(c.name);
+    else if (cat.id === "permanentMana") match = (c) => gameChangerCategory(c.name) === "Permanent Fast Mana";
     else if (cat.id === "fastMana") match = (c) => FAST_MANA.has(c.name.toLowerCase());
     else if (cat.id === "interaction") match = (c) => INTERACTION.some((id) => has(id, c));
     else match = (c) => has(cat.id, c);
@@ -134,17 +206,25 @@ export interface BracketReason {
   text: string;
 }
 
-/**
- * The lowest bracket the deck's cards allow, and why. Two-card combos and how early the deck wins
- * can't be seen from the list, so this is a floor, not a rating.
- */
-export function bracketFloor(counts: { gameChangers: number; massLandDenial: number; extraTurns: number }): { bracket: number; reasons: BracketReason[] } {
+/** Intent comes from player tags. Extra-turn effects alone cannot establish intent. */
+export function bracketFloor(counts: {
+  gameChangers: number;
+  permanentMana: number;
+  massLandDenial: number;
+  tags?: string[];
+}): { bracket: number; reasons: BracketReason[] } {
   const reasons: BracketReason[] = [];
-  const { gameChangers: gc, massLandDenial: mld, extraTurns: et } = counts;
-  if (gc > 3) reasons.push({ bracket: 4, text: `${gc} Game Changers: Upgraded allows up to 3` });
-  else if (gc > 0) reasons.push({ bracket: 3, text: `${gc} Game Changer${gc === 1 ? "" : "s"}: Exhibition and Core allow none` });
-  if (mld > 0) reasons.push({ bracket: 4, text: `Mass land denial (${mld}): only Optimized and cEDH allow it` });
-  if (et > 0) reasons.push({ bracket: 2, text: `Extra turns (${et}): Exhibition allows none; Core and Upgraded only if they aren't chained` });
+  const { gameChangers: gc, permanentMana: mana, massLandDenial, tags = [] } = counts;
+  if (gc > 6) reasons.push({ bracket: 5, text: `${gc} Game Changers exceed the High-Power limit of 6.` });
+  else if (gc > 3) reasons.push({ bracket: 4, text: `${gc} Game Changers exceed the Clash limit of 3.` });
+  else if (gc) reasons.push({ bracket: 3, text: "Game Changers start at Clash." });
+  if (mana > 3) reasons.push({ bracket: 5, text: "High-Power allows at most 3 permanent fast mana Game Changers." });
+  else if (mana) reasons.push({ bracket: 4, text: "Permanent fast mana Game Changers start at High-Power." });
+  if (massLandDenial || tags.includes("Mass land denial")) reasons.push({ bracket: 5, text: "Mass land denial belongs in Unlimited." });
+  if (tags.includes("Two-card combo")) reasons.push({ bracket: 4, text: "Planned two-card combos start at High-Power." });
+  if (tags.includes("Multiple extra turns") || tags.includes("Chained extra turns")) {
+    reasons.push({ bracket: 4, text: "Planning multiple extra turns calls for High-Power or higher." });
+  }
   reasons.sort((a, z) => z.bracket - a.bracket);
   return { bracket: Math.max(1, ...reasons.map((r) => r.bracket)), reasons };
 }

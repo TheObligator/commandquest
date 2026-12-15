@@ -1,3 +1,4 @@
+import { formatLegality } from "../brackets.ts";
 // The "Create a deck" popup (top bar's + Create): name the deck, pick its format and commander, and
 // under Advanced options its folder, who can see it, and a decklist to start from (pasted, a file or
 // a link). Creating saves the deck and opens it in the editor, which finishes importing the list.
@@ -40,7 +41,7 @@ const SOURCES: { id: ListSource; label: string }[] = [
 function legalCommander(c: scry.ScryCard, format: string): boolean {
   if (!canCommand(c, format)) return false;
   if (format === "conquest") return cardLegality(c).ok && !commanderProblems([c]).length;
-  return c.legalities?.commander === "legal";
+  return formatLegality(c, "commander") === "legal";
 }
 
 interface Imported {

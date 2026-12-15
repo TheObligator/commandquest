@@ -1,3 +1,4 @@
+import { formatLegality } from "./brackets";
 // Card details dialog: Scryfall's card image (both faces), rules text, artist, printing and
 // format legality, official rulings, with a link back to the card on Scryfall.
 
@@ -63,7 +64,7 @@ export function showCardDetails(card: ScryCard, actions: CardDetailAction[] = []
         h("div", { class: "legalities" },
           conquestChip(card),
           ...LEGALITY_FORMATS.map(([k, label]) => {
-            const v = card.legalities?.[k] ?? "not_legal";
+            const v = formatLegality(card, k) ?? "not_legal";
             return h("span", { class: `legality is-${v}`, title: LEGALITY_LABEL[v] ?? v }, label);
           }),
         ),

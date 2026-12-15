@@ -1,25 +1,43 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { GLANCE, batchQueries, bracketFloor, glance, glanceHint, total } from "../src/brackets.ts";
+import { formatLegality, gameChangerCategory, GLANCE, batchQueries, bracketFloor, glance, glanceHint, total } from "../src/brackets.ts";
 import { BANNED as CONQUEST_BANNED } from "../src/formats/conquest.ts";
 
-test("bracketFloor: Game Changers, mass land denial and extra turns set the lowest bracket", () => {
-  assert.deepEqual(bracketFloor({ gameChangers: 0, massLandDenial: 0, extraTurns: 0 }), { bracket: 1, reasons: [] });
-  assert.equal(bracketFloor({ gameChangers: 0, massLandDenial: 0, extraTurns: 1 }).bracket, 2);
-  assert.equal(bracketFloor({ gameChangers: 1, massLandDenial: 0, extraTurns: 0 }).bracket, 3);
-  assert.equal(bracketFloor({ gameChangers: 3, massLandDenial: 0, extraTurns: 0 }).bracket, 3);
-  assert.equal(bracketFloor({ gameChangers: 4, massLandDenial: 0, extraTurns: 0 }).bracket, 4);
-  const f = bracketFloor({ gameChangers: 2, massLandDenial: 1, extraTurns: 2 });
-  assert.equal(f.bracket, 4);
-  assert.deepEqual(f.reasons.map((r) => r.bracket), [4, 3, 2], "highest reason first");
+test("December bracket thresholds and intent", () => {
+  const floor = (gameChangers: number, permanentMana = 0, tags: string[] = [], massLandDenial = 0) =>
+    bracketFloor({ gameChangers, permanentMana, tags, massLandDenial }).bracket;
+  assert.deepEqual([0, 1, 3, 4, 6, 7].map(n => floor(n)), [1, 3, 3, 4, 4, 5]);
+  assert.equal(floor(1, 1), 4);
+  assert.equal(floor(6, 3), 4);
+  assert.equal(floor(4, 4), 5);
+  assert.equal(floor(0, 0, [], 1), 5);
+  for (const tag of ["Two-card combo", "Multiple extra turns", "Chained extra turns"]) {
+    assert.equal(floor(0, 0, [tag]), 4);
+  }
+});
+
+test("December unbans apply only to Commander and both cards count as Game Changers", () => {
+  for (const name of ["Sylvan Primordial", "Griselbrand"]) {
+    const card = { name, legalities: { commander: "banned", modern: "banned" } };
+    assert.equal(formatLegality(card, "commander"), "legal");
+    assert.equal(formatLegality(card, "modern"), "banned");
+    assert.equal(gameChangerCategory(name), "Resource Advantage");
+  }
+  assert.equal(formatLegality({ name: "Mana Crypt", legalities: { commander: "banned" } }, "commander"), "banned");
+  assert.equal(gameChangerCategory("Tergrid, God of Fright // Tergrid's Lantern"), "Disruption");
+  assert.equal(gameChangerCategory("Panoptic Mirror"), undefined);
+  assert.equal(gameChangerCategory("Coalition Victory"), undefined);
+  const groups = glance(["Ancient Tomb", "Sol Ring", "Dark Ritual", "Entomb"].map(name => ({ name, quantity: 1 })), new Map());
+  assert.equal(total(groups.get("gameChanger")), 2);
+  assert.equal(total(groups.get("permanentMana")), 1);
 });
 
 test("glance counts Game Changers, fast mana and tagged cards, with interaction counting each card once", () => {
   const cards = [
-    { name: "Rhystic Study", quantity: 1, gameChanger: true },
+    { name: "Rhystic Study", quantity: 1 },
     { name: "Sol Ring", quantity: 1 },
     { name: "Swords to Plowshares", quantity: 1 },
-    { name: "Fierce Guardianship", quantity: 1, gameChanger: true },
+    { name: "Fierce Guardianship", quantity: 1 },
     { name: "Forest", quantity: 30 },
   ];
   const tagged = new Map([

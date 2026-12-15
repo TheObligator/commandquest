@@ -1,3 +1,4 @@
+import { formatLegality } from "./brackets.ts";
 // What adding a package to a deck would do: which of its cards fit the deck, which it already has,
 // and which are outside its commander's colors (Rulebreakers and Conquest's hybrid rule included)
 // or not legal in its format. No DOM or React, so `node --test` can run it.
@@ -65,7 +66,7 @@ export function planPackage(cards: DeckCard[], deck: DeckFor, cardOf: CardOf, bo
 function legal(card: RulesCard, format: string): boolean {
   if (format === "other" || format === CARD_LIST) return true;
   if (format === "conquest") return cardLegality(card).ok;
-  const l = card.legalities?.[format];
+  const l = formatLegality(card, format);
   return l !== "banned" && l !== "not_legal";
 }
 
