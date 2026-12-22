@@ -1,0 +1,6 @@
+{
+  "category": "fixed",
+  "title": "AI opponents no longer skip land drops to save a land for cycling",
+  "date": "2026-12-22T13:21:41.057Z",
+  "body": "This Forge update also fixes a crash when the AI checks a card that hasn’t exiled anything this turn."
+}
