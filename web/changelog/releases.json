@@ -1,5 +1,34 @@
 [
   {
+    "version": "1.3.0",
+    "date": "2026-12-22T13:31:56.739Z",
+    "hotfix": false,
+    "entries": [
+      {
+        "category": "improved",
+        "title": "A deck named after its commander is renamed when you change the commander",
+        "date": "2026-12-07T02:58:49.804Z"
+      },
+      {
+        "category": "improved",
+        "title": "Top EDHREC list: a checkbox to show or hide cards already in your deck",
+        "date": "2026-12-07T03:38:46.462Z"
+      },
+      {
+        "category": "improved",
+        "title": "Commander decks use the December bracket update",
+        "date": "2026-12-15T08:02:06.301Z",
+        "body": "See the new bracket names, Game Changer categories and permanent fast mana limits. Griselbrand and Sylvan Primordial are legal again and both count as Game Changers."
+      },
+      {
+        "category": "fixed",
+        "title": "AI opponents no longer skip land drops to save a land for cycling",
+        "date": "2026-12-22T13:21:41.057Z",
+        "body": "This Forge update also fixes a crash when the AI checks a card that hasn’t exiled anything this turn."
+      }
+    ]
+  },
+  {
     "version": "1.2.0",
     "date": "2026-12-07T02:51:01.080Z",
     "hotfix": false,
